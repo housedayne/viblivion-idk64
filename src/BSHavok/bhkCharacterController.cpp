@@ -180,6 +180,7 @@
 #include "Oblivion/AI/MobileObject.h"
 #include "BSHavok/bhkRefObject.h"
 #include "Oblivion/AI/PlayerCharacter.h"
+#include "Oblivion/AI/PlayerPhysics.h"
 #include "Oblivion/Interface/DebugText.h"
 #include "Oblivion/Interface/Font.h"
 #include "Oblivion/Interface/InterfaceManager.h"
@@ -1528,7 +1529,13 @@ void bhkCharacterController::MoveAvoidBox(UInt32 aiMoveDirection, float afAngle)
 void bhkCharacterController::UpdateDamage()
 {
     fFallTime += StepInfo.m_deltaTime;
+#ifdef VIBLIVION
+    // Under stronger gravity a fall is faster and shorter by the same root: undone here, a height hurts as before.
+    const float fFallScale = sqrtf(PlayerPhysics::GravityMult(*this));
+    if (-OutVelocity(2) >= QJumpFallVelocityMin() * fFallScale)
+#else
     if (-OutVelocity(2) >= QJumpFallVelocityMin())
+#endif
     {
         UInt32 uiFlags = iFlags;
         bool bA = (uiFlags >> 8) & 1;
@@ -1537,7 +1544,11 @@ void bhkCharacterController::UpdateDamage()
             bool bB = (uiFlags >> 9) & 1;
             if (!bB)
             {
+#ifdef VIBLIVION
+                fDamageTime += StepInfo.m_deltaTime * fFallScale;
+#else
                 fDamageTime += StepInfo.m_deltaTime;
+#endif
                 return;
             }
         }
@@ -1622,7 +1633,11 @@ void bhkCharacterController::ApplyVelocityMod()
 {
     if (fVelocityTime > 0.0f)
     {
+#ifdef VIBLIVION
+        __m128 mod = _mm_set_ss(fVelocityTime * PlayerPhysics::KnockbackMult(*this));
+#else
         __m128 mod = _mm_set_ss(fVelocityTime);
+#endif
         mod = _mm_shuffle_ps(mod, mod, 0);
         if (!GetFlag(0x1800))
         {
@@ -2701,6 +2716,18 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
     }
     hkVector4& rPush = VelocityMod;
     bStill &= rPush.equals3(hkVector4Zero, 0.001f);
+#ifdef VIBLIVION
+    if (bStill && PlayerPhysics::Sliding(*this))
+        bStill = false;
+    // The player's jump and fall take the multiplied gravity for the length of this call only: saves keep the plain one.
+    struct GravityScope
+    {
+        float& rGravity;
+        float fSaved;
+        GravityScope(float& arGravity, float afMult) : rGravity(arGravity), fSaved(arGravity) { rGravity = fSaved * afMult; }
+        ~GravityScope() { rGravity = fSaved; }
+    } kGravityScope(fGravity, PlayerPhysics::GravityMult(*this));
+#endif
     if (!bStill)
         SetFlag(8, true);
     else

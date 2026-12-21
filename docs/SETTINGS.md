@@ -54,6 +54,13 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
   bFreeCameraInstant=1
 - [Movement] bHeadTracking=1: the head follows the free camera; fHeadTrackingMaxTurn=70, fHeadTrackingMaxTilt=40,
   fHeadTrackingSpeed=360, fHeadTrackingNeckShare=0.4
+- [Physics] bPlayerPhysics=0: movement with momentum for the player on foot: friction, air steering, speed kept through
+  jumps, landings that cost speed
+- [Physics] iPhysicsPreset=1: 1 responsive, 2 grounded, 3 heavy, 0 the custom values: fPhysicsFriction=10,
+  fPhysicsStopSpeed=100, fPhysicsAcceleration=14, fPhysicsAirControl=3, fPhysicsGravity=1.4, fPhysicsLandingSpeed=1400
+  (a landing this fast halves the speed, 0 for none)
+- [Physics] bPhysicsHopSpeed=1, fPhysicsMaxHopSpeed=2: turning in the air gains speed, up to this many times walking or
+  running speed; fPhysicsKnockback=1: knockback strength
 - [Combat] bDecapitation=1: a killing blow with a weapon can take an NPC's head off
 - [Combat] iDecapitationChance=25: chance in percent
 - [Combat] fDecapitationMinDamage=5: least damage of the killing blow

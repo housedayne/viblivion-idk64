@@ -6,6 +6,7 @@
 #include <hkutilities/charactercontrol/statemachine/util/hkCharacterMovementUtil.h>
 #include <intrin.h>
 #include "Types.h"
+#include "Oblivion/AI/PlayerPhysics.h"
 
 // FUNCTION PC1.2.1 F0x008CFA50 XB1.2.1 ? PC1.2 F0x007279A0 PC1.1 F0x007A35A0 PC1.0 F0x0071AB30 XB1.0 ?.
 // FUNCTION PC1.2.1 0x008D0030 XB1.2.1 ? PC1.2 0x007282F0 PC1.1 0x007A3EC0 PC1.0 0x007A4000 XB1.0 ?.
@@ -72,6 +73,9 @@ void bhkCharacterStateOnGround::Update(bhkCharacterController& arInput)
     if (!bFlyingNow)
     {
         arInput.OutVelocity(2) = muInput.m_currentVelocity(2);
+#ifdef VIBLIVION
+        PlayerPhysics::Ground(arInput, muInput.m_currentVelocity);
+#endif
         arInput.GethkWorld()->markForRead();
         hkVector4 gravity = arInput.GethkWorld()->getGravity();
         arInput.GethkWorld()->unmarkForRead();

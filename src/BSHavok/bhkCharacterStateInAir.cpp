@@ -8,6 +8,7 @@
 #include <hkutilities/charactercontrol/characterproxy/hkCharacterProxy.h>
 #include <hkutilities/charactercontrol/statemachine/util/hkCharacterMovementUtil.h>
 #include "Types.h"
+#include "Oblivion/AI/PlayerPhysics.h"
 
 // FUNCTION PC1.2.1 F0x008CFA50 XB1.2.1 ? PC1.2 F0x007279A0 PC1.1 F0x007A35A0 PC1.0 F0x0071AB30 XB1.0 ?.
 // FUNCTION PC1.2.1 0x008CF6C0 XB1.2.1 ? PC1.2 0x00727980 PC1.1 0x007A3580 PC1.0 0x007A36E0 XB1.0 ?.
@@ -93,7 +94,11 @@ void bhkCharacterStateInAir::Update(bhkCharacterController& arInput)
             return;
         }
     }
+#ifdef VIBLIVION
+    if (!PlayerPhysics::Air(arInput) && arInput.fAcrobatics > 0.0f)
+#else
     if (arInput.fAcrobatics > 0.0f)
+#endif
     {
         float fGain;
         if (arInput.GetFlag(bhkCharacterController::CHASEBIP | bhkCharacterController::FOLLOWRAGDOLL))

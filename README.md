@@ -23,6 +23,10 @@ game data is included.
 - **Diagonal movement:** legs turn toward the way you walk, while the chest keeps facing ahead.
 - **Head tracking:** your character's head follows the free camera.
 
+**Physics**
+- **Player physics (off by default):** movement with momentum. You can steer in the air and carry speed from jump to
+  jump, and hard landings slow you down. Choose Responsive, Grounded or Heavy, or tune it yourself.
+
 **Combat**
 - **Decapitation:** a killing blow can take an NPC's head. Choose the chance, the weapons that can do it and how long
   heads stay.
@@ -33,7 +37,7 @@ game data is included.
 
 **Launcher (Linux)**
 - Finds your Oblivion folder and checks that the game can start.
-- Changes picture, control, camera, movement and combat settings, and keeps a copy of your original Oblivion.ini.
+- Changes picture, control, camera, movement, combat and physics settings, and keeps a copy of your original Oblivion.ini.
 - Starts the game straight from the build folder, so nothing has to be copied into Oblivion's folder.
 - Collects the logs into one file when something goes wrong.
 
@@ -91,6 +95,9 @@ Every setting is listed in [docs/SETTINGS.md](docs/SETTINGS.md).
 - [tes4decomp-public](https://github.com/SurDno/tes4decomp-public) by [SurDno](https://github.com/SurDno): the
   decompilation behind it. All decompilation credit goes to that project.
 - DiaMoveOBSE, from DiaMoveNVSE by cOJzZ (public domain): diagonal movement, free camera and head tracking.
+- Player Physics for Fallout: New Vegas by [AltimorTASDK](https://github.com/AltimorTASDK/fnv-player-physics) and
+  [victorkozhokin](https://github.com/victorkozhokin/fnv-player-physics): the idea behind player physics. The code here is
+  separate.
 - [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://www.libsdl.org): the launcher's interface.
 
 This is an unofficial fan project, not connected to or endorsed by Bethesda Softworks or the viblivion team. The Elder

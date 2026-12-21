@@ -2001,6 +2001,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Oblivion\AI\PlayerPhysics.cpp"
+				>
+			</File>
+			<File
 				RelativePath="Oblivion\AI\AlarmPackage.cpp"
 				>
 			</File>
