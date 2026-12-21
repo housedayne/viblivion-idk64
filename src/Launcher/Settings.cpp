@@ -451,12 +451,13 @@ static const Setting kaControls[] = {
      "bMenuKeyboardNav"},
 };
 
-#define PAGE(name, table)                                    \
-    {                                                        \
-        name, table, (int)(sizeof(table) / sizeof(table[0])) \
+#define PAGE(name, table, addition)                                    \
+    {                                                                  \
+        name, table, (int)(sizeof(table) / sizeof(table[0])), addition \
     }
-const Page kaPages[] = {PAGE("Picture", kaPicture), PAGE("Camera", kaCamera), PAGE("Movement", kaMovement),
-                        PAGE("Combat", kaCombat), PAGE("Controls", kaControls)};
+const Page kaPages[] = {PAGE("Picture", kaPicture, false), PAGE("Controls", kaControls, false),
+                        PAGE("Camera", kaCamera, true), PAGE("Movement", kaMovement, true),
+                        PAGE("Combat", kaCombat, true)};
 const int kiPageCount = sizeof(kaPages) / sizeof(kaPages[0]);
 
 // Keyboard positions, as DirectInput numbers them.

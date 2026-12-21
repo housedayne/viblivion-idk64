@@ -66,6 +66,7 @@ struct App
     bool bNoteBad = false;
 
     int iPage = -1; // -1 the start page, else kaPages
+    bool bSettingsOpen = false, bAdditionsOpen = false; // menu lines
     const Setting* pBinding = nullptr;
     char acFolder[1024] = "";
     float fZoom = 1.0f;
@@ -582,19 +583,56 @@ static void DrawBanner(ImVec2 akMin, ImVec2 akMax)
         }
 }
 
-static bool NavButton(const char* apText, bool abOn)
+// One line of the menu on the left. apOpen, for a line that holds others, gets an arrow and is flipped by a press.
+static bool NavButton(const char* apText, bool abOn, int aiLevel = 0, bool* apOpen = nullptr)
 {
-    ImVec2 kSize(ImGui::GetContentRegionAvail().x, Px(38));
+    ImVec2 kSize(ImGui::GetContentRegionAvail().x, Px(aiLevel ? 34 : 38));
     ImVec2 k = ImGui::GetCursorScreenPos();
+    ImVec2 kPadding(Px(12 + 16.0f * aiLevel), ImGui::GetStyle().FramePadding.y);
     ImGui::PushStyleColor(ImGuiCol_Text, abOn ? kGold : kPaper);
     ImGui::PushStyleColor(ImGuiCol_Button, 0);
     ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0, 0.5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, kPadding);
     bool bPressed = ImGui::Button(apText, kSize);
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(2);
+    ImDrawList* pDraw = ImGui::GetWindowDrawList();
     if (abOn)
-        ImGui::GetWindowDrawList()->AddRectFilled(k, {k.x + Px(3), k.y + kSize.y}, kGold);
+        pDraw->AddRectFilled(k, {k.x + Px(3), k.y + kSize.y}, kGold);
+    if (apOpen)
+    {
+        float s = Px(4), x = k.x + kSize.x - Px(16), y = k.y + kSize.y * 0.5f;
+        ImVec2 akDown[] = {{x - s, y - s * 0.5f}, {x, y + s * 0.5f}, {x + s, y - s * 0.5f}};
+        ImVec2 akRight[] = {{x - s * 0.5f, y - s}, {x + s * 0.5f, y}, {x - s * 0.5f, y + s}};
+        pDraw->AddPolyline(*apOpen ? akDown : akRight, 3, abOn ? kGold : kMuted, 0, Px(1.5f));
+        if (bPressed)
+            *apOpen = !*apOpen;
+    }
     return bPressed;
+}
+
+// Start, then Settings with its pages and, inside it, idk64-additions with the fork's own. A closed line lights up for
+// the page hidden in it.
+static void DrawNav()
+{
+    int iPage = g.iPage;
+    auto Pages = [&](bool abAdditions, int aiLevel) {
+        for (int i = 0; i < kiPageCount; ++i)
+            if (kaPages[i].bAddition == abAdditions && NavButton(kaPages[i].pName, iPage == i, aiLevel))
+                g.iPage = i;
+    };
+    if (NavButton("Start", iPage < 0))
+        g.iPage = -1;
+    NavButton("Settings", iPage >= 0 && !g.bSettingsOpen, 0, &g.bSettingsOpen);
+    if (g.bSettingsOpen)
+    {
+        Pages(false, 1);
+        NavButton("idk64-additions", iPage >= 0 && kaPages[iPage].bAddition && !g.bAdditionsOpen, 1, &g.bAdditionsOpen);
+        if (g.bAdditionsOpen)
+            Pages(true, 2);
+    }
+    if (g.iPage != iPage)
+        g.pBinding = nullptr;
 }
 
 static void DrawWindow()
@@ -632,17 +670,10 @@ static void DrawWindow()
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(4);
 
-    float fBottom = Px(34), fNav = Px(170);
+    float fBottom = Px(34), fNav = Px(190);
     ImGui::SetCursorPos({Px(12), fBanner + Px(14)});
     ImGui::BeginChild("nav", {fNav, kIO.DisplaySize.y - fBanner - Px(14) - fBottom});
-    int iPage = g.iPage;
-    if (NavButton("Start", iPage < 0))
-        g.iPage = -1;
-    for (int i = 0; i < kiPageCount; ++i)
-        if (NavButton(kaPages[i].pName, iPage == i))
-            g.iPage = i;
-    if (g.iPage != iPage)
-        g.pBinding = nullptr;
+    DrawNav();
     ImGui::EndChild();
 
     ImGui::SetCursorPos({fNav + Px(36), fBanner + Px(14)});

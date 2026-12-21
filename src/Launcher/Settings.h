@@ -33,6 +33,7 @@ struct Page
     const char* pName;
     const Setting* pSettings;
     int iCount;
+    bool bAddition; // listed under idk64-additions: features this fork adds to the game
 };
 
 extern const Page kaPages[];
