@@ -260,8 +260,15 @@ inline bool BSStringT<char>::Set(const char* apString, UInt32 aiMaxLen)
 // FUNCTION PC1.2.1 0x00402D00 XB1.2.1 ? PC1.2 0x00402D10 PC1.1 0x00402CD0 PC1.0 0x00402C10 XB1.0 ?.
 inline int BSStringT<char>::VSPrintF(const char* apFormat, va_list aList)
 {
+#ifdef VIBLIVION
+    char pstring[8192];   // retail's 1024 without a limit ran over the stack with long texts from mods
+    int ires = vsnprintf(pstring, sizeof(pstring), apFormat, aList);
+    if (ires < 0)
+        pstring[0] = 0;
+#else
     char pstring[1024];
     int ires = vsprintf(pstring, apFormat, aList);
+#endif
     Set(pstring, 0);
     return ires;
 }

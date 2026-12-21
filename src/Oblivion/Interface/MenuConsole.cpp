@@ -268,8 +268,14 @@ void MenuConsole::PrintLine(const char* apString, va_list axList)
     if (inum_lines)
     {
         char pstring_start[0x800];
+#ifdef VIBLIVION
+        for (UInt32 b = 0; b <= xstring.Length() && b < sizeof(pstring_start) - 1; b++)
+            pstring_start[b] = xstring.m_data[b];
+        pstring_start[sizeof(pstring_start) - 1] = 0;
+#else
         for (UInt32 b = 0; b <= xstring.Length(); b++)
             pstring_start[b] = xstring.m_data[b];
+#endif
         char* pstring = pstring_start;
         for (SInt32 a = 0; a < inum_lines; a++)
         {

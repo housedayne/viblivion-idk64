@@ -314,6 +314,13 @@ char* CExpression::InfixToPostfix(char* apInfix, UInt32& auiSize)
     m_charStack.reset();
     m_operandStack.reset();
     char* pWrite = m_Infix;
+#ifdef VIBLIVION
+    if (auiSize > kMaxInfix)
+    {
+        SetError(ERROR_EXPRESSION_STACKOVERFLOW);
+        return 0;
+    }
+#endif
     *pWrite = '(';
     pWrite++;
     memcpy(pWrite, apInfix, auiSize);
@@ -327,7 +334,11 @@ char* CExpression::InfixToPostfix(char* apInfix, UInt32& auiSize)
     int iLen;
     do
     {
+#ifdef VIBLIVION
+        char token[kMaxToken];   // a function call is one token with its arguments, texts included
+#else
         char token[0x40];
+#endif
         EXPRESSION_OPERATORS eNewOperator = EXP_COUNT;
         iLen = GetNextToken(&ifptr, token, eNewOperator, false, 0);
         if (iLen)
@@ -560,10 +571,22 @@ double CExpression::Eval(const char* sptr, TESObjectREFR* apFunctionOwner, TESOb
     ExpressionOperand kA;
     ExpressionOperand kResult;
     memset(&kResult, 0, sizeof(kResult));
+#ifdef VIBLIVION
+    char tokenBuffer[kMaxToken];
+    char postfix[kMaxInfix + 1];
+    if (!postfixSize || m_ExpressionError)
+        return 0.0;
+    if (postfixSize < 0 || postfixSize > (SInt32)kMaxInfix)
+    {
+        SetError(ERROR_EXPRESSION_STACKOVERFLOW);
+        return 0.0;
+    }
+#else
     char tokenBuffer[0x40];
     char postfix[0x201];
     if (!postfixSize || m_ExpressionError)
         return 0.0;
+#endif
     m_operandStack.top = -1;
     memcpy(postfix, sptr, postfixSize);
     postfix[postfixSize] = 0;

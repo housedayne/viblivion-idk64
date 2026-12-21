@@ -44,8 +44,18 @@ public:
 
 private:
     EXPRESSION_ERROR m_ExpressionError;                  // 000. Name src: OR PDB
+#ifdef VIBLIVION
+public:
+    // A 511 character line can grow several times over while its names become codes; retail's 512 bytes overflowed.
+    static const UInt32 kMaxInfix = 0x1000;
+    static const UInt32 kMaxToken = 0x1008;
+private:
+    char m_Infix[kMaxInfix + 3];
+    char m_Postfix[kMaxInfix * 2 + 0x100];   // every token gains a blank
+#else
     char m_Infix[0x200];             // 004 the bracketed infix being converted. Name src: OR PDB
     char m_Postfix[0x200];           // 204 the postfix output. Name src: OR PDB
+#endif
     Stack<EXPRESSION_OPERATORS, 64> m_charStack;   // 404 operator stack of InfixToPostfix. Name src: OR PDB
     Stack<ExpressionOperand, 32> m_operandStack;       // 508. Name src: OR PDB
 public:

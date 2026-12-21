@@ -115,7 +115,11 @@ struct SCRIPT_LINE
     char pLine[0x200];              // 004. Name src: OR PDB
     UInt32 uiSize;                  // 204. Name src: OR PDB
     UInt32 uiOffset;                  // 208. Name src: OR PDB
+#ifdef VIBLIVION
+    char pOutput[0x1000];            // 0x200 in retail, which writes past it for a long line of short names
+#else
     char pOutput[0x200];             // 20C. Name src: OR PDB
+#endif
     UInt32 uiOutputSize;                  // 40C. Name src: OR PDB
     SCRIPT_OUTPUT sExpression;              // 410. Name src: OR PDB
     UInt32 uiRefObjectIndex;        // 414. Name src: OR PDB

@@ -439,16 +439,24 @@ bool ScriptCompileData::GetVariable(SCRIPT_WORD* apCurrentWord)
 // FUNCTION PC1.2.1 0x004FCE30 XB1.2.1 0x82243EF8 PC1.2 0x004FCF80 PC1.1 0x004F2920 PC1.0 0x004F2DF0 XB1.0 ?.
 void ScriptCompiler::ScriptError(ScriptCompileData* apCompileData, const char* text, ...)
 {
+#ifdef VIBLIVION
+    char buffer[0x400];   // some messages quote the whole line
+    va_list kArgs;
+    va_start(kArgs, text);
+    vsnprintf(buffer, sizeof(buffer), text, kArgs);
+    va_end(kArgs);
+#else
     char buffer[0x104];
     va_list kArgs;
     va_start(kArgs, text);
     vsprintf(buffer, text, kArgs);
+#endif
     BSStringT<char> cErrorMessage;
     cErrorMessage.SPrintF("Script '%s', line %d:\n%s", apCompileData->cScriptName.String(), apCompileData->uiLastLineNumber, buffer);
     if (apCompileData->eCompilerIndex == SYSTEM_WINDOW_COMPILER)
-        Interface::PrintLine(cErrorMessage.m_data);
+        Interface::PrintLine("%s", cErrorMessage.m_data);   // not as the format: the script's text may hold a %
     else
-        Warning(cErrorMessage.m_data);
+        Warning("%s", cErrorMessage.m_data);
 }
 
 // Name src: OR PDB.
@@ -512,7 +520,12 @@ SCRIPT_OUTPUT ScriptCompiler::GetNextExpression(ScriptCompileData* apCompileData
     if (bFound)
     {
         pNewLine->sExpression = (SCRIPT_OUTPUT)currentWord.eFunctionCode;
+#ifdef VIBLIVION
+        // The two overlap, which strcpy does not allow and faster ones get wrong.
+        memmove(pNewLine->pLine, pNewLine->pLine + pNewLine->uiOffset, strlen(pNewLine->pLine + pNewLine->uiOffset) + 1);
+#else
         strcpy(pNewLine->pLine, pNewLine->pLine + pNewLine->uiOffset);
+#endif
         pNewLine->uiSize -= pNewLine->uiOffset;
         apCompileData->uiLastLineNumber = (UInt32)pNewLine->uiLineNumber;
         if (pNewLine->sExpression == FLOW_SCRIPTNAME)
@@ -1971,7 +1984,11 @@ bool ScriptCompiler::CompileLine(Script* apScript, ScriptCompileData* apCompileD
         if (!ScriptCompiler::CheckParentheses(apScriptLine->pLine, apScriptLine->uiOffset))
             return false;
         ScriptCompiler::SkipWhiteSpace(apScriptLine->pLine, apScriptLine->uiOffset);
+#ifdef VIBLIVION
+        char expLine[CExpression::kMaxInfix + 8];
+#else
         char expLine[0x200];
+#endif
         memset(expLine, 0, sizeof(expLine));
         UInt32 uiLength = 0;
         uiLength = ScriptCompiler::ReplaceVariablesAndFunctions(apCompileData, apScriptLine, apScriptLine->pLine + apScriptLine->uiOffset, expLine);
@@ -1988,6 +2005,13 @@ bool ScriptCompiler::CompileLine(Script* apScript, ScriptCompileData* apCompileD
         }
         *(UInt16*)&apScriptLine->pOutput[apScriptLine->uiOutputSize] = (UInt16)uiLength;
         apScriptLine->uiOutputSize += 2;
+#ifdef VIBLIVION
+        if (apScriptLine->uiOutputSize + uiLength > sizeof(apScriptLine->pOutput))
+        {
+            ScriptCompiler::ScriptError(apCompileData, "The expression is too long.");
+            return false;
+        }
+#endif
         memcpy(&apScriptLine->pOutput[apScriptLine->uiOutputSize], postfix, uiLength);
         apScriptLine->uiOutputSize += uiLength;
         break;
@@ -2002,7 +2026,11 @@ bool ScriptCompiler::CompileLine(Script* apScript, ScriptCompileData* apCompileD
             return false;
         }
         ScriptCompiler::SkipWhiteSpace(apScriptLine->pLine, uiOffset);
+#ifdef VIBLIVION
+        char expLine[CExpression::kMaxInfix + 8];
+#else
         char expLine[0x200];
+#endif
         memset(expLine, 0, sizeof(expLine));
         UInt32 uiLength = 0;
         uiLength = ScriptCompiler::ReplaceVariablesAndFunctions(apCompileData, apScriptLine, apScriptLine->pLine + uiOffset, expLine);
@@ -2024,6 +2052,13 @@ bool ScriptCompiler::CompileLine(Script* apScript, ScriptCompileData* apCompileD
         apScriptLine->uiOutputSize += 2;
         *(UInt16*)&apScriptLine->pOutput[apScriptLine->uiOutputSize] = (UInt16)uiLength;
         apScriptLine->uiOutputSize += 2;
+#ifdef VIBLIVION
+        if (apScriptLine->uiOutputSize + uiLength > sizeof(apScriptLine->pOutput))
+        {
+            ScriptCompiler::ScriptError(apCompileData, "The expression is too long.");
+            return false;
+        }
+#endif
         memcpy(&apScriptLine->pOutput[apScriptLine->uiOutputSize], postfix, uiLength);
         apScriptLine->uiOutputSize += uiLength;
         break;

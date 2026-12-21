@@ -593,14 +593,22 @@ void Script::AddProfilerTime(float afSeconds)
 // FUNCTION PC1.2.1 0x005167A0 XB1.2.1 0x82265090 PC1.2 0x00516A00 PC1.1 0x0050BBD0 PC1.0 0x0050C050 XB1.0 ?.
 void ScriptRunner::ScriptError(Script* apScript, char* text, ...)
 {
+#ifdef VIBLIVION
+    char buffer[0x400];
+    va_list kArgs;
+    va_start(kArgs, text);
+    vsnprintf(buffer, sizeof(buffer), text, kArgs);
+    va_end(kArgs);
+#else
     char buffer[0x104];
     va_list kArgs;
     va_start(kArgs, text);
     vsprintf(buffer, text, kArgs);
+#endif
     if (Script::m_bSystemOutput)
-        Interface::PrintLine(buffer);
+        Interface::PrintLine("%s", buffer);
     else
-        Warning(buffer);
+        Warning("%s", buffer);
     apScript->GetHeader()->dataSize = 0;
     m_bScriptErrorFound = true;
 }
