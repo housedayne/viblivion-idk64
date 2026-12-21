@@ -510,6 +510,39 @@ static const Setting kaHud[] = {
      "bHUDFramework"},
 };
 
+static const Setting kaMenus[] = {
+    {"Sleeping and waiting", S::TOGGLE, "Menus", "bFasterSleepWait", "Faster hours", "", 1},
+    {"Sleeping and waiting",
+     S::NUMBER,
+     "Menus",
+     "fSleepWaitHourSeconds",
+     "Time for each hour",
+     "The original game takes a second.",
+     0.1f,
+     0.0f,
+     1.0f,
+     "%.2f s",
+     nullptr,
+     {},
+     "bFasterSleepWait"},
+    {"Magic menu", S::TOGGLE, "Menus", "bForgetSpell", "Forget spells",
+     "Point at a spell or power and press the key. With none under the cursor, the selected spell counts.", 1},
+    {"Magic menu", S::KEY, "Menus", "iForgetSpellKey", "Key", "", 211, 0, 0, nullptr, nullptr, {}, "bForgetSpell"},
+    {"Magic menu",
+     S::TOGGLE,
+     "Menus",
+     "bForgetSpellConfirm",
+     "Ask first",
+     "A forgotten spell doesn't come back.",
+     1,
+     0,
+     0,
+     nullptr,
+     nullptr,
+     {},
+     "bForgetSpell"},
+};
+
 static const Setting kaControls[] = {
     {"Mouse", S::NUMBER, "Controls", "fMouseSensitivity", "Mouse sensitivity", "", 0.002f, 0.0005f, 0.01f, "%.4f"},
     {"Mouse", S::TOGGLE, "Controls", "bInvertYValues", "Invert up and down", "", 0},
@@ -645,7 +678,8 @@ static const Setting kaControls[] = {
 const Page kaPages[] = {PAGE("Picture", kaPicture, false), PAGE("Controls", kaControls, false),
                         PAGE("Camera", kaCamera, true),    PAGE("Movement", kaMovement, true),
                         PAGE("Combat", kaCombat, true),    PAGE("Physics", kaPhysics, true),
-                        PAGE("World", kaWorld, true),      PAGE("HUD", kaHud, true)};
+                        PAGE("World", kaWorld, true),      PAGE("HUD", kaHud, true),
+                        PAGE("Menus", kaMenus, true)};
 const int kiPageCount = sizeof(kaPages) / sizeof(kaPages[0]);
 
 // Keyboard positions, as DirectInput numbers them.

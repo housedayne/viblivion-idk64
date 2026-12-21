@@ -172,6 +172,10 @@ public:
     void AssignQuickKey(Tile* apTarget);
 #endif
 private:
+#ifdef VIBLIVION
+    void CheckForgetKey();
+    static void ConfirmForget();
+#endif
     // Shows a magic category.
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x005B2060 XB1.2.1 0x82325B10 PC1.2 0x005B1F30 PC1.1 0x005A4280 PC1.0 0x005A45A0 XB1.0 ?.
@@ -232,6 +236,13 @@ public:
 // Whether every required tile was found.
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
+#ifdef VIBLIVION
+// A spell or power on the player's own list, not one that comes with the race.
+bool CanForgetSpell(SpellItem* apSpell);
+// Takes it off the list and the quick keys. False if it can't be forgotten.
+bool ForgetSpell(SpellItem* apSpell);
+#endif
+
 inline bool MagicMenu::IsWellFormedMenu()
 {
     if (!pItemList || !pFocus || !pScrollBar || !pScrollMarker)

@@ -39,6 +39,10 @@ game data is included.
 - **HUD Framework:** add your own bars and texts with a text file, or from a mod's scripts. See
   [docs/HUD_FRAMEWORK.md](docs/HUD_FRAMEWORK.md).
 
+**Sleep, wait and magic menus**
+- **Faster sleeping and waiting:** a tenth of a second for each hour instead of a full one, or any time you choose.
+- **Forget spells:** point at a spell or power in the magic menu and press Delete. The game asks first.
+
 **Mods that need OBSE plugins**
 - **MenuQue:** its script commands, menu events, extra fonts and extra texts are built in. A few rarely used parts are
   missing; see [docs/OBSE_PLUGINS.md](docs/OBSE_PLUGINS.md).
@@ -119,7 +123,8 @@ launcher reads that profile's mods, plugins and load order.
 - If the profile has its own saves or ini file, those are used. Otherwise the ones of the Proton prefix MO2 is in are used,
   or the game's usual ones when it isn't in one.
 - OBSE plugins (.dll) don't load. The Mods tab names the mods that have one the game doesn't replace. You can leave
-  MenuQue, EditorIDMapper, LOD Seams Be Gone and HUD Framework turned on; their own files are ignored.
+  MenuQue, EditorIDMapper, LOD Seams Be Gone, HUD Framework,
+  Forget Spell and Faster Sleep Wait turned on; their own files are ignored.
 - Root Builder mods, which put files next to the game program, aren't supported.
 
 ## Credits
@@ -131,6 +136,8 @@ launcher reads that profile's mods, plugins and load order.
 - Player Physics for Fallout: New Vegas by [AltimorTASDK](https://github.com/AltimorTASDK/fnv-player-physics) and
   [victorkozhokin](https://github.com/victorkozhokin/fnv-player-physics): the idea behind player physics. The code here is
   separate.
+- [Faster Sleep Wait](https://www.nexusmods.com/oblivion/mods/50517) by lStewieAl: the idea behind the faster sleep and wait
+  menu.
 - MenuQue by kyoma, [EditorIDMapper](https://github.com/googlepox/EditorIDMapper) by googlepox and LOD Seams Be Gone by
   slowpard: what the built-in versions do comes from them. The code here is separate.
 - [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://www.libsdl.org): the launcher's interface, and ImGui also

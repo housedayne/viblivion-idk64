@@ -281,7 +281,8 @@ static std::vector<std::string> Lines(const fs::path& akFile)
 static bool IsBuiltIn(const std::string& akDll)
 {
     for (const char* pName :
-         {"MenuQue.dll", "OBSE_Kyoma_MenuQue.dll", "EditorIDMapper.dll", "TerrainLODClamp.dll", "HUDFramework.dll"})
+         {"MenuQue.dll", "OBSE_Kyoma_MenuQue.dll", "EditorIDMapper.dll", "TerrainLODClamp.dll", "HUDFramework.dll",
+          "ForgetSpell.dll", "FasterSleepWait.dll", "obse_faster_sleep_wait.dll"})
         if (Same(akDll, pName))
             return true;
     return false;

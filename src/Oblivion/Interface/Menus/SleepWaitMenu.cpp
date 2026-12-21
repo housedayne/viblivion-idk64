@@ -12,6 +12,9 @@
 #include "TESShared/MessageHandler.h"
 #include "TESShared/BSString.h"
 #include "TESShared/ModelLoader.h"
+#ifdef VIBLIVION
+#include "TESShared/Settings/XINISetting.h"
+#endif
 #include "TESShared/Settings/Setting.h"
 #include "TESShared/TES.h"
 #include "TESShared/TESSaveLoadGame.h"
@@ -113,6 +116,19 @@ float fBarTimer;
 // GLOBAL PC1.2.1 0x00B3B72B XB1.2.1 ? PC1.2 0x00B3B72B PC1.1 0x00AFCF5F PC1.0 0x00AE395F XB1.0 ?. Name src: OR PDB
 bool bcancel;
 
+#ifdef VIBLIVION
+SettingT<INISettingCollection> bFasterSleepWait("bFasterSleepWait:Menus", true);
+SettingT<INISettingCollection> fSleepWaitHourSeconds("fSleepWaitHourSeconds:Menus", 0.1f);
+
+// How long an hour takes in the menu. An hour still gets a frame of its own, so everything it brings happens.
+static float HourSeconds()
+{
+    if (!bFasterSleepWait.uValue.b)
+        return 1.0f;
+    return fSleepWaitHourSeconds.uValue.f > 0.0f ? min(fSleepWaitHourSeconds.uValue.f, 10.0f) : 0.0f;
+}
+#endif
+
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x005D6A80 XB1.2.1 0x8235A828 PC1.2 0x005D6850 PC1.1 0x005C72D0 PC1.0 0x005C7460 XB1.0 ?.
 void SleepWaitMenu::DoClick(SInt32 aiID, Tile* apTarget)
@@ -131,7 +147,11 @@ void SleepWaitMenu::DoClick(SInt32 aiID, Tile* apTarget)
         iPlayersLastValue = hours;
         pFaderManager->CreateFader(FADER_BLACK_UNDER_MENUS, 1.0f);
         bSleeping = true;
+#ifdef VIBLIVION
+        fBarTimer = HourSeconds();
+#else
         fBarTimer = 1.0f;
+#endif
         pScrollDisableRect->Set(Tile::eTarget, 2.0f);
         if (!pPlayer->GetInChargen())
             g_processManager.StopAllActorsInDialog();
@@ -320,7 +340,11 @@ bool SleepWaitMenu::UpdateSleeping()
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
     fBarTimer += 1.0f;
 #else
+#ifdef VIBLIVION
+    fBarTimer = max(fBarTimer + HourSeconds(), 0.0f);  // slow frames owe no hours
+#else
     fBarTimer += 1.0;
+#endif
 #endif
     if (!pPlayer->IsSleepingorResting())
     {

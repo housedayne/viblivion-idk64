@@ -69,6 +69,10 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Combat] fSeveredHeadLifetime=120: seconds a cut head stays
 - [HUD] bHUDFramework=1: the HUD Framework's overlay; bSpellBar=1: its spell bar; fHUDScale=1: its size
   (docs/HUD_FRAMEWORK.md)
+- [Menus] bFasterSleepWait=1: hours pass faster while sleeping or waiting; fSleepWaitHourSeconds=0.1: seconds for each,
+  0 for one a frame
+- [Menus] bForgetSpell=1: a key in the magic menu removes a spell or power; iForgetSpellKey=211 (Delete, a DirectInput code
+  in decimal); bForgetSpellConfirm=1: ask first
 - [HAVOK] bPhysicsInterpolation=1: fixed-step physics drawn with interpolation, when iUpdateType=0
 
 On Switch, bNativeResolution is 0 and bAdaptiveResolution 1, plus:

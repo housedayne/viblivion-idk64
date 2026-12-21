@@ -32,6 +32,10 @@
 #include "TESShared/Magic/MagicSystem.h"
 #include "TESShared/Magic/SpellItem.h"
 #include "TESShared/RegionSystem/TESRegionData.h"
+#ifdef VIBLIVION
+#include "TESShared/Settings/XINISetting.h"
+#include "TESShared/Settings/Setting.h"
+#endif
 #include "TESShared/TESActorBase.h"
 #include "TESShared/TESEnchantableForm.h"
 #include "TESShared/TESFile.h"
@@ -169,7 +173,89 @@ void MagicMenu::DoIdle()
 {
     if (Interface::IsTopMenuID(Interface::eMagicMenu))
         QuickKeysMenu::CheckQuickKeys();
+#ifdef VIBLIVION
+    CheckForgetKey();
+#endif
 }
+
+#ifdef VIBLIVION
+SettingT<INISettingCollection> bForgetSpell("bForgetSpell:Menus", true);
+SettingT<INISettingCollection> bForgetSpellConfirm("bForgetSpellConfirm:Menus", true);
+SettingT<INISettingCollection> iForgetSpellKey("iForgetSpellKey:Menus", 211);  // Delete
+extern SettingT<GameSettingCollection> sYes;
+extern SettingT<GameSettingCollection> sNo;
+
+static UInt32 s_uiForget;  // form ID of the spell the message box asks about
+
+bool CanForgetSpell(SpellItem* apSpell)
+{
+    if (!apSpell || !pPlayer)
+        return false;
+    MagicSystem::SpellType eType = apSpell->GetSpellType();
+    return (eType == MagicSystem::SPELL || eType == MagicSystem::POWER || eType == MagicSystem::LESSER_POWER)
+        && pPlayer->GetActorBase(false)->HasSpell(apSpell);
+}
+
+bool ForgetSpell(SpellItem* apSpell)
+{
+    if (!CanForgetSpell(apSpell) || !pPlayer->RemoveSpell(apSpell))
+        return false;
+    for (SInt32 i = 0; i < 8; i++)  // a quick key selects its spell without asking who knows it
+        QuickKeyList[i].Remove(apSpell);
+    // The open menu shows the list anew; nothing may still point at its old lines.
+    if (Tile::GetMenuByClass(Interface::eMagicMenu))
+    {
+        Interface::HideMagicPopupMenu();
+        InterfaceManager::Instance(false, true)->ClearOverTileTarget(false);
+        MagicMenu::UpdateList();
+    }
+    return true;
+}
+
+// The forget key: the spell under the cursor, or the selected one when the cursor is on nothing.
+void MagicMenu::CheckForgetKey()
+{
+    if (!bForgetSpell.uValue.b || iForgetSpellKey.uValue.i <= 0 || iForgetSpellKey.uValue.i > 0xFF
+        || !appMain->GetControls()->GetKeyboardButton(iForgetSpellKey.uValue.i, TF_PRESSED)
+        || !Interface::IsTopMenuID(Interface::eMagicMenu) || Interface::IsConsoleVisible()
+        || QuickKeysMenu::bMenuVisible || iFilterFor == eTypeActive)
+        return;
+    InterfaceManager* pim = InterfaceManager::Instance(false, true);
+    Tile* pTarget = pim->pOverTileTarget ? pim->pOverTileTarget : pim->pMouseOverTarget;
+    SInt32 iType = pTarget && pTarget->GetMenu() == this ? (SInt32)pTarget->GetFloat(Tile::eUser7) : 0;
+    SpellItem* pSpell = 0;
+    if (iType == eTypeGreater || iType == eTypeLesser || iType == eTypeSpell)
+    {
+        SInt32 iIndex = (SInt32)pTarget->GetFloat(Tile::eUser13);
+        for (BSSimpleList<SpellItem*>* pList = &xSpellList; pList && !pSpell; pList = pList->m_pkNext)
+            if (!--iIndex)
+                pSpell = pList->m_item;
+    }
+    else if (iType == eTypeScroll || iType == eTypeSpecial)
+        return;
+    else
+        pSpell = dynamic_cast<SpellItem*>(pPlayer->GetSelectedSpell());
+    if (!CanForgetSpell(pSpell))
+        return;
+    if (!bForgetSpellConfirm.uValue.b)
+    {
+        ForgetSpell(pSpell);
+        return;
+    }
+    s_uiForget = pSpell->GetFormID();
+    BSStringT<char> kText;
+    kText.SPrintF("%s\n\nDo you really wish to forget this spell? There is no coming back.", pSpell->GetFullName());
+    Interface::CreateMessageMenu(kText.String(), ConfirmForget, 1, sYes.String(), sNo.String(), 0);
+}
+
+void MagicMenu::ConfirmForget()
+{
+    SpellItem* pSpell = dynamic_cast<SpellItem*>(TESForm::GetFormByNumericID(s_uiForget));
+    s_uiForget = 0;
+    if (Interface::GetMessageMenuResult() == 1)
+        ForgetSpell(pSpell);
+}
+#endif
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x005B1A40 XB1.2.1 0x82325C88 PC1.2 0x005B19F0 PC1.1 0x005A37F0 PC1.0 0x005A3A90 XB1.0 ?.

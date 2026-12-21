@@ -42,6 +42,17 @@ still don't work.
 
 All 27 `HFW...` commands, the layout file and the spell bar. See [HUD_FRAMEWORK.md](HUD_FRAMEWORK.md).
 
+## Forget Spell (`ForgetSpell`, version 8)
+
+The key in the magic menu, and two console commands for many spells at once: `FSList [filter]` numbers your spells and
+powers, `FSDelete 3 7 12` removes them by number. Racial powers, abilities and diseases can't be removed. A forgotten spell
+also leaves the quick keys. The settings are in Oblivion.ini under [Menus]; ForgetSpell.ini isn't read. The commands moved to
+opcode 0x2040, which matters only to a script that uses them.
+
+## Faster Sleep Wait
+
+`bFasterSleepWait` and `fSleepWaitHourSeconds` under [Menus] in Oblivion.ini; FasterSleepWait.ini isn't read.
+
 ## LOD Seams Be Gone
 
 `bLODSeamFix=1` under [Display] in Oblivion.ini, on by default.
