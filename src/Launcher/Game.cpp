@@ -241,7 +241,15 @@ std::vector<Check> CheckFiles(const fs::path& akGameFolder, const fs::path& akPr
     }
 
     if (!FindFile(akSettingsFolder, "Oblivion.ini").empty())
+    {
         kChecks.push_back({Check::OK, "Settings file found", ""});
+        IniFile kIni;
+        std::string kValue;
+        if (kIni.Load(FindFile(akSettingsFolder, "Oblivion.ini")) && kIni.Get("Archive", "bUseArchives", kValue) &&
+            !atoi(kValue.c_str()))
+            kChecks.push_back({Check::FAILED, "The settings file turns the game's archives off",
+                               "Set bUseArchives=1 under [Archive] in " + akSettingsFolder.string() + "/Oblivion.ini"});
+    }
     else if (!FindFile(akGameFolder, "Oblivion_default.ini").empty())
         kChecks.push_back({Check::OK, "No settings file yet; the original defaults will be used", ""});
     else

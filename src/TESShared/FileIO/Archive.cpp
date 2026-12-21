@@ -655,6 +655,27 @@ bool ArchiveManager::OpenMasterArchives()
         g_formHeap.AllocateMemory(0x8000, 1));
 #endif
     strcpy(pstring, ArchiveManager::sMasterArchiveList.uValue.str);
+#ifdef VIBLIVION
+    // Mod managers rewrite the ini's list and may leave it empty or short; without its own archives the game stops at
+    // the first menu. Those in Data but not in the list are added after it.
+    static const char* const kapOwnArchives[] = { "Oblivion - Meshes.bsa", "Oblivion - Textures - Compressed.bsa",
+        "Oblivion - Sounds.bsa", "Oblivion - Voices1.bsa", "Oblivion - Voices2.bsa", "Oblivion - Misc.bsa" };
+    for (const char* pOwn : kapOwnArchives)
+    {
+        const size_t uiOwn = strlen(pOwn);
+        bool bListed = false;
+        for (const char* p = pstring; *p && !bListed; ++p)
+            bListed = !_strnicmp(p, pOwn, uiOwn);
+        char acPath[260];
+        sprintf(acPath, "Data\\%s", pOwn);
+        if (bListed || _access(acPath, 0) == -1)
+            continue;
+        if (*pstring)
+            strcat(pstring, ", ");
+        strcat(pstring, pOwn);
+        SendInitFlowMessage("Added %s, which the ini's archive list leaves out", pOwn);
+    }
+#endif
 
     char pPlugArchivePath[260];
     char pPlugName[260];
