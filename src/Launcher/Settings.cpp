@@ -605,6 +605,13 @@ static const Setting kaHud[] = {
     {"Spell bar keys", S::KEY, "HUD", "iSpellBarKey10", "Slot 10", "", 11, 0, 0, nullptr, nullptr, {}, "bSpellBar"},
 };
 
+static const Setting kaCharacters[] = {
+    {"Heads, bodies and clothes", S::TOGGLE, "Characters", "bBlockhead", "Mods made for Blockhead",
+     "Different heads for men and women, and other looks and animations for single characters. Oblivion Character "
+     "Overhaul 2 needs it.",
+     1},
+};
+
 static const Setting kaMenus[] = {
     {"Sleeping and waiting", S::TOGGLE, "Menus", "bFasterSleepWait", "Faster hours", "", 1},
     {"Sleeping and waiting",
@@ -774,7 +781,7 @@ const Page kaPages[] = {PAGE("Picture", kaPicture, false), PAGE("Controls", kaCo
                         PAGE("Camera", kaCamera, true),    PAGE("Movement", kaMovement, true),
                         PAGE("Combat", kaCombat, true),    PAGE("Physics", kaPhysics, true),
                         PAGE("World", kaWorld, true),      PAGE("HUD", kaHud, true),
-                        PAGE("Menus", kaMenus, true)};
+                        PAGE("Menus", kaMenus, true),      PAGE("Characters", kaCharacters, true)};
 const int kiPageCount = sizeof(kaPages) / sizeof(kaPages[0]);
 
 // Keyboard positions, as DirectInput numbers them.

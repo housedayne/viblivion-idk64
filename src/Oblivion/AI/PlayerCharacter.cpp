@@ -1,4 +1,5 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/PlayerCharacter.cpp).
+#include "OBSE/Hooks_Blockhead.h"
 #include "BSHavok/bhkBlendController.h"
 #ifdef VIBLIVION_OBSE
 #include "OBSE/Hooks.h"
@@ -9168,6 +9169,12 @@ NiNode* PlayerCharacter::CloneInventory3D(bool abFlag)
                     if (pfound)
                     {
                         sprintf(pfound + 1, "%sIdle.KF", animWeaponInfo[n]);
+#ifdef VIBLIVION_OBSE
+                        char acIdle[64];
+                        sprintf(acIdle, "%sIdle", animWeaponInfo[n]);
+                        if (const char* pOther = OBSEHooks::InventoryIdle(defaultAnim, acIdle))
+                            snprintf(pfound + 1, MAX_PATH - (pfound + 1 - pPath), "%s", pOther);
+#endif
                         pkfFiles->Append(pPath);
                     }
                 }
@@ -9180,6 +9187,12 @@ NiNode* PlayerCharacter::CloneInventory3D(bool abFlag)
                     if (pfound)
                     {
                         sprintf(pfound + 1, "%sTorchIdle.KF", animWeaponInfo[n]);
+#ifdef VIBLIVION_OBSE
+                        char acIdle[64];
+                        sprintf(acIdle, "%sTorchIdle", animWeaponInfo[n]);
+                        if (const char* pOther = OBSEHooks::InventoryIdle(defaultAnim, acIdle))
+                            snprintf(pfound + 1, MAX_PATH - (pfound + 1 - pPath), "%s", pOther);
+#endif
                         pkfFiles->Append(pPath);
                     }
                 }

@@ -1,4 +1,5 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/TESBipedModelForm.cpp).
+#include "OBSE/Hooks_Blockhead.h"
 #include "BSShared/BSXFlags.h"
 #include <float.h>
 #include "Gamebryo2.0/CORELIBS/NiAnimation/NiControllerManager.h"
@@ -175,6 +176,9 @@ void TESBipedModelForm::AddToBiped(BipedAnim* apBiped, SEX aeSex, BIPED_OBJECT a
     if (aeSex == SEX_FEMALE && !bipedModel[SEX_FEMALE].cModel.Length())
         aeSex = SEX_MALE;
     apBiped->SetBipedPart(dynamic_cast<TESForm*>(this), &bipedModel[aeSex], aeBipedObject);
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::WornModel(apBiped, dynamic_cast<TESForm*>(this), aeBipedObject);
+#endif
 }
 
 // Name & args src: OR PDB.

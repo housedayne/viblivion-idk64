@@ -1,4 +1,5 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/FaceGen/BSFaceGenManager.cpp).
+#include "OBSE/Hooks_Blockhead.h"
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkRigidBody.h"
 #include "BSShader/BSShaderManager.h"
@@ -991,6 +992,13 @@ void BSFaceGenManager::ClearBodyTexturesFromPalette(UInt32 aiID)
     spTexturePalette->RemoveTexture(modTextureName);
     strcpy(modTextureName + 8, "ModBody");
     spTexturePalette->RemoveTexture(modTextureName);
+#ifdef VIBLIVION_OBSE
+    for (SInt32 i = 0; i < 16; i++)  // parts with a file of their own (TESRace::GetBodyTexture)
+    {
+        sprintf(modTextureName, "%08XModPart%d", aiID, i);
+        spTexturePalette->RemoveTexture(modTextureName);
+    }
+#endif
 }
 
 
@@ -1199,8 +1207,12 @@ void BSFaceGenManager::PrepareHeadForShaders(BSFaceGenNiNode* apNode, FaceGenNpc
         bool bAged = false;
         if (i == 0 && cAge >= 0)
         {
+#ifdef VIBLIVION_OBSE
+            if (OBSEHooks::AgeTexture(fileDetail, *apData, cAge))
+#else
             const char* pName = apData->pTexture.m_pBase[0]->TextureName.m_data;
             if (BSFaceGenManager::GetAsNearestDetailDDSFile(fileDetail, apData->eSex, cAge, pName ? pName : ""))
+#endif
             {
                 if (!apData->spTexBaseMod.m_usSize || !apData->spTexBaseMod.m_pBase[0])
                     {

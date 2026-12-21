@@ -49,6 +49,8 @@ game data is included.
 **Mods that need OBSE plugins**
 - **MenuQue:** its script commands, menu events, extra fonts and extra texts are built in. A few rarely used parts are
   missing; see [docs/OBSE_PLUGINS.md](docs/OBSE_PLUGINS.md).
+- **Blockhead:** men and women can have different heads, and mods can change the look and animations of single characters.
+  Oblivion Character Overhaul 2 and the mods built on it need this.
 - **EditorIDMapper:** the game remembers every object's editor name, so scripts and the console can use it.
 
 **Menus**
@@ -126,7 +128,7 @@ launcher reads that profile's mods, plugins and load order.
 - If the profile has its own saves or ini file, those are used. Otherwise the ones of the Proton prefix MO2 is in are used,
   or the game's usual ones when it isn't in one.
 - OBSE plugins (.dll) don't load. The Mods tab names the mods that have one the game doesn't replace. You can leave
-  MenuQue, EditorIDMapper, LOD Seams Be Gone, HUD Framework,
+  MenuQue, EditorIDMapper, Blockhead, LOD Seams Be Gone, HUD Framework,
   Forget Spell and Faster Sleep Wait turned on; their own files are ignored.
 - Root Builder mods, which put files next to the game program, aren't supported.
 

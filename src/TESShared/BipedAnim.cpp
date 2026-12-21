@@ -1,4 +1,5 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/BipedAnim.cpp).
+#include "OBSE/Hooks_Blockhead.h"
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCollisionObject.h"
@@ -1059,7 +1060,14 @@ void BipedAnim::InitNaked(TESRace* apRace, SEX aeSex)
     {
         SInt32 iSlot = objToBone[g_aiRaceBodyPartSlots[j]];
         if (iSlot == -1 || (bone[iSlot].cFlags & 1))
-            SetBipedPart(apRace, apRace->GetPartModel(aeSex, (BIPED_OBJECT)g_aiRaceBodyPartSlots[j]), (BIPED_OBJECT)g_aiRaceBodyPartSlots[j]);
+        {
+            TESModel* pPartModel = apRace->GetPartModel(aeSex, (BIPED_OBJECT)g_aiRaceBodyPartSlots[j]);
+#ifdef VIBLIVION_OBSE
+            TESNPC* pNPC = m_pRequester ? dynamic_cast<TESNPC*>((TESForm*)m_pRequester->GetObjectReference()) : 0;
+            pPartModel = OBSEHooks::BodyModel(pNPC, g_aiRaceBodyPartSlots[j], pPartModel);
+#endif
+            SetBipedPart(apRace, pPartModel, (BIPED_OBJECT)g_aiRaceBodyPartSlots[j]);
+        }
     }
 }
 

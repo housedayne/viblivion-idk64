@@ -1,4 +1,5 @@
 // File src: FNV PDB (d:/_fallout3/platforms/common/code/bsshader/bsshaderpplightingproperty.cpp).
+#include "OBSE/Hooks_Blockhead.h"
 #include "BSShader/ImageSpaceManager.h"
 #include "BSShader/BSRenderedTexture.h"
 #include "BSShader/BSShaderAccumulator.h"
@@ -759,6 +760,10 @@ void BSShaderManager::GetModifiedTextureFilename(char* apOut, const char* apPath
     char* pUnderscore = strrchr(szPath, '_');
     if (pSlash && pUnderscore && pUnderscore < pSlash)
         pUnderscore = 0;
+#ifdef VIBLIVION_OBSE
+    if (pUnderscore && OBSEHooks::IsPartName(szPath, pUnderscore))
+        pUnderscore = 0;
+#endif
     if (pDot)
     {
         strcpy(szExtension, pDot);

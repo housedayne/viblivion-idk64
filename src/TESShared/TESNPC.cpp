@@ -1,4 +1,5 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/TESNPC.cpp).
+#include "OBSE/Hooks_Blockhead.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiDefaultAVObjectPalette.h"
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkCharacterController.h"
@@ -2368,6 +2369,9 @@ void TESNPC::FixNPCNormals(TESObjectREFR* apRef)
         i++;
     } while (i < 9);
     npcdata.bFaceGenTexturing = TESRace::bFaceGenTexturing.uValue.b;
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::HeadFiles(this, npcdata);
+#endif
     BSFaceGenManager::PrepareHeadForShaders((BSFaceGenNiNode*)(BSFaceGenNiNode*)spHeadBiped, npcdata);
     BSFaceGenManager::PrepareHeadForShaders((BSFaceGenNiNode*)(BSFaceGenNiNode*)spHeadSkinned, npcdata);
 }
@@ -2477,6 +2481,9 @@ BSSimpleList<const char*>* TESNPC::BuildDefaultModelList(bool abArmor, bool abWe
         if (phairmodel && phairmodel->FillsBipedSlot(eobj, false))
             continue;
         TESModel* pmodel = GetFormRace()->GetPartModel((SEX)esex, eobj);
+#ifdef VIBLIVION_OBSE
+        pmodel = OBSEHooks::BodyModel(this, eobj, pmodel);
+#endif
         if (pmodel && (pfilename = pmodel->GetModel()) != 0)
             plist->AddHead(pfilename);
     }

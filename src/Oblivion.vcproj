@@ -2245,6 +2245,18 @@
 				>
 			</File>
 			<File
+				RelativePath="OBSE\Blockhead.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
 				RelativePath="OBSE\Commands_ActiveEffect.cpp"
 				>
 				<FileConfiguration
@@ -3010,6 +3022,10 @@
 			</File>
 			<File
 				RelativePath="OBSE\Hooks.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\Hooks_Blockhead.h"
 				>
 			</File>
 			<File

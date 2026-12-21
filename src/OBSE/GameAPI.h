@@ -90,6 +90,7 @@ inline bool ExtractArgs(const ParamInfo* paramInfo, const char* scriptData, UInt
 
 // OBSE's own extractor: forms stay forms, strings resolve $vars, OBSE param types are accepted
 bool ExtractArgsEx(const ParamInfo* paramInfo, const char* scriptData, UInt32& scriptDataOffset, Script* scriptObj, ScriptEventList* eventList, ...);
+extern bool g_allowNullForms;	// set around ExtractArgsEx: an empty reference is an argument like others, not the end
 bool ExtractFormatStringArgs(UInt32 fmtStringPos, char* buffer, const ParamInfo* paramInfo, const char* scriptDataIn, UInt32& scriptDataOffset,
 	Script* scriptObj, ScriptEventList* eventList, UInt32 maxParams, ...);
 

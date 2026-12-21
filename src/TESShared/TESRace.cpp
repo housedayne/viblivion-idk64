@@ -1,4 +1,5 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/TESRace.cpp).
+#include "OBSE/Hooks_Blockhead.h"
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCollisionObject.h"
@@ -1348,9 +1349,14 @@ bool TESRace::GetBodyTexture(NiPointer<NiTexture>& aspOutBaseTexture, NiPointer<
         SInt32 iSex = 0;
         if (apNPC)
             iSex = apNPC->GetSex();
+#ifdef VIBLIVION_OBSE
+        if (!OBSEHooks::BodyTexture(apNPC, aePart, ppBodyTextureFiles[iSex][iPart].GetTextureName(), kPath))
+            return false;
+#else
         if (!ppBodyTextureFiles[iSex][iPart].GetTextureNameLength())
             return false;
         kPath.SPrintF("Textures\\%s", this->ppBodyTextureFiles[iSex][iPart].GetTextureName());
+#endif
         const char* pPath = kPath.m_data;
         aspOutBaseTexture = (NiTexture*)(NiSourceTexture*)tes->CreateTextureImage(pPath, false, false);
         if (!aspOutBaseTexture)
@@ -1378,6 +1384,12 @@ bool TESRace::GetBodyTexture(NiPointer<NiTexture>& aspOutBaseTexture, NiPointer<
             sprintf(acName, pFormat, apNPC->GetFormID());
             if (!pModel)
                 return false;
+#ifdef VIBLIVION_OBSE
+            TESModel* pOwnModel = pModel;
+            pModel = OBSEHooks::BodyTint(apNPC, aePart, pOwnModel);
+            if (pModel != pOwnModel)  // the usual name is shared by all parts but the upper body
+                sprintf(acName, "%08XModPart%d", apNPC->GetFormID(), aePart);
+#endif
             aspOutModTexture = spTexturePalette->GetTexture(acName, 0);
             if (!aspOutModTexture)
             {
@@ -1498,6 +1510,9 @@ void TESRace::GetFaceGenData(TESNPC* apNPC, FaceGenNpcData& arNpcData)
             }
         }
     }
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::HeadFiles(apNPC, arNpcData);
+#endif
 }
 
 // Name src: OR PDB.

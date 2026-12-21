@@ -343,6 +343,8 @@ void OBSEHooks::ResolveStringArg(char* dest, UInt32 dataLen, ScriptLocals* event
 		dest[0] = 0;
 }
 
+bool g_allowNullForms = false;
+
 static bool v_ExtractArgsEx(SInt16 numArgs, const ParamInfo * paramInfo, UInt8* &scriptData, Script * scriptObj, ScriptEventList * eventList, va_list args)
 {
 #if OBSE_CORE
@@ -485,7 +487,7 @@ static bool v_ExtractArgsEx(SInt16 numArgs, const ParamInfo * paramInfo, UInt8* 
 			{
 				TESForm	** out = va_arg(args, TESForm **);
 				TESForm* form = ResolveForm(scriptData, scriptObj, eventList);
-				if (!form)
+				if (!form && !g_allowNullForms)
 					return false;
 
 				*out = form;

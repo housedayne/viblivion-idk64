@@ -140,6 +140,10 @@ struct FaceGenNpcData
     TESModel* pLeftEye;                            // B8. Name src: OR PDB
     TESModel* pRightEye;                           // BC. Name src: OR PDB
     BS_FACEGEN_LOD eLod;                             // C0. Name src: OR PDB
+#ifdef VIBLIVION
+    TESNPC* pNPC = 0;                 // whose head it is, and the head texture of its race (OBSEHooks::HeadFiles)
+    TESTexture* pOwnHeadTexture = 0;
+#endif
 };
 
 class NiObjectNET;

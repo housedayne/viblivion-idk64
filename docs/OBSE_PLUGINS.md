@@ -38,6 +38,23 @@ across and `user10` down.
 names too. Other plugins that build on it (Base Object Swapper, OBSE Keywords and so on) are .dll files themselves, so they
 still don't work.
 
+## Blockhead (`Blockhead`, version 11.1)
+
+Written anew against the game's own classes, after shadeMe's plugin and its manual; none of its code is used. Works:
+
+- head models and textures by sex (`HeadHuman_F.nif`), for one NPC (`Characters\HeadAssetOverrides\PerNPC`), and for parts a
+  race lacks (`PerRace`), with their .egm, .egt, .tri and normal maps
+- body models, textures and .egt files by race and sex or for one NPC (`Characters\BodyAssetOverrides`)
+- hair by sex (`Name-F.nif`, `Name-F.dds`), age textures for one NPC (`Characters\AgeTextureOverrides`)
+- `_BLKD_PERRACE_` and `_BLKD_PERNPC_` animations in `SpecialAnims`. They are loose files, as with the plugin.
+- all 14 commands, equipment handlers included, under the plugin's opcodes
+- the switches and inventory idles in `Data\OBSE\Plugins\Blockhead.ini`, if there is one. The game doesn't write it.
+
+`bBlockhead=0` under [Characters] in Oblivion.ini turns the replacements off.
+
+Different from the plugin: the free camera in the character creation menu isn't there, because its keys are the ones that
+move through menus here. Replaced animations don't show up in `GetSpecialAnims`.
+
 ## HUD Framework (`HUDFramework`, version 122)
 
 All 27 `HFW...` commands, the layout file and the spell bar. See [HUD_FRAMEWORK.md](HUD_FRAMEWORK.md).
