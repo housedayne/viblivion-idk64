@@ -28,17 +28,20 @@ namespace fs = std::filesystem;
 
 static const char kTitle[] = "idk64 Launcher";
 
-// On the parchment.
-static const ImU32 kInk = IM_COL32(44, 30, 20, 255);
-static const ImU32 kFaded = IM_COL32(100, 74, 50, 255);
-static const ImU32 kMoss = IM_COL32(58, 92, 40, 255);
-static const ImU32 kOchre = IM_COL32(146, 82, 8, 255);
-static const ImU32 kBlood = IM_COL32(126, 32, 22, 255);
-// On the dark background and the banner.
-static const ImU32 kPale = IM_COL32(230, 217, 190, 255);
-static const ImU32 kAsh = IM_COL32(170, 156, 136, 255);
-static const ImU32 kEmber = IM_COL32(244, 172, 88, 255);
-static const ImU32 kSoot = IM_COL32(20, 15, 13, 255); // the background itself
+static const ImU32 kInk = IM_COL32(24, 30, 40, 255);
+static const ImU32 kFaded = IM_COL32(86, 95, 110, 255);
+static const ImU32 kNavy = IM_COL32(18, 66, 140, 255); // names of groups
+static const ImU32 kBlood = IM_COL32(172, 24, 18, 255);
+static const ImU32 kAmber = IM_COL32(156, 88, 0, 255);
+static const ImU32 kSheet = IM_COL32(226, 230, 236, 255); // what the controls lie on
+static const ImU32 kPaper = IM_COL32(255, 255, 255, 255); // boxes and lists
+static const ImU32 kPicked = IM_COL32(48, 104, 190, 255); // a chosen line
+static const ImU32 kSteelTop = IM_COL32(250, 251, 253, 255), kSteelBottom = IM_COL32(200, 206, 216, 255);
+static const ImU32 kLampGreen = IM_COL32(52, 186, 32, 255);
+static const ImU32 kLampAmber = IM_COL32(246, 164, 10, 255);
+static const ImU32 kLampRed = IM_COL32(222, 38, 24, 255);
+static const ImU32 kLcdGreen = IM_COL32(164, 196, 98, 255), kLcdAmber = IM_COL32(240, 158, 62, 255);
+static const ImU32 kLcdInk = IM_COL32(28, 38, 20, 255);
 
 static ImVec4 Vec(ImU32 auiColor, float afAlpha = 1.0f)
 {
@@ -82,18 +85,22 @@ struct App
     Uint32 uiStarted = 0;
     bool bRunning = false;
     Uint32 uiNextLook = 0;
-    std::string kNote; // one line under the title
+    std::string kNote; // on the LCD
     bool bNoteBad = false;
+    Uint32 uiNoted = 0; // when
 
     int iPage = -1; // -1 the start page, -2 mods, else kaPages
     bool bPickMo2 = false; // what the folder picker is open for
-    bool bSettingsOpen = false, bAdditionsOpen = false; // menu lines
+    int iSettingsPage = 0; // the one the Settings tab goes back to
+    bool bAdditionsOpen = true; // in the list of settings pages
     const Setting* pBinding = nullptr;
     char acFolder[1024] = "";
     float fZoom = 1.0f;
     bool bFontsDirty = true;
     ImFont* pTitle = nullptr;
     ImFont* pHeading = nullptr;
+    ImFont* pLcd = nullptr;
+    ImFont* pLcdBig = nullptr;
 
     // The folder picker runs outside the interface's thread.
     std::atomic<bool> bPicking{false};
@@ -109,6 +116,7 @@ static void Note(const std::string& akText, bool abBad = false)
 {
     g.kNote = akText;
     g.bNoteBad = abBad;
+    g.uiNoted = SDL_GetTicks();
 }
 
 static void SaveConfig()
@@ -238,6 +246,257 @@ static void WriteChanges()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Controls. ImGui handles them; art draws them.
+
+// Thins what is drawn during its life when the controls are disabled.
+struct Dimmed
+{
+    ImDrawList* pDraw = ImGui::GetWindowDrawList();
+    int iStart = pDraw->VtxBuffer.Size;
+    ~Dimmed() { art::Fade(pDraw, iStart, ImGui::GetStyle().Alpha); }
+};
+
+// A button that draws nothing.
+static bool Press(const char* apId, ImVec2 akSize)
+{
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, 0);
+    bool b = ImGui::InvisibleButton(apId, akSize, ImGuiButtonFlags_EnableNav);
+    ImGui::PopStyleColor();
+    return b;
+}
+
+static ImVec2 Whole(ImVec2 ak) { return {floorf(ak.x), floorf(ak.y)}; }
+
+// The dotted line around the control the keyboard or gamepad is on.
+static void DrawFocus(ImVec2 akMin, ImVec2 akMax)
+{
+    const ImGuiContext& k = *ImGui::GetCurrentContext();
+    if (!k.NavCursorVisible || k.NavId != ImGui::GetItemID())
+        return;
+    ImDrawList* pDraw = ImGui::GetWindowDrawList();
+    float s = ImMax(1.0f, floorf(g.fZoom));
+    for (float x = akMin.x; x < akMax.x; x += 2 * s)
+        for (float y : {akMin.y, akMax.y - s})
+            pDraw->AddRectFilled({x, y}, {x + s, y + s}, kInk);
+    for (float y = akMin.y; y < akMax.y; y += 2 * s)
+        for (float x : {akMin.x, akMax.x - s})
+            pDraw->AddRectFilled({x, y}, {x + s, y + s}, kInk);
+}
+
+// Text in the middle of a box, cut off at its sides.
+static void DrawLabel(ImVec2 akMin, ImVec2 akMax, const char* apText, ImU32 auiColor, float afAlign = 0.5f)
+{
+    const char* pEnd = ImGui::FindRenderedTextEnd(apText);
+    ImVec2 kSize = ImGui::CalcTextSize(apText, pEnd);
+    ImVec2 k(akMin.x + ImMax(0.0f, akMax.x - akMin.x - kSize.x) * afAlign, akMin.y + (akMax.y - akMin.y - kSize.y) / 2);
+    ImDrawList* pDraw = ImGui::GetWindowDrawList();
+    pDraw->PushClipRect(akMin, akMax, true);
+    pDraw->AddText(Whole(k), auiColor, apText, pEnd);
+    pDraw->PopClipRect();
+}
+
+static bool Button(const char* apText, ImVec2 akSize = {0, 0})
+{
+    ImVec2 kText = ImGui::CalcTextSize(apText, nullptr, true);
+    if (akSize.x <= 0)
+        akSize.x = kText.x + Px(28);
+    if (akSize.y <= 0)
+        akSize.y = ImGui::GetFrameHeight();
+    bool bPressed = Press(apText, akSize);
+    bool bDown = ImGui::IsItemActive() && ImGui::IsItemHovered(), bOver = ImGui::IsItemHovered();
+    Dimmed kDimmed;
+    ImVec2 a = Whole(ImGui::GetItemRectMin()), b = Whole(ImGui::GetItemRectMax());
+    if (bDown)
+        art::Raised(kDimmed.pDraw, a, b, g.fZoom, IM_COL32(178, 186, 198, 255), IM_COL32(214, 219, 227, 255));
+    else
+        art::Raised(kDimmed.pDraw, a, b, g.fZoom, kSteelTop, bOver ? IM_COL32(214, 226, 246, 255) : kSteelBottom);
+    float f = bDown ? Px(1) : 0;
+    DrawLabel({a.x + Px(6) + f, a.y + f}, {b.x - Px(6) + f, b.y + f}, apText, kInk);
+    DrawFocus({a.x + Px(4), a.y + Px(4)}, {b.x - Px(4), b.y - Px(4)});
+    return bPressed;
+}
+
+static bool Checkbox(const char* apText, bool* apValue)
+{
+    float fBox = floorf(Px(17)), fHeight = ImGui::GetFrameHeight();
+    bool bPressed = Press(apText, {fBox + Px(12) + ImGui::CalcTextSize(apText, nullptr, true).x, fHeight});
+    if (bPressed)
+        *apValue = !*apValue;
+    Dimmed kDimmed;
+    ImVec2 k = ImGui::GetItemRectMin(), kMax = ImGui::GetItemRectMax();
+    ImVec2 a = Whole({k.x, k.y + (fHeight - fBox) / 2}), b(a.x + fBox, a.y + fBox);
+    art::Sunken(kDimmed.pDraw, a, b, g.fZoom, ImGui::IsItemHovered() ? IM_COL32(226, 236, 252, 255) : kPaper);
+    if (*apValue)
+    {
+        ImVec2 ak[] = {{a.x + fBox * 0.24f, a.y + fBox * 0.50f},
+                       {a.x + fBox * 0.43f, a.y + fBox * 0.70f},
+                       {a.x + fBox * 0.78f, a.y + fBox * 0.28f}};
+        kDimmed.pDraw->AddPolyline(ak, 3, IM_COL32(24, 122, 20, 255), 0, Px(2.6f));
+    }
+    DrawLabel({b.x + Px(8), k.y}, {kMax.x + Px(4), kMax.y}, apText, kInk, 0);
+    DrawFocus({b.x + Px(4), k.y + Px(3)}, {kMax.x, kMax.y - Px(3)});
+    return bPressed;
+}
+
+// A white box where the next control goes; that control then draws only its text.
+static void DrawBox(float afWidth)
+{
+    Dimmed kDimmed;
+    ImVec2 k = ImGui::GetCursorScreenPos();
+    art::Sunken(kDimmed.pDraw, Whole(k), Whole({k.x + afWidth, k.y + ImGui::GetFrameHeight()}), g.fZoom, kPaper);
+}
+
+static void PushBare()
+{
+    for (ImGuiCol i : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_NavCursor,
+                       ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive})
+        ImGui::PushStyleColor(i, 0);
+}
+
+static void PopBare() { ImGui::PopStyleColor(6); }
+
+static bool BeginCombo(const char* apId, const char* apValue)
+{
+    float fWidth = ImGui::CalcItemWidth(), fButton = floorf(Px(22)), e = floorf(Px(2));
+    ImVec2 a = Whole(ImGui::GetCursorScreenPos()), b = Whole({a.x + fWidth, a.y + ImGui::GetFrameHeight()});
+    DrawBox(fWidth);
+    {
+        Dimmed kDimmed;
+        ImVec2 c(b.x - fButton, a.y + e), d(b.x - e, b.y - e);
+        bool bOver = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(a, b);
+        art::Raised(kDimmed.pDraw, c, d, g.fZoom, kSteelTop, bOver ? IM_COL32(214, 226, 246, 255) : kSteelBottom);
+        float x = (c.x + d.x) / 2, y = (c.y + d.y) / 2, s = Px(4);
+        kDimmed.pDraw->AddTriangleFilled({x - s, y - s * 0.5f}, {x + s, y - s * 0.5f}, {x, y + s * 0.6f}, kInk);
+        DrawLabel({a.x + Px(8), a.y}, {c.x - Px(4), b.y}, apValue, kInk, 0);
+    }
+    PushBare();
+    bool bOpen = ImGui::BeginCombo(apId, "", ImGuiComboFlags_NoArrowButton);
+    PopBare();
+    if (!bOpen)
+        DrawFocus({a.x + Px(4), a.y + Px(4)}, {b.x - fButton - Px(3), b.y - Px(4)});
+    return bOpen;
+}
+
+static bool InputText(const char* apId, const char* apHint, char* apText, size_t auiSize)
+{
+    DrawBox(ImGui::CalcItemWidth());
+    PushBare();
+    bool b = ImGui::InputTextWithHint(apId, apHint, apText, auiSize, ImGuiInputTextFlags_EnterReturnsTrue);
+    PopBare();
+    return b;
+}
+
+// A slider in a groove with its value in a box beside it. Ctrl with a click types a value, as in any ImGui slider.
+static bool Slider(const Setting& akSetting, float& arValue, float afWidth)
+{
+    float fBox = Px(100), fTrack = afWidth - fBox - Px(8);
+    bool bWhole = akSetting.eType == Setting::WHOLE, bTyping = ImGui::TempInputIsActive(ImGui::GetID("##v")), bChanged;
+    int iValue = (int)lroundf(arValue);
+    char ac[64];
+    ImGui::SetNextItemWidth(fTrack);
+    if (bTyping)
+        DrawBox(fTrack);
+    PushBare();
+    if (!bTyping)
+        ImGui::PushStyleColor(ImGuiCol_Text, 0);
+    if (bWhole)
+    {
+        bChanged = ImGui::SliderInt("##v", &iValue, (int)akSetting.fMin, (int)akSetting.fMax, akSetting.pFormat,
+                                    ImGuiSliderFlags_AlwaysClamp);
+        if (bChanged)
+            arValue = (float)iValue;
+        snprintf(ac, sizeof(ac), akSetting.pFormat, iValue);
+    }
+    else
+    {
+        bChanged = ImGui::SliderFloat("##v", &arValue, akSetting.fMin, akSetting.fMax, akSetting.pFormat,
+                                      ImGuiSliderFlags_AlwaysClamp);
+        snprintf(ac, sizeof(ac), akSetting.pFormat, arValue);
+    }
+    if (!bTyping)
+        ImGui::PopStyleColor();
+    PopBare();
+    ImVec2 a = Whole(ImGui::GetItemRectMin()), b = Whole(ImGui::GetItemRectMax());
+    if (!bTyping)
+    {
+        Dimmed kDimmed;
+        float fThumb = floorf(Px(12)), y = floorf((a.y + b.y) / 2), h = floorf(Px(3));
+        float t = ImSaturate((arValue - akSetting.fMin) / (akSetting.fMax - akSetting.fMin));
+        for (int i = 0; i <= 10; ++i)
+        {
+            float x = floorf(a.x + fThumb / 2 + (b.x - a.x - fThumb) * (float)i / 10);
+            kDimmed.pDraw->AddRectFilled({x, b.y - Px(4)}, {x + ImMax(1.0f, floorf(g.fZoom)), b.y}, kFaded);
+        }
+        art::Sunken(kDimmed.pDraw, {a.x, y - h}, {b.x, y + h}, g.fZoom, IM_COL32(176, 184, 196, 255));
+        float x = floorf(a.x + (b.x - a.x - fThumb) * t);
+        bool bLit = ImGui::IsItemHovered() || ImGui::IsItemActive();
+        ImVec2 c(x, a.y + Px(3)), d(x + fThumb, b.y - Px(5));
+        art::Raised(kDimmed.pDraw, Whole(c), Whole(d), g.fZoom, kSteelTop,
+                    bLit ? IM_COL32(150, 184, 236, 255) : IM_COL32(186, 194, 206, 255));
+        DrawFocus({a.x - Px(2), a.y}, {b.x + Px(2), b.y + Px(1)});
+    }
+    ImGui::SameLine(0, Px(8));
+    DrawBox(fBox);
+    ImVec2 k = ImGui::GetCursorScreenPos();
+    ImGui::Dummy({fBox, ImGui::GetFrameHeight()});
+    Dimmed kDimmed;
+    DrawLabel({k.x + Px(4), k.y}, {k.x + fBox - Px(4), k.y + ImGui::GetFrameHeight()}, ac, kInk);
+    return bChanged;
+}
+
+// Bevels over ImGui's flat scrollbar; to be called at the end of the window that has it.
+static void DrawScrollbar()
+{
+    ImGuiWindow* p = ImGui::GetCurrentWindow();
+    if (!p->ScrollbarY)
+        return;
+    ImRect k = ImGui::GetWindowScrollbarRect(p, ImGuiAxis_Y);
+    float fHeight = k.GetHeight(), fView = p->InnerRect.GetHeight();
+    float fAll = ImMax(p->ContentSize.y + p->WindowPadding.y * 2, fView);
+    float fGrab = ImClamp(fHeight * fView / fAll, ImGui::GetStyle().GrabMinSize, fHeight);
+    float fTop = k.Min.y + (fHeight - fGrab) * ImSaturate(p->Scroll.y / ImMax(1.0f, p->ScrollMax.y));
+    ImDrawList* pDraw = p->DrawList;
+    pDraw->PushClipRect(k.Min, k.Max);
+    pDraw->AddRectFilled(k.Min, k.Max, IM_COL32(204, 209, 217, 255));
+    ImVec2 a = Whole({k.Min.x, fTop}), b = Whole({k.Max.x, fTop + fGrab});
+    art::Raised(pDraw, a, b, g.fZoom, kSteelTop, kSteelBottom);
+    float s = ImMax(1.0f, floorf(g.fZoom)), y = floorf((a.y + b.y) / 2);
+    for (int i = -1; i <= 1; ++i)
+    {
+        float fLine = y + (float)i * 3 * s;
+        pDraw->AddRectFilled({a.x + Px(4), fLine}, {b.x - Px(4), fLine + s}, kFaded);
+        pDraw->AddRectFilled({a.x + Px(4), fLine + s}, {b.x - Px(4), fLine + 2 * s}, kPaper);
+    }
+    pDraw->PopClipRect();
+}
+
+// Controls inside a groove with a name on it.
+static void BeginGroup(const char* apName, float afWidth = 0)
+{
+    ImGui::PushFont(g.pHeading);
+    ImVec2 k = ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddText(Whole({k.x + Px(16), k.y}), kNavy, apName);
+    ImGui::Dummy({0, ImGui::GetTextLineHeight() - ImGui::GetStyle().ItemSpacing.y});
+    ImGui::PopFont();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {Px(16), Px(10)});
+    ImGui::BeginChild(apName, {afWidth, 0},
+                      ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding |
+                          ImGuiChildFlags_NavFlattened);
+    ImGui::PopStyleVar();
+}
+
+static void EndGroup(const char* apName)
+{
+    ImGui::EndChild();
+    ImVec2 a = Whole(ImGui::GetItemRectMin()), b = Whole(ImGui::GetItemRectMax());
+    ImGui::PushFont(g.pHeading);
+    float fText = ImGui::CalcTextSize(apName).x, fLine = floorf(ImGui::GetTextLineHeight() / 2);
+    ImGui::PopFont();
+    art::Groove(ImGui::GetWindowDrawList(), {a.x, a.y - fLine}, b, g.fZoom, a.x + Px(11), a.x + Px(21) + fText);
+    ImGui::Dummy({0, Px(6)});
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Settings
 
 static float Value(const Setting& akSetting)
@@ -279,8 +538,8 @@ static void DrawSetting(const Page& akPage, const Setting& akSetting)
 {
     ImGui::PushID(akSetting.pKey);
     ImGui::BeginDisabled(!Applies(akPage, akSetting));
-    float fValue = Value(akSetting), fControl = Px(270);
-    float fStart = ImGui::GetCursorPosX(), fWidth = ImGui::GetContentRegionAvail().x;
+    float fValue = Value(akSetting), fWidth = ImGui::GetContentRegionAvail().x;
+    float fStart = ImGui::GetCursorPosX(), fControl = floorf(ImMin(Px(290), fWidth * 0.55f));
 
     ImGui::BeginGroup();
     ImGui::AlignTextToFramePadding();
@@ -302,27 +561,22 @@ static void DrawSetting(const Page& akPage, const Setting& akSetting)
         case Setting::TOGGLE:
         {
             bool b = fValue != 0.0f;
-            if (ImGui::Checkbox(b ? "On" : "Off", &b))
+            if (Checkbox(b ? "On###v" : "Off###v", &b))
                 Store(akSetting, b);
             break;
         }
         case Setting::WHOLE:
-        {
-            int i = (int)lroundf(fValue);
-            if (ImGui::SliderInt("##v", &i, (int)akSetting.fMin, (int)akSetting.fMax, akSetting.pFormat,
-                                 ImGuiSliderFlags_AlwaysClamp))
-                Store(akSetting, (float)i);
-            break;
-        }
         case Setting::NUMBER:
-            if (ImGui::SliderFloat("##v", &fValue, akSetting.fMin, akSetting.fMax, akSetting.pFormat,
-                                   ImGuiSliderFlags_AlwaysClamp))
+            if (Slider(akSetting, fValue, fControl))
                 Store(akSetting, fValue);
             break;
         case Setting::PIXELS:
         {
             int i = (int)fValue;
+            DrawBox(fControl);
+            PushBare();
             ImGui::InputInt("##v", &i, 0);
+            PopBare();
             if (ImGui::IsItemDeactivatedAfterEdit())
                 Store(akSetting, ImClamp((float)i, akSetting.fMin, akSetting.fMax));
             break;
@@ -340,7 +594,7 @@ static void DrawSetting(const Page& akPage, const Setting& akSetting)
             for (size_t i = 0; i < kNames.size(); ++i)
                 if (akSetting.aiValues[i] == iValue)
                     kCurrent = kNames[i];
-            if (ImGui::BeginCombo("##v", kCurrent.c_str()))
+            if (BeginCombo("##v", kCurrent.c_str()))
             {
                 for (size_t i = 0; i < kNames.size(); ++i)
                     if (ImGui::Selectable(kNames[i].c_str(), akSetting.aiValues[i] == iValue))
@@ -353,7 +607,7 @@ static void DrawSetting(const Page& akPage, const Setting& akSetting)
         {
             bool bBinding = g.pBinding == &akSetting;
             std::string kLabel = bBinding ? "Press a key (Esc for none)" : DirectInputName((int)fValue);
-            if (ImGui::Button((kLabel + "##v").c_str(), ImVec2(fControl, 0)))
+            if (Button((kLabel + "###v").c_str(), ImVec2(fControl, 0)))
                 g.pBinding = bBinding ? nullptr : &akSetting;
             break;
         }
@@ -363,24 +617,14 @@ static void DrawSetting(const Page& akPage, const Setting& akSetting)
     ImGui::Dummy(ImVec2(0, Px(4)));
 }
 
-static void Heading(const char* apText)
-{
-    ImGui::PushFont(g.pHeading);
-    ImGui::PushStyleColor(ImGuiCol_Text, kBlood);
-    ImGui::TextUnformatted(apText);
-    ImGui::PopStyleColor();
-    ImGui::PopFont();
-    art::Rule(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x, g.fZoom);
-    ImGui::Dummy(ImVec2(0, Px(5)));
-}
-
 static void DrawSettingsPage(const Page& akPage)
 {
     if (!g.bIniLoaded)
     {
-        Heading("Nothing to change yet");
+        BeginGroup("Nothing to change yet");
         ImGui::TextWrapped("%s", g.kSettingsFolder.empty() ? "Choose Oblivion's folder on the Start page first."
                                                            : "Start the game once so that it creates Oblivion.ini.");
+        EndGroup("Nothing to change yet");
         return;
     }
     if (g.bRunning)
@@ -398,13 +642,13 @@ static void DrawSettingsPage(const Page& akPage)
         if (!i || strcmp(akPage.pSettings[i - 1].pGroup, kSetting.pGroup))
         {
             if (i)
-                ImGui::Dummy(ImVec2(0, Px(12)));
-            Heading(kSetting.pGroup);
+                EndGroup(akPage.pSettings[i - 1].pGroup);
+            BeginGroup(kSetting.pGroup);
         }
         DrawSetting(akPage, kSetting);
     }
-    ImGui::Dummy(ImVec2(0, Px(8)));
-    if (ImGui::Button("Reset this page"))
+    EndGroup(akPage.pSettings[akPage.iCount - 1].pGroup);
+    if (Button("Reset this page"))
         for (int i = 0; i < akPage.iCount; ++i)
             if (akPage.pSettings[i].eType != Setting::PIXELS &&
                 Value(akPage.pSettings[i]) != akPage.pSettings[i].fDefault)
@@ -460,21 +704,13 @@ static std::string Report()
 
 static void DrawCheck(const game::Check& akCheck)
 {
-    ImU32 uiColor = akCheck.eState == game::Check::OK        ? kMoss
-                    : akCheck.eState == game::Check::WARNING ? kOchre
-                                                             : kBlood;
-    ImDrawList* pDraw = ImGui::GetWindowDrawList();
+    ImU32 uiColor = akCheck.eState == game::Check::OK        ? kLampGreen
+                    : akCheck.eState == game::Check::WARNING ? kLampAmber
+                                                             : kLampRed;
     ImVec2 k = ImGui::GetCursorScreenPos();
-    float s = Px(9), fTop = k.y + ImGui::GetTextLineHeight() * 0.5f;
-    if (akCheck.eState == game::Check::OK)
     {
-        ImVec2 akTick[] = {{k.x, fTop}, {k.x + s * 0.4f, fTop + s * 0.4f}, {k.x + s * 1.2f, fTop - s * 0.5f}};
-        pDraw->AddPolyline(akTick, 3, uiColor, 0, Px(2));
-    }
-    else
-    {
-        pDraw->AddLine({k.x + s * 0.6f, fTop - s * 0.7f}, {k.x + s * 0.6f, fTop + s * 0.2f}, uiColor, Px(2.5f));
-        pDraw->AddCircleFilled({k.x + s * 0.6f, fTop + s * 0.7f}, Px(1.7f), uiColor);
+        Dimmed kDimmed;
+        art::Lamp(kDimmed.pDraw, {k.x + Px(8), k.y + ImGui::GetTextLineHeight() * 0.5f}, Px(7), uiColor);
     }
     ImGui::Indent(Px(24));
     ImGui::TextWrapped("%s", akCheck.kText.c_str());
@@ -490,24 +726,23 @@ static void DrawCheck(const game::Check& akCheck)
 
 static void DrawStartPage()
 {
-    Heading("Oblivion's folder");
+    BeginGroup("Oblivion's folder");
     float fButton = Px(110);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - fButton - ImGui::GetStyle().ItemSpacing.x);
-    if (ImGui::InputTextWithHint("##folder", "The folder that holds Data", g.acFolder, sizeof(g.acFolder),
-                                 ImGuiInputTextFlags_EnterReturnsTrue))
+    if (InputText("##folder", "The folder that holds Data", g.acFolder, sizeof(g.acFolder)))
         SetGameFolder(g.acFolder);
     ImGui::SameLine();
     ImGui::BeginDisabled(g.bPicking);
-    if (ImGui::Button("Choose...", ImVec2(fButton, 0)))
+    if (Button("Choose...", ImVec2(fButton, 0)))
         PickFolder(false);
     ImGui::EndDisabled();
+    EndGroup("Oblivion's folder");
 
     if (g.kPrograms.size() > 1)
     {
-        ImGui::Dummy(ImVec2(0, Px(10)));
-        Heading("Which build to play");
+        BeginGroup("Which build to play");
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::BeginCombo("##program", g.kProgram.c_str()))
+        if (BeginCombo("##program", g.kProgram.c_str()))
         {
             for (const fs::path& k : g.kPrograms)
                 if (ImGui::Selectable(k.c_str(), k == g.kProgram))
@@ -519,16 +754,16 @@ static void DrawStartPage()
                 }
             ImGui::EndCombo();
         }
+        EndGroup("Which build to play");
     }
 
-    ImGui::Dummy(ImVec2(0, Px(14)));
-    Heading("Ready to play?");
+    BeginGroup("Ready to play?");
     for (const game::Check& kCheck : g.kChecks)
         DrawCheck(kCheck);
     DrawCheck(g.kVulkan);
+    EndGroup("Ready to play?");
 
-    ImGui::Dummy(ImVec2(0, Px(14)));
-    if (ImGui::Button("Collect logs"))
+    if (Button("Collect logs"))
     {
         std::string kError;
         fs::path kArchive = game::CollectLogs(g.kGameFolder, g.kProgram, g.kSettingsFolder, Report(), kError);
@@ -543,7 +778,7 @@ static void DrawStartPage()
     if (!g.kSettingsFolder.empty())
     {
         ImGui::SameLine();
-        if (ImGui::Button("Open saves and settings"))
+        if (Button("Open saves and settings"))
             SDL_OpenURL(("file://" + g.kSettingsFolder.string()).c_str());
     }
 }
@@ -574,20 +809,65 @@ static std::string Count(size_t auiCount, const char* apOne, const char* apMany)
     return std::to_string(auiCount) + " " + (auiCount == 1 ? apOne : apMany);
 }
 
+// A white list with numbers and a bar on top. akName gives a line's text and says whether to mark it.
+template <class Name> static void DrawList(const char* apTitle, float afWidth, size_t auiCount, Name akName)
+{
+    ImGui::BeginGroup();
+    float fNumber = Px(44), fBar = Px(24);
+    {
+        Dimmed kDimmed;
+        ImVec2 a = Whole(ImGui::GetCursorScreenPos()), b(a.x + afWidth, a.y + floorf(fBar));
+        float x = a.x + floorf(fNumber);
+        art::Raised(kDimmed.pDraw, a, {x, b.y}, g.fZoom, kSteelTop, kSteelBottom);
+        art::Raised(kDimmed.pDraw, {x, a.y}, b, g.fZoom, kSteelTop, kSteelBottom);
+        DrawLabel(a, {x, b.y}, "#", kInk);
+        DrawLabel({x + Px(8), a.y}, b, apTitle, kInk, 0);
+        a.y = b.y;
+        b.y += Px(230);
+        art::Sunken(kDimmed.pDraw, a, Whole(b), g.fZoom, kPaper);
+    }
+    ImGui::SetCursorPos({ImGui::GetCursorPosX() + Px(2), ImGui::GetCursorPosY() + floorf(fBar) + Px(2)});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
+    ImGui::BeginChild(apTitle, {afWidth - Px(4), Px(226)}, ImGuiChildFlags_NavFlattened);
+    float fLine = floorf(ImGui::GetTextLineHeight() + Px(5));
+    ImGuiListClipper kClipper;
+    kClipper.Begin((int)auiCount, fLine);
+    while (kClipper.Step())
+        for (int i = kClipper.DisplayStart; i < kClipper.DisplayEnd; ++i)
+        {
+            bool bMark = false;
+            const char* pName = akName((size_t)i, bMark);
+            char ac[16];
+            snprintf(ac, sizeof(ac), "%d", i + 1);
+            ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + ImGui::GetContentRegionAvail().x, a.y + fLine);
+            Dimmed kDimmed;
+            if (i & 1)
+                kDimmed.pDraw->AddRectFilled(a, b, IM_COL32(236, 241, 249, 255));
+            DrawLabel(a, {a.x + fNumber - Px(10), b.y}, ac, kFaded, 1);
+            DrawLabel({a.x + fNumber + Px(6), a.y}, b, pName, bMark ? kAmber : kInk, 0);
+            ImGui::Dummy({b.x - a.x, fLine});
+            if (ImGui::CalcTextSize(pName).x > b.x - a.x - fNumber - Px(6))
+                ImGui::SetItemTooltip("%s", pName);
+        }
+    DrawScrollbar();
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::EndGroup();
+}
+
 static void DrawModsPage()
 {
-    Heading("Mod Organizer 2");
+    BeginGroup("Mod Organizer 2");
     ImGui::TextWrapped("Plays with the mods, plugins and load order of an MO2 profile. Install and sort mods in MO2 as "
                        "usual; they are read again each time you press Play.");
     ImGui::Dummy(ImVec2(0, Px(4)));
     float fButton = Px(110);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - fButton - ImGui::GetStyle().ItemSpacing.x);
-    if (ImGui::InputTextWithHint("##mo2", "The MO2 folder, with mods and profiles in it", g.acMo2, sizeof(g.acMo2),
-                                 ImGuiInputTextFlags_EnterReturnsTrue))
+    if (InputText("##mo2", "The MO2 folder, with mods and profiles in it", g.acMo2, sizeof(g.acMo2)))
         SetMo2Folder(g.acMo2);
     ImGui::SameLine();
     ImGui::BeginDisabled(g.bPicking);
-    if (ImGui::Button("Choose...##mo2", ImVec2(fButton, 0)))
+    if (Button("Choose...##mo2", ImVec2(fButton, 0)))
         PickFolder(true);
     ImGui::EndDisabled();
 
@@ -595,23 +875,24 @@ static void DrawModsPage()
     {
         if (!g.kModsError.empty())
             DrawCheck({game::Check::FAILED, g.kModsError, ""});
+        EndGroup("Mod Organizer 2");
         if (!g.kSetups.empty())
         {
-            ImGui::Dummy(ImVec2(0, Px(10)));
-            Heading("Found on this computer");
+            BeginGroup("Found on this computer");
             for (const fs::path& k : g.kSetups)
-                if (ImGui::Button(k.c_str()))
+                if (Button(k.c_str()))
                 {
                     SetMo2Folder(k);
                     break;
                 }
+            EndGroup("Found on this computer");
         }
         return;
     }
 
     ImGui::Dummy(ImVec2(0, Px(6)));
     ImGui::BeginDisabled(g.bRunning);
-    if (ImGui::Checkbox("Play with mods", &g.bMods))
+    if (Checkbox("Play with mods", &g.bMods))
     {
         Refresh();
         SaveConfig();
@@ -621,7 +902,7 @@ static void DrawModsPage()
     ImGui::TextUnformatted("Profile");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    if (ImGui::BeginCombo("##profile", g.kProfile.c_str()))
+    if (BeginCombo("##profile", g.kProfile.c_str()))
     {
         for (const std::string& k : g.kSetup.kProfileNames)
             if (ImGui::Selectable(k.c_str(), k == g.kProfile))
@@ -638,6 +919,7 @@ static void DrawModsPage()
     if (!g.bProfile)
     {
         DrawCheck({game::Check::FAILED, g.kModsError, ""});
+        EndGroup("Mod Organizer 2");
         return;
     }
 
@@ -675,32 +957,20 @@ static void DrawModsPage()
         DrawCheck({game::Check::OK, "Saves and settings in use",
                    "Saves: " + kSaves.string() + "\nSettings: " + g.kSettingsFolder.string()});
 
-    ImGui::Dummy(ImVec2(0, Px(8)));
-    Heading("Mods");
-    ImGui::PushStyleColor(ImGuiCol_Text, kFaded);
-    ImGui::TextWrapped("Lower ones replace the files of those above them, as in MO2.");
-    ImGui::PopStyleColor();
-    auto Line = [](size_t auiNumber, const std::string& akName, bool abMark) {
-        ImGui::PushStyleColor(ImGuiCol_Text, kFaded);
-        ImGui::Text("%d", (int)auiNumber);
-        ImGui::PopStyleColor();
-        ImGui::SameLine(Px(44));
-        if (abMark)
-            ImGui::PushStyleColor(ImGuiCol_Text, kOchre);
-        ImGui::TextWrapped("%s", akName.c_str());
-        if (abMark)
-            ImGui::PopStyleColor();
-    };
+    ImGui::EndDisabled();
+    EndGroup("Mod Organizer 2");
+    ImGui::BeginDisabled(!g.bMods);
+
+    float fGap = Px(14), fWidth = floorf((ImGui::GetContentRegionAvail().x - fGap) / 2);
     size_t uiCount = g.kMods.kMods.size();
-    for (size_t i = 0; i < uiCount; ++i)
-    {
+    DrawList("Mods (lower ones win)", fWidth, uiCount, [&](size_t i, bool& arMark) {
         const mo2::Mod& k = g.kMods.kMods[uiCount - 1 - i];
-        Line(i + 1, k.kName, k.bMissing || k.bDll);
-    }
-    ImGui::Dummy(ImVec2(0, Px(12)));
-    Heading("Plugins, in load order");
-    for (size_t i = 0; i < g.kMods.kPlugins.size(); ++i)
-        Line(i + 1, g.kMods.kPlugins[i], false);
+        arMark = k.bMissing || k.bDll;
+        return k.kName.c_str();
+    });
+    ImGui::SameLine(0, fGap);
+    DrawList("Plugins, in load order", fWidth, g.kMods.kPlugins.size(),
+             [](size_t i, bool&) { return g.kMods.kPlugins[i].c_str(); });
     ImGui::EndDisabled();
 }
 
@@ -764,6 +1034,8 @@ static void Play()
 // Follows a game started here, and looks now and then for one started elsewhere.
 static void WatchGame()
 {
+    if (!g.bNoteBad && !g.kNote.empty() && SDL_TICKS_PASSED(SDL_GetTicks(), g.uiNoted + 6000))
+        g.kNote.clear();
     if (g.iGame > 0)
     {
         int iStatus = 0;
@@ -791,66 +1063,168 @@ static void WatchGame()
     }
 }
 
-// One line of the menu on the left. apOpen, for a line that holds others, gets an arrow and is flipped by a press.
-static bool NavButton(const char* apText, bool abOn, int aiLevel = 0, bool* apOpen = nullptr)
+static bool Tab(const char* apText, bool abOn, float afX, float afBottom)
 {
-    ImVec2 kSize(ImGui::GetContentRegionAvail().x, Px(aiLevel ? 34 : 38));
-    ImVec2 k = ImGui::GetCursorScreenPos();
-    ImVec2 kPadding(Px(22 + 18.0f * aiLevel), ImGui::GetStyle().FramePadding.y);
-    ImGui::PushStyleColor(ImGuiCol_Text, abOn ? kEmber : kPale);
-    ImGui::PushStyleColor(ImGuiCol_Button, 0);
-    ImGui::PushStyleColor(ImGuiCol_Border, 0);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Vec(kEmber, 0.13f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, Vec(kEmber, 0.22f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0, 0.5f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, kPadding);
-    bool bPressed = ImGui::Button(apText, kSize);
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(5);
-    ImDrawList* pDraw = ImGui::GetWindowDrawList();
-    if (abOn)
+    float fWidth = Px(112), fHeight = Px(abOn ? 33 : 29);
+    ImGui::SetCursorPos({afX, afBottom - fHeight});
+    bool bPressed = Press(apText, {fWidth, fHeight});
+    ImVec2 a = Whole(ImGui::GetItemRectMin()), b = Whole(ImGui::GetItemRectMax());
+    if (abOn)  // grows over its neighbours and the line below
     {
-        ImVec2 kMark(k.x + kPadding.x - Px(12), k.y + kSize.y * 0.5f);
-        float s = Px(5);
-        pDraw->AddQuadFilled({kMark.x, kMark.y - s}, {kMark.x + s, kMark.y}, {kMark.x, kMark.y + s},
-                             {kMark.x - s, kMark.y}, kEmber);
+        a.x -= Px(2);
+        b = {b.x + Px(2), b.y + Px(2)};
     }
-    if (apOpen)
-    {
-        float s = Px(4), x = k.x + kSize.x - Px(16), y = k.y + kSize.y * 0.5f;
-        ImVec2 akDown[] = {{x - s, y - s * 0.5f}, {x, y + s * 0.5f}, {x + s, y - s * 0.5f}};
-        ImVec2 akRight[] = {{x - s * 0.5f, y - s}, {x + s * 0.5f, y}, {x - s * 0.5f, y + s}};
-        pDraw->AddPolyline(*apOpen ? akDown : akRight, 3, abOn ? kEmber : kAsh, 0, Px(1.5f));
-        if (bPressed)
-            *apOpen = !*apOpen;
-    }
+    art::Tab(ImGui::GetWindowDrawList(), a, b, g.fZoom, abOn, ImGui::IsItemHovered());
+    ImGui::PushFont(abOn ? g.pHeading : nullptr);
+    DrawLabel(a, b, apText, kInk);
+    ImGui::PopFont();
+    DrawFocus({a.x + Px(6), a.y + Px(6)}, {b.x - Px(6), b.y - Px(5)});
     return bPressed;
 }
 
-// Start, then Settings with its pages and, inside it, idk64-additions with the fork's own. A closed line lights up for
-// the page hidden in it.
-static void DrawNav()
+// One line of the list of settings pages. apOpen, for a line that holds others, gets a box with + or - and is flipped
+// by a press.
+static bool TreeLine(const char* apText, bool abOn, int aiLevel, bool abLast, bool* apOpen = nullptr)
 {
-    int iPage = g.iPage;
-    auto Pages = [&](bool abAdditions, int aiLevel) {
-        for (int i = 0; i < kiPageCount; ++i)
-            if (kaPages[i].bAddition == abAdditions && NavButton(kaPages[i].pName, iPage == i, aiLevel))
-                g.iPage = i;
-    };
-    if (NavButton("Start", iPage == -1))
-        g.iPage = -1;
-    if (NavButton("Mods", iPage == -2))
-        g.iPage = -2;
-    NavButton("Settings", iPage >= 0 && !g.bSettingsOpen, 0, &g.bSettingsOpen);
-    if (g.bSettingsOpen)
+    float fHeight = floorf(Px(25)), s = ImMax(1.0f, floorf(g.fZoom));
+    bool bPressed = Press(apText, {ImGui::GetContentRegionAvail().x, fHeight});
+    if (bPressed && apOpen)
+        *apOpen = !*apOpen;
+    ImDrawList* pDraw = ImGui::GetWindowDrawList();
+    ImVec2 a = Whole(ImGui::GetItemRectMin()), b = Whole(ImGui::GetItemRectMax());
+    float x = floorf(a.x + Px(12) + Px(20) * (float)aiLevel), y = floorf((a.y + b.y) / 2);
+
+    // Dots down to the line and across to its name.
+    for (float f = a.y; f < (abLast ? y : b.y); f += 2 * s)
+        pDraw->AddRectFilled({x, f}, {x + s, f + s}, kFaded);
+    for (float f = x; f < x + Px(14); f += 2 * s)
+        pDraw->AddRectFilled({f, y}, {f + s, y + s}, kFaded);
+    if (apOpen)
     {
-        Pages(false, 1);
-        NavButton("idk64-additions", iPage >= 0 && kaPages[iPage].bAddition && !g.bAdditionsOpen, 1, &g.bAdditionsOpen);
-        if (g.bAdditionsOpen)
-            Pages(true, 2);
+        float r = floorf(Px(5));
+        pDraw->AddRectFilled({x - r, y - r}, {x + r + s, y + r + s}, kFaded);
+        pDraw->AddRectFilled({x - r + s, y - r + s}, {x + r, y + r}, kPaper);
+        pDraw->AddRectFilled({x - r + 3 * s, y}, {x + r - 2 * s, y + s}, kInk);
+        if (!*apOpen)
+            pDraw->AddRectFilled({x, y - r + 3 * s}, {x + s, y + r - 2 * s}, kInk);
     }
-    if (g.iPage != iPage)
-        g.pBinding = nullptr;
+
+    ImVec2 c(floorf(x + Px(18)), a.y + Px(2));
+    ImVec2 d(ImMin(b.x, c.x + ImGui::CalcTextSize(apText).x + Px(12)), b.y - Px(2));
+    if (abOn)
+        pDraw->AddRectFilled(c, d, kPicked);
+    else if (ImGui::IsItemHovered())
+        pDraw->AddRectFilled(c, d, IM_COL32(218, 230, 248, 255));
+    DrawLabel(c, d, apText, abOn ? kPaper : kInk);
+    DrawFocus(c, d);
+    return bPressed;
+}
+
+// The settings pages and, inside idk64-additions, the fork's own. When closed, it lights up for the page hidden in it.
+static void DrawTree()
+{
+    int iPage = g.iPage, iLast = 0;
+    for (int i = 0; i < kiPageCount; ++i)
+        if (kaPages[i].bAddition)
+            iLast = i;
+        else if (TreeLine(kaPages[i].pName, iPage == i, 0, false))
+            g.iPage = i;
+    TreeLine("idk64-additions", kaPages[iPage].bAddition && !g.bAdditionsOpen, 0, true, &g.bAdditionsOpen);
+    for (int i = 0; i < kiPageCount; ++i)
+        if (g.bAdditionsOpen && kaPages[i].bAddition && TreeLine(kaPages[i].pName, iPage == i, 1, i == iLast))
+            g.iPage = i;
+}
+
+static void DrawLcd(ImVec2 akMin, ImVec2 akMax)
+{
+    ImDrawList* pDraw = ImGui::GetWindowDrawList();
+    bool bBad = g.bNoteBad && !g.kNote.empty(), bReady = CanPlay();
+    art::Lcd(pDraw, akMin, akMax, g.fZoom, bBad || (!bReady && !g.bRunning) ? kLcdAmber : kLcdGreen);
+    ImVec2 a = Whole({akMin.x + Px(16), akMin.y + Px(12)});
+    float fRight = akMax.x - Px(14);
+    pDraw->PushClipRect({a.x, akMin.y + Px(6)}, {fRight, akMax.y - Px(6)}, true);
+    auto Text = [&](float afX, float afY, ImFont* apFont, const std::string& akText, float afWrap = 0) {
+        ImVec2 k = Whole({afX, afY});
+        float s = Px(apFont == g.pLcdBig ? 2 : 1);  // the letters' shadow on the glass behind them
+        const char* p = akText.c_str();
+        pDraw->AddText(apFont, apFont->FontSize, {k.x + s, k.y + s}, IM_COL32(20, 40, 10, 45), p, nullptr, afWrap);
+        pDraw->AddText(apFont, apFont->FontSize, k, kLcdInk, p, nullptr, afWrap);
+        if (apFont == g.pLcdBig)  // bolder
+            pDraw->AddText(apFont, apFont->FontSize, {k.x + ImMax(1.0f, floorf(g.fZoom)), k.y}, kLcdInk, p);
+    };
+
+    Text(a.x, a.y, g.pLcdBig, g.bRunning ? "RUNNING" : bBad ? "ERROR" : bReady ? "READY" : "NOT READY");
+    float fLine = Px(15), y = a.y + Px(32);
+    if (!g.kNote.empty())
+        Text(a.x, y, g.pLcd, g.kNote, fRight - a.x);
+    else if (g.kGameFolder.empty())
+        Text(a.x, y, g.pLcd, "Choose Oblivion's folder on the Start page.", fRight - a.x);
+    else if (!bReady && !g.bRunning)
+        Text(a.x, y, g.pLcd, "The Start page shows what is missing.", fRight - a.x);
+    else
+    {
+        auto Row = [&](const char* apName, const std::string& akValue) {
+            Text(a.x, y, g.pLcd, apName);
+            Text(a.x + Px(68), y, g.pLcd, akValue);
+            y += fLine;
+        };
+        bool bMods = UsesMods();
+        auto& rMods = g.kMods.kMods;
+        auto iMods = std::count_if(rMods.begin(), rMods.end(), [](const mo2::Mod& ak) { return !ak.bMissing; });
+        Row("MODS", bMods ? std::to_string(iMods) : "OFF");
+        Row("PLUGINS", bMods ? std::to_string(g.kMods.kPlugins.size()) : "-");
+        Row("PROFILE", bMods ? g.kProfile : "-");
+    }
+    pDraw->PopClipRect();
+    art::LcdLines(pDraw, akMin, akMax, g.fZoom);
+    if (!g.kNote.empty() && ImGui::IsMouseHoveringRect(akMin, akMax) && ImGui::IsWindowHovered())
+        ImGui::SetTooltip("%s", g.kNote.c_str());
+}
+
+static void DrawPlayButton(ImVec2 akMin, ImVec2 akMax)
+{
+    bool bReady = CanPlay();
+    ImGui::SetCursorPos(akMin);
+    ImGui::BeginDisabled(!bReady);
+    if (Press("play", {akMax.x - akMin.x, akMax.y - akMin.y}))
+        Play();
+    ImGui::EndDisabled();
+    ImDrawList* pDraw = ImGui::GetWindowDrawList();
+    bool bOver = ImGui::IsItemHovered(), bDown = bOver && ImGui::IsItemActive();
+    ImU32 uiColor = !bReady ? IM_COL32(146, 154, 166, 255)
+                    : bOver ? IM_COL32(70, 196, 34, 255)
+                            : IM_COL32(46, 164, 22, 255);
+    art::Gel(pDraw, akMin, akMax, g.fZoom, uiColor, bDown);
+
+    const char* pText = g.bRunning ? "Running" : "Play";
+    ImFont* pFont = g.pHeading;
+    float fSize = roundf(Px(24)), fIcon = bReady ? Px(24) : 0;
+    ImVec2 kText = pFont->CalcTextSizeA(fSize, FLT_MAX, 0, pText);
+    ImVec2 k = Whole({(akMin.x + akMax.x - kText.x - fIcon) / 2, (akMin.y + akMax.y - kText.y) / 2});
+    const ImU32 kDark = IM_COL32(8, 40, 4, 150), kWhite = IM_COL32(255, 255, 255, 255);
+    for (int i = 1; i >= 0; --i)
+    {
+        float f = Px((float)i), y = (akMin.y + akMax.y) / 2 + f, s = Px(8);
+        ImU32 ui = i ? kDark : kWhite;
+        if (bReady)
+            pDraw->AddTriangleFilled({k.x + f, y - s}, {k.x + f + s * 1.6f, y}, {k.x + f, y + s}, ui);
+        pDraw->AddText(pFont, fSize, {k.x + fIcon + f, k.y + f}, ui, pText);
+    }
+    DrawFocus({akMin.x + Px(14), akMin.y + Px(6)}, {akMax.x - Px(14), akMax.y - Px(6)});
+}
+
+// The name in polished steel.
+static void DrawTitle(ImVec2 ak)
+{
+    ImDrawList* pDraw = ImGui::GetWindowDrawList();
+    float fSize = g.pTitle->FontSize, s = ImMax(1.0f, Px(1.5f));
+    for (int x = -1; x <= 2; ++x)
+        for (int y = -1; y <= 2; ++y)
+            pDraw->AddText(g.pTitle, fSize, {ak.x + (float)x * s, ak.y + (float)y * s}, IM_COL32(8, 12, 22, 110),
+                           "idk64");
+    int iStart = pDraw->VtxBuffer.Size;
+    pDraw->AddText(g.pTitle, fSize, ak, kPaper, "idk64");
+    art::Shade(pDraw, iStart, ak.y + fSize * 0.25f, ak.y + fSize * 0.82f, kPaper, IM_COL32(120, 152, 200, 255));
 }
 
 static void DrawWindow()
@@ -864,73 +1238,81 @@ static void DrawWindow()
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleVar();
 
-    float fBanner = Px(170), fPad = Px(28);
+    // On top the picture, and beside it the LCD over the Play button.
+    float fPad = floorf(Px(12)), fTop = floorf(Px(178)), fSide = floorf(Px(290)), fStatus = floorf(Px(27));
     ImDrawList* pDraw = ImGui::GetWindowDrawList();
     ImVec2 kSize = kIO.DisplaySize;
-    art::Banner(pDraw, {0, 0}, {kSize.x, fBanner}, g.fZoom);
-    art::Beam(pDraw, {0, fBanner - Px(12)}, {kSize.x, fBanner}, g.fZoom);
+    art::Metal(pDraw, {0, 0}, kSize);
+    float fRight = kSize.x - fPad, fLeft = fRight - fSide;
+    art::Banner(pDraw, {fPad, fPad}, {fLeft - fPad, fTop}, g.fZoom);
+    DrawTitle(Whole({fPad + Px(22), fPad + Px(10)}));
+    DrawLcd({fLeft, fPad}, {fRight, fPad + floorf(Px(104))});
+    DrawPlayButton({fLeft + Px(4), fTop - floorf(Px(48))}, {fRight - Px(4), fTop - Px(4)});
 
-    ImGui::SetCursorPos({fPad, Px(18)});
-    ImGui::PushFont(g.pTitle);
-    ImGui::PushStyleColor(ImGuiCol_Text, kPale);
-    pDraw->AddText({fPad + Px(2), Px(21)}, IM_COL32(0, 0, 0, 170), "idk64");
-    ImGui::TextUnformatted("idk64");
-    ImGui::PopStyleColor();
-    ImGui::PopFont();
+    // The sheet, with the open tab running into it.
+    ImVec2 a(fPad, fTop + floorf(Px(48))), b(fRight, kSize.y - fStatus - fPad + Px(4));
+    float fSheet = a.y;
+    art::Raised(pDraw, a, Whole(b), g.fZoom, kSheet, kSheet);
+    int iPage = g.iPage, iTab = iPage >= 0 ? 2 : -1 - iPage;
+    static const char* const kapTabs[] = {"Start", "Mods", "Settings"};
+    int iNew = iTab;
+    for (int iPass = 0; iPass < 2; ++iPass)  // the open one last, over the others
+        for (int i = 0; i < 3; ++i)
+            if ((i == iTab) == (iPass == 1) &&
+                Tab(kapTabs[i], i == iTab, a.x + Px(8) + (float)i * Px(112), fSheet + (i == iTab ? 0 : 1)))
+                iNew = i;
+    if (iPage >= 0)
+        g.iSettingsPage = iPage;
+    if (iNew != iTab)
+        g.iPage = iNew == 2 ? g.iSettingsPage : -1 - iNew;
 
-    ImVec2 kPlay(Px(170), Px(56));
-    ImGui::SetCursorPos({kIO.DisplaySize.x - fPad - kPlay.x, Px(36)});
-    ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(112, 28, 18, 255));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(150, 42, 24, 255));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(88, 20, 14, 255));
-    ImGui::PushStyleColor(ImGuiCol_Text, kPale);
-    ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 0.8f);
-    ImGui::PushFont(g.pHeading);
-    ImGui::BeginDisabled(!CanPlay());
-    if (ImGui::Button(g.bRunning ? "Running" : "Play", kPlay))
-        Play();
-    ImGui::EndDisabled();
-    art::Plate(pDraw, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), g.fZoom);
-    ImGui::PopFont();
+    float fInset = floorf(Px(16)), fPageLeft = a.x + fInset;
+    if (iTab == 2)
+    {
+        float fTree = floorf(Px(186));
+        ImVec2 c(a.x + fInset, a.y + fInset), d(a.x + fInset + fTree, floorf(b.y) - fInset);
+        art::Sunken(pDraw, c, d, g.fZoom, kPaper);
+        ImGui::SetCursorPos({c.x + Px(6), c.y + Px(8)});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0, 0});
+        ImGui::BeginChild("tree", {d.x - c.x - Px(10), d.y - c.y - Px(14)}, ImGuiChildFlags_NavFlattened);
+        DrawTree();
+        DrawScrollbar();
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        fPageLeft = d.x + fInset;
+    }
+    if (g.iPage != iPage)
+        g.pBinding = nullptr;
+
+    ImGui::SetCursorPos({fPageLeft, a.y + fInset});
+    ImGui::PushID(iPage);  // each page keeps its own scroll position
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0, 0});
+    ImGui::BeginChild("page", {b.x - fPageLeft - Px(8), b.y - a.y - 2 * fInset}, ImGuiChildFlags_NavFlattened);
     ImGui::PopStyleVar();
-    ImGui::PopStyleColor(4);
-
-    float fBottom = Px(38), fNav = Px(200), fTop = fBanner + Px(16);
-    ImGui::SetCursorPos({Px(12), fTop});
-    ImGui::BeginChild("nav", {fNav, kSize.y - fTop - fBottom});
-    DrawNav();
-    ImGui::EndChild();
-
-    ImVec2 kPageMin(fNav + Px(26), fTop), kPageMax(kSize.x - Px(16), kSize.y - fBottom);
-    ImVec2 kInset(Px(34), Px(26));
-    art::Parchment(pDraw, kPageMin, kPageMax, g.fZoom);
-    ImGui::SetCursorPos({kPageMin.x + kInset.x, kPageMin.y + kInset.y});
-    ImGui::PushID(g.iPage);  // each page keeps its own scroll position
-    ImGui::BeginChild("page", {kPageMax.x - kPageMin.x - kInset.x - Px(20), kPageMax.y - kPageMin.y - 2 * kInset.y},
-                      ImGuiChildFlags_NavFlattened);
-    ImGui::BeginGroup();
-    ImGui::PushItemWidth(-Px(18));
-    ImGui::BeginChild("inner", {ImGui::GetContentRegionAvail().x - Px(18), 0},
+    // Always room for the scrollbar on the settings pages, so that nothing jumps between them.
+    float fBar = iTab != 2 || ImGui::GetCurrentWindow()->ScrollbarY ? 0 : ImGui::GetStyle().ScrollbarSize;
+    ImGui::BeginChild("inner", {ImGui::GetContentRegionAvail().x - fBar - Px(8), 0},
                       ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened);
-    if (g.iPage == -2)
+    if (iPage == -2)
         DrawModsPage();
-    else if (g.iPage < 0)
+    else if (iPage < 0)
         DrawStartPage();
     else
-        DrawSettingsPage(kaPages[g.iPage]);
+        DrawSettingsPage(kaPages[iPage]);
     ImGui::EndChild();
-    ImGui::PopItemWidth();
-    ImGui::EndGroup();
+    DrawScrollbar();
     ImGui::EndChild();
     ImGui::PopID();
 
-    if (!g.kNote.empty())
-    {
-        ImGui::SetCursorPos({kPageMin.x + Px(10), kSize.y - fBottom + Px(8)});
-        ImGui::PushStyleColor(ImGuiCol_Text, g.bNoteBad ? IM_COL32(248, 138, 104, 255) : IM_COL32(176, 204, 130, 255));
-        ImGui::TextUnformatted(g.kNote.c_str());
-        ImGui::PopStyleColor();
-    }
+    // The status bar.
+    float y = kSize.y - fStatus, fZoom = floorf(Px(110));
+    art::Sunken(pDraw, {fPad, y}, {fRight - fZoom - Px(4), kSize.y - Px(5)}, g.fZoom, kSheet);
+    art::Sunken(pDraw, {fRight - fZoom, y}, {fRight, kSize.y - Px(5)}, g.fZoom, kSheet);
+    std::string kStatus = g.kProgram.empty() ? "No build of the game chosen" : g.kProgram.string();
+    DrawLabel({fPad + Px(8), y}, {fRight - fZoom - Px(10), kSize.y - Px(5)}, kStatus.c_str(), kFaded, 0);
+    char ac[32];
+    snprintf(ac, sizeof(ac), "Zoom %d%%", (int)lroundf(g.fZoom * 100));
+    DrawLabel({fRight - fZoom, y}, {fRight, kSize.y - Px(5)}, ac, kFaded);
     ImGui::End();
 }
 
@@ -939,41 +1321,27 @@ static void ApplyStyle()
     ImGuiStyle kStyle;
     ImGui::StyleColorsDark(&kStyle);
     kStyle.WindowBorderSize = 0;
-    kStyle.FrameRounding = 3;
-    kStyle.PopupRounding = 3;
-    kStyle.GrabRounding = 2;
-    kStyle.FramePadding = {12, 5};
-    kStyle.ItemSpacing = {10, 6};
-    kStyle.ScrollbarSize = 12;
-    kStyle.GrabMinSize = 14;
-    kStyle.DisabledAlpha = 0.5f;
+    kStyle.FramePadding = {8, 5};
+    kStyle.ItemSpacing = {8, 6};
+    kStyle.ScrollbarSize = 17;
+    kStyle.GrabMinSize = 12;
+    kStyle.DisabledAlpha = 0.45f;
     kStyle.ScaleAllSizes(g.fZoom);
-    kStyle.FrameBorderSize = 1;
     ImVec4* p = kStyle.Colors;
-    p[ImGuiCol_WindowBg] = Vec(kSoot);
-    p[ImGuiCol_ChildBg] = Vec(kSoot, 0);
-    p[ImGuiCol_PopupBg] = Vec(IM_COL32(226, 207, 168, 255));
-    p[ImGuiCol_Border] = Vec(IM_COL32(110, 78, 48, 190));
+    p[ImGuiCol_WindowBg] = Vec(kSheet);
+    p[ImGuiCol_ChildBg] = Vec(kSheet, 0);
+    p[ImGuiCol_PopupBg] = Vec(kPaper);
+    p[ImGuiCol_Border] = Vec(IM_COL32(58, 66, 78, 255));
     p[ImGuiCol_Text] = Vec(kInk);
     p[ImGuiCol_TextDisabled] = Vec(kFaded);
-    p[ImGuiCol_FrameBg] = Vec(IM_COL32(255, 244, 214, 110));
-    p[ImGuiCol_FrameBgHovered] = Vec(IM_COL32(255, 244, 214, 180));
-    p[ImGuiCol_FrameBgActive] = Vec(IM_COL32(255, 244, 214, 220));
-    p[ImGuiCol_Button] = Vec(IM_COL32(150, 108, 66, 110));
-    p[ImGuiCol_ButtonHovered] = Vec(IM_COL32(150, 98, 54, 170));
-    p[ImGuiCol_ButtonActive] = Vec(IM_COL32(140, 84, 44, 210));
-    p[ImGuiCol_Header] = Vec(IM_COL32(150, 98, 54, 110));
-    p[ImGuiCol_HeaderHovered] = Vec(IM_COL32(150, 98, 54, 150));
-    p[ImGuiCol_HeaderActive] = Vec(IM_COL32(140, 84, 44, 190));
-    p[ImGuiCol_SliderGrab] = Vec(IM_COL32(168, 84, 58, 255));
-    p[ImGuiCol_SliderGrabActive] = Vec(IM_COL32(190, 96, 62, 255));
-    p[ImGuiCol_CheckMark] = Vec(kBlood);
-    p[ImGuiCol_NavCursor] = Vec(kOchre);
-    p[ImGuiCol_TextSelectedBg] = Vec(IM_COL32(200, 130, 70, 120));
-    p[ImGuiCol_ScrollbarBg] = Vec(kInk, 0.08f);
+    p[ImGuiCol_Header] = Vec(kPicked, 0.30f);
+    p[ImGuiCol_HeaderHovered] = Vec(kPicked, 0.22f);
+    p[ImGuiCol_HeaderActive] = Vec(kPicked, 0.40f);
+    p[ImGuiCol_NavCursor] = Vec(kPicked);
+    p[ImGuiCol_ScrollbarBg] = Vec(IM_COL32(204, 209, 217, 255));
     p[ImGuiCol_ScrollbarGrab] = Vec(kFaded, 0.6f);
-    p[ImGuiCol_ScrollbarGrabHovered] = Vec(kFaded, 0.8f);
-    p[ImGuiCol_ScrollbarGrabActive] = Vec(kFaded);
+    p[ImGuiCol_ScrollbarGrabHovered] = p[ImGuiCol_ScrollbarGrabActive] = Vec(kFaded, 0.8f);
+    p[ImGuiCol_TextSelectedBg] = Vec(kPicked, 0.35f);
     ImGui::GetStyle() = kStyle;
 }
 
@@ -982,12 +1350,23 @@ static void LoadFonts()
     static const ImWchar kaRanges[] = {0x20, 0x17F, 0x2013, 0x2026, 0};
     ImFontAtlas* pAtlas = ImGui::GetIO().Fonts;
     pAtlas->Clear();
-    pAtlas->AddFontFromMemoryCompressedTTF(BodyFont_compressed_data, BodyFont_compressed_size, roundf(Px(20)), nullptr,
+    pAtlas->AddFontFromMemoryCompressedTTF(BodyFont_compressed_data, BodyFont_compressed_size, roundf(Px(17)), nullptr,
                                            kaRanges);
-    g.pHeading = pAtlas->AddFontFromMemoryCompressedTTF(TitleFont_compressed_data, TitleFont_compressed_size,
-                                                        roundf(Px(27)), nullptr, kaRanges);
-    g.pTitle = pAtlas->AddFontFromMemoryCompressedTTF(TitleFont_compressed_data, TitleFont_compressed_size,
-                                                      roundf(Px(72)), nullptr, kaRanges);
+    g.pHeading = pAtlas->AddFontFromMemoryCompressedTTF(BoldFont_compressed_data, BoldFont_compressed_size,
+                                                        roundf(Px(17)), nullptr, kaRanges);
+    g.pTitle =
+        pAtlas->AddFontFromMemoryCompressedTTF(TitleFont_compressed_data, TitleFont_compressed_size, roundf(Px(66)));
+    auto Lcd = [&](float afSize) {
+        ImFontConfig kPixels, kRest;
+        kPixels.SizePixels = roundf(Px(afSize));
+        ImFont* p = pAtlas->AddFontDefault(&kPixels);
+        kRest.MergeMode = true;
+        pAtlas->AddFontFromMemoryCompressedTTF(LcdFont_compressed_data, LcdFont_compressed_size, kPixels.SizePixels,
+                                               &kRest, kaRanges);
+        return p;
+    };
+    g.pLcd = Lcd(13);
+    g.pLcdBig = Lcd(26);
     ImGui_ImplSDLRenderer2_DestroyFontsTexture();
     ImGui_ImplSDLRenderer2_CreateFontsTexture();
     ApplyStyle();
@@ -1014,7 +1393,24 @@ static bool TakeKey(const SDL_Event& akEvent)
     bool bUp = iKey == SDLK_PLUS || iKey == SDLK_EQUALS || iKey == SDLK_KP_PLUS;
     if (!(akEvent.key.keysym.mod & KMOD_CTRL) || (!bUp && iKey != SDLK_MINUS && iKey != SDLK_KP_MINUS))
         return false;
+    float fWas = g.fZoom;
     g.fZoom = ImClamp(g.fZoom + (bUp ? 0.1f : -0.1f), 0.8f, 2.5f);
+    SDL_Window* pWindow = SDL_GetWindowFromID(akEvent.key.windowID);
+    SDL_Rect kScreen;
+    if (pWindow && !(SDL_GetWindowFlags(pWindow) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN)) &&
+        !SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(pWindow), &kScreen))
+    {
+        // The window grows along around its middle, inside the screen.
+        int iX, iY, iWidth, iHeight;
+        SDL_GetWindowPosition(pWindow, &iX, &iY);
+        SDL_GetWindowSize(pWindow, &iWidth, &iHeight);
+        int iNewWidth = ImMin((int)lroundf((float)iWidth * g.fZoom / fWas), kScreen.w);
+        int iNewHeight = ImMin((int)lroundf((float)iHeight * g.fZoom / fWas), kScreen.h);
+        SDL_SetWindowSize(pWindow, iNewWidth, iNewHeight);
+        SDL_SetWindowPosition(pWindow,
+                              ImClamp(iX - (iNewWidth - iWidth) / 2, kScreen.x, kScreen.x + kScreen.w - iNewWidth),
+                              ImClamp(iY - (iNewHeight - iHeight) / 2, kScreen.y, kScreen.y + kScreen.h - iNewHeight));
+    }
     g.bFontsDirty = true;
     SaveConfig();
     return true;

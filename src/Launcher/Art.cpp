@@ -9,7 +9,7 @@
 
 namespace art
 {
-static SDL_Texture* s_pParchment;
+static SDL_Texture* s_pMetal;
 static SDL_Texture* s_pGlow;
 static SDL_Texture* s_pBanner;
 
@@ -68,23 +68,21 @@ static SDL_Texture* Texture(SDL_Renderer* apRenderer, const std::vector<uint32_t
     return p;
 }
 
-static SDL_Texture* MakeParchment(SDL_Renderer* apRenderer)
+// Long, fine scratches along x.
+static SDL_Texture* MakeMetal(SDL_Renderer* apRenderer)
 {
-    const int kW = 1024, kH = 800;
-    std::vector<uint32_t> k(kW * kH);
-    for (int y = 0; y < kH; ++y)
-        for (int x = 0; x < kW; ++x)
+    const int kSize = 1024;
+    std::vector<uint32_t> k(kSize * kSize);
+    for (int y = 0; y < kSize; ++y)
+        for (int x = 0; x < kSize; ++x)
         {
-            float fEdge = (float)std::min(std::min(x, kW - 1 - x), std::min(y, kH - 1 - y));
-            fEdge -= 13.0f * Layers(x / 40.0f, y / 40.0f, 64, 64, 4); // worn, uneven rim
-            float fStain = Layers(x / 170.0f, y / 170.0f, 64, 64, 4);
-            float fGrain = Layers(x / 5.0f, y / 3.0f, 512, 512, 2);
-            float fAge = Clamp(1.0f - fEdge / 60.0f);
-            float fShade = 1.0f + 0.16f * (fStain - 0.5f) + 0.05f * (fGrain - 0.5f) - 0.30f * fAge * fAge;
-            k[y * kW + x] = Pixel(0.875f * fShade, (0.795f - 0.05f * fAge) * fShade, (0.635f - 0.12f * fAge) * fShade,
-                                  Clamp(fEdge / 1.5f));
+            float fScratch =
+                0.6f * Noise(x / 90.0f, (float)y, 4096, 4096) + 0.4f * Noise(x / 23.0f, y + 2048.0f, 4096, 4096);
+            float fSheen = Layers(x / 400.0f, y / 260.0f, 64, 64, 2);
+            float f = 0.690f + 0.075f * (fScratch - 0.5f) + 0.09f * (fSheen - 0.5f);
+            k[y * kSize + x] = Pixel(f * 0.965f, f * 1.0f, f * 1.055f, 1);
         }
-    return Texture(apRenderer, k, kW, kH);
+    return Texture(apRenderer, k, kSize, kSize);
 }
 
 static SDL_Texture* MakeGlow(SDL_Renderer* apRenderer)
@@ -103,7 +101,7 @@ static SDL_Texture* MakeGlow(SDL_Renderer* apRenderer)
 
 void Create(SDL_Renderer* apRenderer)
 {
-    s_pParchment = MakeParchment(apRenderer);
+    s_pMetal = MakeMetal(apRenderer);
     s_pGlow = MakeGlow(apRenderer);
 }
 
@@ -126,7 +124,7 @@ static void Glow(ImDrawList* apDraw, ImVec2 akCenter, float afRadius, ImU32 auiC
 }
 
     // A keep on a hill at nightfall, or the player's own picture.
-void Banner(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
+static void Picture(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
 {
     float fWidth = akMax.x - akMin.x, fHeight = akMax.y - akMin.y;
     if (s_pBanner)
@@ -206,54 +204,185 @@ void Banner(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
     apDraw->PopClipRect();
 }
 
-static void Rivet(ImDrawList* apDraw, ImVec2 akCenter, float afRadius)
+void Shade(ImDrawList* apDraw, int aiStart, float afTop, float afBottom, ImU32 auiTop, ImU32 auiBottom)
 {
-    apDraw->AddCircleFilled({akCenter.x + afRadius * 0.3f, akCenter.y + afRadius * 0.4f}, afRadius * 1.1f,
-                            IM_COL32(0, 0, 0, 130), 16);
-    apDraw->AddCircleFilled(akCenter, afRadius, IM_COL32(92, 86, 82, 255), 16);
-    apDraw->AddCircleFilled({akCenter.x - afRadius * 0.3f, akCenter.y - afRadius * 0.3f}, afRadius * 0.45f,
-                            IM_COL32(168, 156, 144, 255), 12);
+    ImVec4 kTop = ImGui::ColorConvertU32ToFloat4(auiTop), kBottom = ImGui::ColorConvertU32ToFloat4(auiBottom);
+    for (int i = aiStart; i < apDraw->VtxBuffer.Size; ++i)
+    {
+        ImDrawVert& r = apDraw->VtxBuffer[i];
+        float t = Clamp((r.pos.y - afTop) / std::max(1.0f, afBottom - afTop));
+        float fOwn = (float)(r.col >> IM_COL32_A_SHIFT) / 255.0f;  // 0 on smoothed edges
+        r.col = ImGui::ColorConvertFloat4ToU32({Mix(kTop.x, kBottom.x, t), Mix(kTop.y, kBottom.y, t),
+                                                Mix(kTop.z, kBottom.z, t), Mix(kTop.w, kBottom.w, t) * fOwn});
+    }
 }
 
-void Beam(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
+void Fade(ImDrawList* apDraw, int aiStart, float afAlpha)
 {
-    const ImU32 kUp = IM_COL32(74, 68, 64, 255), kDown = IM_COL32(34, 30, 29, 255);
-    apDraw->AddRectFilledMultiColor(akMin, akMax, kUp, kUp, kDown, kDown);
-    apDraw->AddLine(akMin, {akMax.x, akMin.y}, IM_COL32(122, 112, 104, 255), afScale);
-    apDraw->AddLine({akMin.x, akMax.y}, akMax, IM_COL32(8, 7, 7, 255), 2 * afScale);
-    float fStep = 80 * afScale, fMiddle = (akMin.y + akMax.y) / 2;
-    for (float x = akMin.x + fStep / 2; x < akMax.x; x += fStep)
-        Rivet(apDraw, {x, fMiddle}, 3 * afScale);
+    if (afAlpha >= 1)
+        return;
+    for (int i = aiStart; i < apDraw->VtxBuffer.Size; ++i)
+    {
+        ImU32& r = apDraw->VtxBuffer[i].col;
+        ImU32 uiAlpha = (ImU32)((float)(r >> IM_COL32_A_SHIFT) * afAlpha);
+        r = (r & ~IM_COL32_A_MASK) | uiAlpha << IM_COL32_A_SHIFT;
+    }
 }
 
-void Parchment(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
+static float Line(float afScale) { return std::max(1.0f, floorf(afScale + 0.25f)); }
+
+static ImU32 Tint(ImU32 auiColor, float afWhite)  // towards white, or black below 0
 {
-    float f = 5 * afScale;
-    apDraw->AddImage(Id(s_pParchment), {akMin.x + f, akMin.y + f}, {akMax.x + f, akMax.y + f}, {0, 0}, {1, 1},
-                     IM_COL32(0, 0, 0, 130));
-    apDraw->AddImage(Id(s_pParchment), akMin, akMax);
+    ImVec4 k = ImGui::ColorConvertU32ToFloat4(auiColor);
+    float fTo = afWhite > 0 ? 1.0f : 0.0f, t = fabsf(afWhite);
+    return ImGui::ColorConvertFloat4ToU32({Mix(k.x, fTo, t), Mix(k.y, fTo, t), Mix(k.z, fTo, t), k.w});
 }
 
-void Plate(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
+    // A frame of one line, lit from the top left.
+static void Edge(ImDrawList* apDraw, ImVec2 a, ImVec2 b, float s, ImU32 auiLit, ImU32 auiDark)
 {
-    float s = afScale, f = 4 * s;
-    apDraw->AddRect({akMin.x - f, akMin.y - f}, {akMax.x + f, akMax.y + f}, IM_COL32(10, 8, 8, 255), 4 * s, 0, 3 * s);
-    apDraw->AddRect({akMin.x - f / 2, akMin.y - f / 2}, {akMax.x + f / 2, akMax.y + f / 2}, IM_COL32(66, 60, 57, 255),
-                    3 * s, 0, 5 * s);
-    apDraw->AddLine({akMin.x - f, akMin.y - f}, {akMax.x + f, akMin.y - f}, IM_COL32(128, 116, 106, 255), s);
-    apDraw->AddRect({akMin.x + 4 * s, akMin.y + 4 * s}, {akMax.x - 4 * s, akMax.y - 4 * s}, IM_COL32(236, 170, 96, 90),
-                    2 * s, 0, s);
-    for (ImVec2 k : {akMin, ImVec2(akMax.x, akMin.y), ImVec2(akMin.x, akMax.y), akMax})
-        Rivet(apDraw, k, 4.5f * s);
+    apDraw->AddRectFilled({a.x, a.y}, {b.x, a.y + s}, auiLit);
+    apDraw->AddRectFilled({a.x, a.y + s}, {a.x + s, b.y - s}, auiLit);
+    apDraw->AddRectFilled({a.x, b.y - s}, {b.x, b.y}, auiDark);
+    apDraw->AddRectFilled({b.x - s, a.y + s}, {b.x, b.y - s}, auiDark);
 }
 
-void Rule(ImDrawList* apDraw, ImVec2 akStart, float afWidth, float afScale)
+static const ImU32 kLight = IM_COL32(255, 255, 255, 255), kShadow = IM_COL32(126, 134, 146, 255),
+                   kOutline = IM_COL32(58, 66, 78, 255);
+
+void Banner(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
 {
-    const ImU32 kLine = IM_COL32(112, 40, 26, 170), kFade = IM_COL32(112, 40, 26, 0);
-    float s = afScale;
-    apDraw->AddQuadFilled({akStart.x + 4 * s, akStart.y - 3 * s}, {akStart.x + 8 * s, akStart.y},
-                          {akStart.x + 4 * s, akStart.y + 3 * s}, {akStart.x, akStart.y}, kLine);
-    apDraw->AddRectFilledMultiColor({akStart.x + 11 * s, akStart.y - 0.5f * s},
-                                    {akStart.x + afWidth, akStart.y + 0.5f * s}, kLine, kFade, kFade, kLine);
+    float s = Line(afScale), f = 5 * s;
+    Raised(apDraw, akMin, akMax, afScale, IM_COL32(232, 236, 241, 255), IM_COL32(150, 158, 170, 255));
+    ImVec2 a(akMin.x + f, akMin.y + f), b(akMax.x - f, akMax.y - f);
+    Edge(apDraw, {a.x - s, a.y - s}, {b.x + s, b.y + s}, s, kShadow, kLight);
+    apDraw->AddRectFilled(a, b, IM_COL32(10, 12, 16, 255));
+    Picture(apDraw, {a.x + s, a.y + s}, {b.x - s, b.y - s}, afScale);
+
+        // Glass over it.
+    apDraw->PushClipRect(a, b, true);
+    int iStart = apDraw->VtxBuffer.Size;
+    float fHeight = b.y - a.y, fWidth = b.x - a.x;
+    ImVec2 ak[] = {a, {a.x + fWidth * 0.62f, a.y}, {a.x + fWidth * 0.62f - fHeight * 0.55f, b.y}, {a.x, b.y}};
+    apDraw->AddConvexPolyFilled(ak, 4, kLight);
+    Shade(apDraw, iStart, a.y, b.y, IM_COL32(255, 255, 255, 62), IM_COL32(255, 255, 255, 6));
+    apDraw->PopClipRect();
+}
+
+void Metal(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax)
+{
+    ImVec2 kPart(std::min(1.0f, (akMax.x - akMin.x) / 1024), std::min(1.0f, (akMax.y - akMin.y) / 1024));
+    apDraw->AddImage(Id(s_pMetal), akMin, akMax, {0, 0}, kPart);
+    const ImU32 kUp = IM_COL32(255, 255, 255, 70), kNone = IM_COL32(255, 255, 255, 0);
+    float fEnd = akMin.y + (akMax.y - akMin.y) * 0.3f;
+    apDraw->AddRectFilledMultiColor(akMin, {akMax.x, fEnd}, kUp, kUp, kNone, kNone);
+}
+
+void Raised(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale, ImU32 auiTop, ImU32 auiBottom)
+{
+    float s = Line(afScale);
+    apDraw->AddRectFilledMultiColor(akMin, akMax, auiTop, auiTop, auiBottom, auiBottom);
+    Edge(apDraw, akMin, akMax, s, kOutline, kOutline);
+    Edge(apDraw, {akMin.x + s, akMin.y + s}, {akMax.x - s, akMax.y - s}, s, kLight, kShadow);
+}
+
+void Sunken(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale, ImU32 auiFill)
+{
+    float s = Line(afScale);
+    apDraw->AddRectFilled(akMin, akMax, auiFill);
+    Edge(apDraw, akMin, akMax, s, kShadow, kLight);
+    Edge(apDraw, {akMin.x + s, akMin.y + s}, {akMax.x - s, akMax.y - s}, s, kOutline, IM_COL32(205, 210, 218, 255));
+}
+
+void Groove(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale, float afGapStart, float afGapEnd)
+{
+    float s = Line(afScale);
+    auto Frame = [&](ImVec2 a, ImVec2 b, ImU32 auiColor) {
+        apDraw->AddRectFilled(a, {afGapStart, a.y + s}, auiColor);
+        apDraw->AddRectFilled({afGapEnd, a.y}, {b.x, a.y + s}, auiColor);
+        apDraw->AddRectFilled({a.x, a.y + s}, {a.x + s, b.y - s}, auiColor);
+        apDraw->AddRectFilled({b.x - s, a.y + s}, {b.x, b.y - s}, auiColor);
+        apDraw->AddRectFilled({a.x, b.y - s}, b, auiColor);
+    };
+    Frame({akMin.x + s, akMin.y + s}, akMax, kLight);
+    Frame(akMin, {akMax.x - s, akMax.y - s}, IM_COL32(150, 158, 170, 255));
+}
+
+void Tab(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale, bool abOn, bool abHovered)
+{
+    float s = Line(afScale), r = 5 * s;
+    const ImDrawFlags iTop = ImDrawFlags_RoundCornersTop;
+    apDraw->AddRectFilled(akMin, akMax, kOutline, r, iTop);
+    apDraw->AddRectFilled({akMin.x + s, akMin.y + s}, {akMax.x - s, akMax.y}, abOn ? kLight : kShadow, r - s, iTop);
+    int iStart = apDraw->VtxBuffer.Size;
+    apDraw->AddRectFilled({akMin.x + 2 * s, akMin.y + 2 * s}, {akMax.x - 2 * s, akMax.y}, kLight, r - 2 * s, iTop);
+    ImU32 uiTop = abOn        ? IM_COL32(250, 251, 253, 255)
+                  : abHovered ? IM_COL32(222, 228, 236, 255)
+                              : IM_COL32(204, 210, 219, 255);
+    ImU32 uiBottom = abOn        ? IM_COL32(226, 230, 236, 255)
+                     : abHovered ? IM_COL32(184, 193, 206, 255)
+                                 : IM_COL32(164, 172, 184, 255);
+    Shade(apDraw, iStart, akMin.y, akMax.y, uiTop, uiBottom);
+    if (abOn)
+    {
+        apDraw->AddRectFilled({akMin.x + r, akMin.y + s}, {akMax.x - r, akMin.y + 3 * s}, IM_COL32(255, 154, 32, 255));
+        apDraw->AddRectFilled({akMin.x + r, akMin.y}, {akMax.x - r, akMin.y + s}, IM_COL32(196, 100, 8, 255));
+    }
+}
+
+void Gel(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale, ImU32 auiColor, bool abDown)
+{
+    float s = Line(afScale), fHeight = akMax.y - akMin.y, r = fHeight * 0.5f;
+        // The hole it sits in, its rim, then the gel: dark above, glowing below, with a shine on top.
+    int iStart = apDraw->VtxBuffer.Size;
+    float f = 3 * s;
+    apDraw->AddRectFilled({akMin.x - f, akMin.y - f}, {akMax.x + f, akMax.y + f}, kLight, r + f);
+    Shade(apDraw, iStart, akMin.y - f, akMax.y + f, IM_COL32(110, 118, 130, 255), IM_COL32(250, 251, 253, 255));
+    apDraw->AddRectFilled({akMin.x - s, akMin.y - s}, {akMax.x + s, akMax.y + s}, Tint(auiColor, -0.72f), r + s);
+    iStart = apDraw->VtxBuffer.Size;
+    apDraw->AddRectFilled(akMin, akMax, kLight, r);
+    Shade(apDraw, iStart, akMin.y, akMax.y, Tint(auiColor, abDown ? -0.5f : -0.35f),
+          Tint(auiColor, abDown ? 0.1f : 0.3f));
+    iStart = apDraw->VtxBuffer.Size;
+    float x = r * 0.35f, fTop = akMin.y + 2 * s, fBottom = akMin.y + fHeight * 0.5f;
+    apDraw->AddRectFilled({akMin.x + x, fTop}, {akMax.x - x, fBottom}, kLight, (fBottom - fTop) * 0.5f);
+    Shade(apDraw, iStart, fTop, fBottom, IM_COL32(255, 255, 255, abDown ? 110 : 190), IM_COL32(255, 255, 255, 35));
+}
+
+void Lamp(ImDrawList* apDraw, ImVec2 akCenter, float afRadius, ImU32 auiColor)
+{
+    float r = afRadius;
+    apDraw->AddCircleFilled(akCenter, r, Tint(auiColor, -0.6f), 24);
+    int iStart = apDraw->VtxBuffer.Size;
+    apDraw->AddCircleFilled(akCenter, r * 0.84f, kLight, 24);
+    Shade(apDraw, iStart, akCenter.y - r, akCenter.y + r, Tint(auiColor, -0.15f), Tint(auiColor, 0.55f));
+    iStart = apDraw->VtxBuffer.Size;
+    apDraw->AddEllipseFilled({akCenter.x, akCenter.y - r * 0.38f}, {r * 0.52f, r * 0.34f}, kLight, 0, 20);
+    Shade(apDraw, iStart, akCenter.y - r * 0.72f, akCenter.y, IM_COL32(255, 255, 255, 235),
+          IM_COL32(255, 255, 255, 60));
+}
+
+void Lcd(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale, ImU32 auiLight)
+{
+    float s = Line(afScale), f = 5 * s;
+    Raised(apDraw, akMin, akMax, afScale, IM_COL32(74, 80, 90, 255), IM_COL32(38, 42, 50, 255));
+    Edge(apDraw, {akMin.x + s, akMin.y + s}, {akMax.x - s, akMax.y - s}, s, IM_COL32(138, 146, 158, 255),
+         IM_COL32(20, 22, 28, 255));
+    ImVec2 a(akMin.x + f, akMin.y + f), b(akMax.x - f, akMax.y - f);
+    ImU32 uiUp = Tint(auiLight, -0.12f), uiDown = Tint(auiLight, 0.14f);
+    apDraw->AddRectFilledMultiColor(a, b, uiUp, uiUp, uiDown, uiDown);
+    apDraw->PushClipRect(a, b, true);
+    Glow(apDraw, {(a.x + b.x) / 2, b.y}, (b.x - a.x) * 0.55f, IM_COL32(255, 255, 220, 90));
+    apDraw->PopClipRect();
+    const ImU32 kDark = IM_COL32(0, 0, 0, 110), kNone = IM_COL32(0, 0, 0, 0);
+    apDraw->AddRectFilledMultiColor(a, {b.x, a.y + 5 * s}, kDark, kDark, kNone, kNone);
+    apDraw->AddRectFilledMultiColor(a, {a.x + 4 * s, b.y}, kDark, kNone, kNone, kDark);
+}
+
+void LcdLines(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
+{
+    float s = Line(afScale), f = 5 * s;
+    for (float y = akMin.y + f; y < akMax.y - f; y += 2 * s)
+        apDraw->AddRectFilled({akMin.x + f, y}, {akMax.x - f, y + s}, IM_COL32(20, 40, 10, 16));
 }
 }  // namespace art
