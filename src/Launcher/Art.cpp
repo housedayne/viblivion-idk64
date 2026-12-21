@@ -9,7 +9,6 @@
 
 namespace art
 {
-static SDL_Texture* s_pStone;
 static SDL_Texture* s_pParchment;
 static SDL_Texture* s_pGlow;
 static SDL_Texture* s_pBanner;
@@ -69,49 +68,6 @@ static SDL_Texture* Texture(SDL_Renderer* apRenderer, const std::vector<uint32_t
     return p;
 }
 
-static const int kStoneW = 512, kStoneH = 320;
-
-    // Five courses of uneven blocks; the tile repeats in both directions.
-static SDL_Texture* MakeStone(SDL_Renderer* apRenderer)
-{
-    static const int kaJoints[5][4] = {
-        {0, 148, 262, 402}, {60, 190, 330, 452}, {18, 120, 286, 380}, {84, 226, 344, 480}, {40, 170, 300, 420}};
-    const int kCourse = kStoneH / 5;
-    std::vector<uint32_t> k(kStoneW * kStoneH);
-    for (int y = 0; y < kStoneH; ++y)
-        for (int x = 0; x < kStoneW; ++x)
-        {
-            float fWobble = 5.0f * (Layers(x / 32.0f, y / 32.0f, 16, 10, 2) - 0.5f);
-            int iRow = y / kCourse, iBlock = 3;
-            float fUp = (float)(y % kCourse) + fWobble, fLeft = 1e9f, fRight = 1e9f;
-            for (int i = 0; i < 4; ++i)
-            {
-                float fFrom = (float)((x - kaJoints[iRow][i] + kStoneW) % kStoneW);
-                float fTo = (float)((kaJoints[iRow][i] - x + kStoneW) % kStoneW);
-                if (fFrom < fLeft)
-                {
-                    fLeft = fFrom;
-                    iBlock = i;
-                }
-                fRight = std::min(fRight, fTo);
-            }
-            fLeft += fWobble;
-            fRight -= fWobble;
-            float fDown = (float)kCourse - fUp;
-            float fEdge = std::min(std::min(fUp, fDown), std::min(fLeft, fRight));
-            float fFace = Clamp((fEdge - 1.5f) / 4.0f);
-            float fRough = Layers(x / 16.0f, y / 16.0f, 32, 20, 4);
-            float fShade = 0.62f + 0.55f * (fRough - 0.5f) * 1.6f + 0.22f * (Hash(iRow * 7 + 3, iBlock) - 0.5f);
-            if (std::min(fUp, fLeft) < 8)
-                fShade += 0.10f; // light from above, on the left
-            if (std::min(fDown, fRight) < 8)
-                fShade -= 0.12f;
-            fShade = Mix(0.16f, fShade, fFace);
-            k[y * kStoneW + x] = Pixel(0.33f * fShade, 0.295f * fShade, 0.27f * fShade, 1);
-        }
-    return Texture(apRenderer, k, kStoneW, kStoneH);
-}
-
 static SDL_Texture* MakeParchment(SDL_Renderer* apRenderer)
 {
     const int kW = 1024, kH = 800;
@@ -147,7 +103,6 @@ static SDL_Texture* MakeGlow(SDL_Renderer* apRenderer)
 
 void Create(SDL_Renderer* apRenderer)
 {
-    s_pStone = MakeStone(apRenderer);
     s_pParchment = MakeParchment(apRenderer);
     s_pGlow = MakeGlow(apRenderer);
 }
@@ -168,18 +123,6 @@ static void Glow(ImDrawList* apDraw, ImVec2 akCenter, float afRadius, ImU32 auiC
 {
     apDraw->AddImage(Id(s_pGlow), {akCenter.x - afRadius, akCenter.y - afRadius},
                      {akCenter.x + afRadius, akCenter.y + afRadius}, {0, 0}, {1, 1}, auiColor);
-}
-
-void Wall(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
-{
-    float fW = roundf(kStoneW * afScale), fH = roundf(kStoneH * afScale);
-    for (float y = akMin.y; y < akMax.y; y += fH)
-        for (float x = akMin.x; x < akMax.x; x += fW)
-            apDraw->AddImage(Id(s_pStone), {x, y}, {x + fW, y + fH});
-    const ImU32 kDark = IM_COL32(8, 6, 5, 190), kClear = IM_COL32(8, 6, 5, 0);
-    float fShadow = 90 * afScale;
-    apDraw->AddRectFilledMultiColor(akMin, {akMax.x, akMin.y + fShadow}, kDark, kDark, kClear, kClear);
-    apDraw->AddRectFilledMultiColor({akMin.x, akMax.y - fShadow}, akMax, kClear, kClear, kDark, kDark);
 }
 
     // A keep on a hill at nightfall, or the player's own picture.
@@ -289,36 +232,6 @@ void Parchment(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
     apDraw->AddImage(Id(s_pParchment), {akMin.x + f, akMin.y + f}, {akMax.x + f, akMax.y + f}, {0, 0}, {1, 1},
                      IM_COL32(0, 0, 0, 130));
     apDraw->AddImage(Id(s_pParchment), akMin, akMax);
-}
-
-void Torch(ImDrawList* apDraw, ImVec2 akFoot, float afScale)
-{
-    float s = afScale;
-    ImVec2 kFire(akFoot.x, akFoot.y - 62 * s);
-    Glow(apDraw, kFire, 230 * s, IM_COL32(255, 140, 50, 80));
-    Glow(apDraw, kFire, 90 * s, IM_COL32(255, 170, 80, 110));
-        // Bracket, shaft and basket.
-    const ImU32 kIron = IM_COL32(28, 25, 24, 255), kEdge = IM_COL32(104, 82, 62, 255);
-    apDraw->AddRectFilled({akFoot.x - 9 * s, akFoot.y - 22 * s}, {akFoot.x + 9 * s, akFoot.y - 4 * s}, kIron, 2 * s);
-    apDraw->AddQuadFilled({akFoot.x - 4 * s, akFoot.y - 42 * s}, {akFoot.x + 4 * s, akFoot.y - 42 * s},
-                          {akFoot.x + 2.5f * s, akFoot.y}, {akFoot.x - 2.5f * s, akFoot.y}, IM_COL32(58, 38, 25, 255));
-    Rivet(apDraw, {akFoot.x, akFoot.y - 13 * s}, 2.6f * s);
-    auto Flame = [&](float w, float h, float lean, ImU32 auiColor) {
-        float y = akFoot.y - 46 * s;
-        apDraw->PathLineTo({akFoot.x, y});
-        apDraw->PathBezierCubicCurveTo({akFoot.x - w * 1.3f * s, y - h * 0.1f * s},
-                                       {akFoot.x - w * 0.9f * s, y - h * 0.55f * s}, {akFoot.x + lean * s, y - h * s},
-                                       20);
-        apDraw->PathBezierCubicCurveTo({akFoot.x + w * 0.5f * s, y - h * 0.6f * s},
-                                       {akFoot.x + w * 1.5f * s, y - h * 0.25f * s}, {akFoot.x, y}, 20);
-        apDraw->PathFillConcave(auiColor);
-    };
-    Flame(13, 46, 3, IM_COL32(214, 82, 24, 235));
-    Flame(9, 33, 1, IM_COL32(246, 152, 46, 245));
-    Flame(5, 19, 0, IM_COL32(255, 226, 150, 255));
-    apDraw->AddQuadFilled({akFoot.x - 11 * s, akFoot.y - 52 * s}, {akFoot.x + 11 * s, akFoot.y - 52 * s},
-                          {akFoot.x + 6 * s, akFoot.y - 38 * s}, {akFoot.x - 6 * s, akFoot.y - 38 * s}, kIron);
-    apDraw->AddLine({akFoot.x - 11 * s, akFoot.y - 52 * s}, {akFoot.x + 11 * s, akFoot.y - 52 * s}, kEdge, 1.5f * s);
 }
 
 void Plate(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)

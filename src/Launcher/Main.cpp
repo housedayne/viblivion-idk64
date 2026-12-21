@@ -33,11 +33,11 @@ static const ImU32 kFaded = IM_COL32(100, 74, 50, 255);
 static const ImU32 kMoss = IM_COL32(58, 92, 40, 255);
 static const ImU32 kOchre = IM_COL32(146, 82, 8, 255);
 static const ImU32 kBlood = IM_COL32(126, 32, 22, 255);
-// On the stone and the banner.
+// On the dark background and the banner.
 static const ImU32 kPale = IM_COL32(230, 217, 190, 255);
 static const ImU32 kAsh = IM_COL32(170, 156, 136, 255);
 static const ImU32 kEmber = IM_COL32(244, 172, 88, 255);
-static const ImU32 kSoot = IM_COL32(14, 11, 10, 255);
+static const ImU32 kSoot = IM_COL32(20, 15, 13, 255); // the background itself
 
 static ImVec4 Vec(ImU32 auiColor, float afAlpha = 1.0f)
 {
@@ -630,7 +630,6 @@ static void DrawWindow()
     float fBanner = Px(170), fPad = Px(28);
     ImDrawList* pDraw = ImGui::GetWindowDrawList();
     ImVec2 kSize = kIO.DisplaySize;
-    art::Wall(pDraw, {0, fBanner}, kSize, g.fZoom);
     art::Banner(pDraw, {0, 0}, {kSize.x, fBanner}, g.fZoom);
     art::Beam(pDraw, {0, fBanner - Px(12)}, {kSize.x, fBanner}, g.fZoom);
 
@@ -660,11 +659,6 @@ static void DrawWindow()
     ImGui::PopStyleColor(4);
 
     float fBottom = Px(38), fNav = Px(200), fTop = fBanner + Px(16);
-    if (kSize.y - fTop - fBottom > Px(400))  // room below the open menu
-        art::Torch(pDraw, {Px(12) + fNav / 2, kSize.y - fBottom + Px(4)}, g.fZoom);
-    ImU32 uiShade = IM_COL32(8, 6, 5, 150);  // quiets the stone behind the menu
-    pDraw->AddRectFilledMultiColor({0, fBanner}, {fNav + Px(26), fBanner + Px(370)}, uiShade, uiShade,
-                                   IM_COL32(8, 6, 5, 0), IM_COL32(8, 6, 5, 0));
     ImGui::SetCursorPos({Px(12), fTop});
     ImGui::BeginChild("nav", {fNav, kSize.y - fTop - fBottom});
     DrawNav();
