@@ -635,6 +635,14 @@ static const Setting kaHud[] = {
     {"Spell bar keys", S::KEY, "HUD", "iSpellBarKey10", "Slot 10", "", 11, 0, 0, nullptr, nullptr, {}, "bSpellBar"},
 };
 
+static const Setting kaVisuals[] = {
+    {"Parallax", S::TOGGLE, "Display", "bAutoParallax", "Parallax wherever a texture has a height map",
+     "Parallax texture packs work without patched meshes: an object gets parallax when its texture's alpha holds "
+     "height. Transparent, glowing, skinned and hair textures are left alone, as are the meshes that set it "
+     "themselves.",
+     1},
+};
+
 static const Setting kaGrass[] = {
     {"Distant grass", S::TOGGLE, "Grass", "bGrassLOD", "Grass on distant land",
      "Grass goes on beyond the game's own, out to 8 squares of land, as with GrassLOD. Shift+F9 turns it off in "
@@ -826,7 +834,8 @@ const Page kaPages[] = {PAGE("Picture", kaPicture, false), PAGE("Controls", kaCo
                         PAGE("Combat", kaCombat, true),    PAGE("Physics", kaPhysics, true),
                         PAGE("World", kaWorld, true),      PAGE("HUD", kaHud, true),
                         PAGE("Menus", kaMenus, true),      PAGE("Characters", kaCharacters, true),
-                        PAGE("Files", kaFiles, true),      PAGE("Distant grass", kaGrass, true)};
+                        PAGE("Files", kaFiles, true),      PAGE("Distant grass", kaGrass, true),
+                        PAGE("Visuals", kaVisuals, true)};
 const int kiPageCount = sizeof(kaPages) / sizeof(kaPages[0]);
 
 // Keyboard positions, as DirectInput numbers them.

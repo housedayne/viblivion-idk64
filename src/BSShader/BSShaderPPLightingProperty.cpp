@@ -1482,6 +1482,14 @@ bool BSShaderPPLightingProperty::SetupGeometry(NiGeometry* apGeometry)
     else
         ulFlags &= ~2;
     iLastRenderPassState = 0;
+#ifdef VIBLIVION
+    if (pTexturing && WantsAutoParallax(apGeometry, pcName))
+    {
+        ulFlags |= PPLSP_FLAG_PARALLAX;
+        SetFlag(0x100, false);  // as for parallax set in the mesh: the diffuse alpha is height, not a mask
+        iLastRenderPassState = 0;
+    }
+#endif
     return true;
 }
 
@@ -1518,6 +1526,137 @@ void BSShaderProperty::AddTextureEffectPass_1x(NiGeometry* apGeometry, UInt16* a
 
 // GLOBAL PC1.2.1 0x00B42E8C XB1.2.1 ? PC1.2 0x00B9E9CC PC1.1 0x00B68E28 PC1.0 0x00B4F170 XB1.0 ?. Name src: inferred
 extern void (*g_pfnShaderLog)(const char*, ...);
+
+#ifdef VIBLIVION
+#include "TESShared/FileIO/FileFinder.h"
+#include "TESShared/Settings/XINISetting.h"
+#include <mutex>
+#include <string>
+#include <unordered_map>
+
+// Parallax for meshes their NIF doesn't ask it of, when the diffuse texture's alpha holds a height map: parallax
+// texture packs then work without patched meshes (TES4AutoParallaxer and the like).
+SettingT<INISettingCollection> bAutoParallax("bAutoParallax:Display", true);
+
+// The alpha of one small mip level of a DDS: a height map has mostly mid greys; a transparency mask, a flat or an
+// empty alpha hasn't.
+static bool LooksLikeHeight(const char* apFile)
+{
+    BSFile* pFile = FileFinder::GetBSFile(apFile, NiFile::READ_ONLY, 0x2800);
+    if (!pFile)
+        return false;
+    bool bHeight = false;
+    UInt8 aHead[128];
+    NiFile* pNi = (NiFile*)pFile;
+    if (pNi->Read(aHead, 128) == 128 && !memcmp(aHead, "DDS ", 4))
+    {
+        auto U32 = [&](int i) { UInt32 u; memcpy(&u, aHead + i, 4); return u; };
+        UInt32 uiH = U32(12), uiW = U32(16), uiMips = U32(28) ? U32(28) : 1;
+        UInt32 uiPFFlags = U32(80), uiFourCC = U32(84), uiBits = U32(88), uiAlphaMask = U32(104);
+        int iKind = uiFourCC == MAKEFOURCC('D', 'X', 'T', '5')   ? 5
+                    : uiFourCC == MAKEFOURCC('D', 'X', 'T', '3') ? 3
+                    : !(uiPFFlags & 4) && (uiPFFlags & 1) && uiBits == 32 && uiAlphaMask == 0xFF000000u ? 32
+                                                                                                         : 0;
+        if (iKind && uiW && uiH)
+        {
+            // the largest level no wider than 64
+            UInt32 uiOffset = 128, w = uiW, h = uiH, uiLevel = 0;
+            auto Size = [&](UInt32 aw, UInt32 ah) {
+                return iKind == 32 ? aw * ah * 4 : ((aw + 3) / 4) * ((ah + 3) / 4) * 16;
+            };
+            while (uiLevel + 1 < uiMips && (w > 64 || h > 64))
+            {
+                uiOffset += Size(w, h);
+                w = w > 1 ? w / 2 : 1, h = h > 1 ? h / 2 : 1;
+                ++uiLevel;
+            }
+            std::string kData(Size(w, h), '\0');
+            pNi->Seek(uiOffset, NiFile::ms_iSeekSet);
+            if (w * h >= 64 && pNi->Read(&kData[0], (UInt32)kData.size()) == kData.size())
+            {
+                const UInt8* p = (const UInt8*)kData.data();
+                UInt32 n = 0, uiMid = 0;
+                double fSum = 0, fSq = 0;
+                auto Add = [&](int a) {
+                    ++n;
+                    uiMid += a >= 16 && a <= 239;
+                    fSum += a;
+                    fSq += (double)a * a;
+                };
+                if (iKind == 32)
+                    for (UInt32 i = 0; i < w * h; ++i)
+                        Add(p[i * 4 + 3]);
+                else
+                    for (size_t b = 0; b + 16 <= kData.size(); b += 16)
+                    {
+                        const UInt8* k = p + b;
+                        if (iKind == 3)
+                            for (int i = 0; i < 16; ++i)
+                                Add(((k[i / 2] >> (i % 2 * 4)) & 15) * 17);
+                        else
+                        {
+                            int a[8] = {k[0], k[1]};
+                            for (int i = 2; i < 8; ++i)
+                                a[i] = a[0] > a[1] ? ((8 - i) * a[0] + (i - 1) * a[1]) / 7
+                                       : i < 6     ? ((6 - i) * a[0] + (i - 1) * a[1]) / 5
+                                                   : (i == 6 ? 0 : 255);
+                            unsigned long long uiBits48 = 0;
+                            for (int i = 0; i < 6; ++i)
+                                uiBits48 |= (unsigned long long)k[2 + i] << (8 * i);
+                            for (int i = 0; i < 16; ++i)
+                                Add(a[(uiBits48 >> (3 * i)) & 7]);
+                        }
+                    }
+                const double fMean = n ? fSum / n : 0, fVar = n ? fSq / n - fMean * fMean : 0;
+                bHeight = n && uiMid >= n / 2 && fVar >= 36.0;
+            }
+        }
+    }
+    delete pFile;
+    return bHeight;
+}
+
+static bool HeightCached(const char* apFile)
+{
+    static std::mutex s_kLock;
+    static std::unordered_map<std::string, bool> s_kSeen;
+    std::string k(apFile);
+    for (char& c : k)
+        c = c == '/' ? '\\' : (char)tolower((unsigned char)c);
+    {
+        std::lock_guard<std::mutex> kGuard(s_kLock);
+        auto it = s_kSeen.find(k);
+        if (it != s_kSeen.end())
+            return it->second;
+    }
+    const bool bHeight = LooksLikeHeight(apFile);
+    std::lock_guard<std::mutex> kGuard(s_kLock);
+    s_kSeen[k] = bHeight;
+    return bHeight;
+}
+
+bool BSShaderPPLightingProperty::WantsAutoParallax(NiGeometry* apGeometry, const char* apMaterial)
+{
+    if (!bAutoParallax.uValue.b || (ulFlags & PPLSP_FLAG_PARALLAX))
+        return false;
+    // what parallax doesn't go with, or what the diffuse alpha is used for otherwise
+    const UInt32 uiNot = 2 | 8 | 0x40 | 0x80 | 0x20000 | PPLSP_FLAG_FACEGENBLEND | PPLSP_FLAG_MODELSPACENORMALS |
+                         PPLSP_FLAG_LANDSCAPE | PPLSP_FLAG_REFRACTION | PPLSP_FLAG_REFRACTION_FIRE | PPLSP_FLAG_HAIR |
+                         PPLSP_FLAG_DYNAMICALPHA | PPLSP_FLAG_LOCALMAP_CLEAR | PPLSP_FLAG_BILLBOARDTREE;
+    if ((ulFlags & uiNot) || apGeometry->GetSkinInstance() || iTextureCount > 2 ||
+        (iTextureCount == 2 && pspDiffuseTextures[1]))   // a glow map: parallax and glow exclude each other
+        return false;
+    if (apMaterial && (!_strnicmp(apMaterial, "skin", 4) || !_strnicmp(apMaterial, "hair", 4)))
+        return false;
+    NiAlphaProperty* pAlpha = (NiAlphaProperty*)apGeometry->GetProperty(NiProperty::ALPHA);
+    if (pAlpha && (pAlpha->GetAlphaBlending() || pAlpha->GetAlphaTesting()))
+        return false;
+    NiSourceTexture* pDiffuse =
+        pspDiffuseTextures[0] ? NiDynamicCast(NiSourceTexture, (NiTexture*)pspDiffuseTextures[0]) : 0;
+    const char* pcFile = pDiffuse ? pDiffuse->GetPlatformSpecificFilename() : 0;
+    return pcFile && *pcFile && HeightCached(pcFile);
+}
+#endif
 
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x007D7400 XB1.2.1 0x826F2AD0 PC1.2 0x007E6430 PC1.1 0x0087B550 PC1.0 0x0087B380 XB1.0 ?.
