@@ -62,7 +62,7 @@ There are no downloads yet, so you build it yourself. You need Vulkan 1.2, Git, 
 OpenAL Soft, FFmpeg and shaderc, with their development files.
 
 ```sh
-git clone -b my-version https://github.com/housedayne/viblivion-idk64.git
+git clone https://github.com/housedayne/viblivion-idk64.git
 cd viblivion-idk64
 python3 toolchain/tools/get_deps.py
 cmake -G Ninja -B build/linux-dev -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
