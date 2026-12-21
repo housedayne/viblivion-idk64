@@ -290,7 +290,14 @@ public:
     virtual const char* GetFormEditorID() { return ""; } // 35
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 F0x006FDFF0 XB1.2.1 ? PC1.2 F0x00986350 PC1.1 F0x00905740 PC1.0 F0x00905580 XB1.0 ?.
+#ifdef VIBLIVION
+    // Retail drops the name of every form whose class doesn't keep it. Here it is kept for scripts and the console.
+    virtual bool SetFormEditorID(const char* apEditorID); // 36
+    // A form's kept name, or 0.
+    static const char* GetKeptEditorID(UInt32 auiFormID);
+#else
     virtual bool SetFormEditorID(const char* apEditorID) { return true; } // 36
+#endif
     bool SetName(const char* apEditorID) { return SetFormEditorID(apEditorID); }
 
     void SetMaster(bool abMaster);

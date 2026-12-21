@@ -85,6 +85,7 @@
 #include <math.h>
 #include <mbstring.h>
 #include <new>
+#include "OBSE/Hooks_MenuQue.h"
 #include "Oblivion/AI/Actor.h"
 #include "Oblivion/AI/ArrowProjectile.h"
 #include "Oblivion/AI/BaseProcess.h"
@@ -269,6 +270,9 @@ Menu::Menu()
 // FUNCTION PC1.2.1 0x00585330 XB1.2.1 0x822E1568 PC1.2 0x00585300 PC1.1 0x00578780 PC1.0 0x00578930 XB1.0 ?.
 Menu::~Menu()
 {
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuClosing(this);
+#endif
     if (iIsModal)
         InterfaceManager::Instance(false, true)->PopFromEnterStack(this->iIsModal, 1);
     SetMenuByClass(iClass, 0);
@@ -676,6 +680,9 @@ void Menu::StartFadeOut()
 {
     if (pMenu->GetFloat(Tile::eVisible) != 2.0f)
         return;
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuClosing(this);
+#endif
     float ffade = this->pMenu->GetFloat(Tile::eMenuFade);
     if (ffade == 0.0f)
         ffade = pMenu->GetFloat(Tile::eExploreFade);
@@ -706,6 +713,10 @@ void Menu::StartFadeIn()
 void Menu::PrepForVisibility(bool abStayHidden)
 {
     InterfaceManager* pim = InterfaceManager::Instance(false, true);
+#ifdef VIBLIVION_OBSE
+    if (!abStayHidden)
+        OBSEHooks::MenuOpened(this);
+#endif
     pMenu->UpdateChildren(false);
     pim->RecursiveFade(this->pMenu->GetModel(), 0.0f, 0.0f);
     pMenu->Set(Tile::eVisible, 1.0f);
@@ -749,6 +760,9 @@ void Menu::SetMenuTile(TileMenu* apMenu)
             pim->pOverTileMenu = 0;
         }
     }
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuOpened(this);
+#endif
 }
 
 // Template storage being built from a menu file.

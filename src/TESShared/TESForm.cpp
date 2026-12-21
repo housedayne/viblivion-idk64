@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/TESForm.cpp).
+#include <mutex>
+#include <string>
+#include <unordered_map>
 #include "BSShared/BSAssert.h"
 #include <ctype.h>
 #include <float.h>
@@ -1905,6 +1908,70 @@ NiTArray<TESForm*> TESForm::alteredForms(0x20, 0x20);
 NiTLargeArray<TESForm*> TESForm::alteredForms(0x20, 0x20);
 #endif
 
+#ifdef VIBLIVION
+// The names forms had in the editor, both ways. References load on other threads too, hence the lock. Names are
+// never removed, so the pointers GetKeptEditorID hands out stay good.
+struct KeptEditorIDs
+{
+    std::mutex kLock;
+    std::unordered_map<UInt32, const std::string*> kNames;
+    std::unordered_map<std::string, UInt32> kForms;   // lower case
+
+    static KeptEditorIDs& Get()
+    {
+        static KeptEditorIDs* spIDs = new KeptEditorIDs;
+        return *spIDs;
+    }
+    static std::string Lower(const char* apText)
+    {
+        std::string sLower(apText);
+        for (char& c : sLower)
+            if (c >= 'A' && c <= 'Z')
+                c += 'a' - 'A';
+        return sLower;
+    }
+};
+
+bool TESForm::SetFormEditorID(const char* apEditorID)
+{
+    UInt32 uiID = GetFormID();
+    if (!apEditorID || !*apEditorID || !uiID || uiID >> 24 == 0xFF)
+        return true;
+    KeptEditorIDs& kIDs = KeptEditorIDs::Get();
+    std::lock_guard<std::mutex> kGuard(kIDs.kLock);
+    const std::string*& rpName = kIDs.kNames[uiID];
+    if (!rpName || *rpName != apEditorID)
+        rpName = new std::string(apEditorID);
+    UInt32& ruiForm = kIDs.kForms[KeptEditorIDs::Lower(apEditorID)];
+    if (uiID >> 24 >= ruiForm >> 24)   // of two forms with one name, the later plugin's
+        ruiForm = uiID;
+    return true;
+}
+
+const char* TESForm::GetKeptEditorID(UInt32 auiFormID)
+{
+    KeptEditorIDs& kIDs = KeptEditorIDs::Get();
+    std::lock_guard<std::mutex> kGuard(kIDs.kLock);
+    auto kFound = kIDs.kNames.find(auiFormID);
+    return kFound != kIDs.kNames.end() ? kFound->second->c_str() : 0;
+}
+
+static TESForm* FindKeptForm(const char* apSearchID)
+{
+    if (!apSearchID || !*apSearchID)
+        return 0;
+    UInt32 uiID = 0;
+    {
+        KeptEditorIDs& kIDs = KeptEditorIDs::Get();
+        std::lock_guard<std::mutex> kGuard(kIDs.kLock);
+        auto kFound = kIDs.kForms.find(KeptEditorIDs::Lower(apSearchID));
+        if (kFound != kIDs.kForms.end())
+            uiID = kFound->second;
+    }
+    return uiID ? TESForm::GetFormByNumericID(uiID) : 0;
+}
+#endif
+
 // Form with an editor ID.
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0046B280 XB1.2.1 0x82192728 PC1.2 0x0046B180 PC1.1 0x00465780 PC1.0 0x00465860 XB1.0 ?.
@@ -1913,7 +1980,11 @@ TESForm* TESForm::GetFormByEditorID(const char* apSearchID)
     TESForm* pTempForm = 0;
     if (apSearchID && *apSearchID && TESForm::allFormsByEditorID.GetAt(apSearchID, pTempForm))
         return pTempForm;
+#ifdef VIBLIVION
+    return FindKeptForm(apSearchID);
+#else
     return 0;
+#endif
 }
 
 // Name src: OR PDB.

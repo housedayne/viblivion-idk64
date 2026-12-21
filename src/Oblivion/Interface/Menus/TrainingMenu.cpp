@@ -156,7 +156,11 @@ extern SettingT<GameSettingCollection> sYour;
 // and the reason training is unavailable; then the trainer greets the player.
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x005DD4B0 XB1.2.1 0x82363008 PC1.2 0x005DD2A0 PC1.1 0x005CEFE0 PC1.0 0x005CF160 XB1.0 ?.
+#ifdef VIBLIVION
+Tile* TrainingMenu::Create(Actor* apActor, SInt32 aiSkill, SInt32 aiLevel, SInt32 aiCost)
+#else
 Tile* TrainingMenu::Create(Actor* apActor)
+#endif
 {
     char TempString[300];
     Tile* pold_menu_tile = (Tile*)Tile::GetMenuByClass(Interface::eTrainingMenu);
@@ -175,9 +179,16 @@ Tile* TrainingMenu::Create(Actor* apActor)
         if (ptile->GetFloat(Tile::eStackingType) == 6006.0f || ptile->GetFloat(Tile::eStackingType) == 102.0f)
             ptile->Set(Tile::eDepth, ftop_depth);
         pme->pActor = apActor;
+#ifdef VIBLIVION
+        ActorValue::Index eTrained = (ActorValue::Index)(aiSkill >= 0 ? aiSkill : (SInt32)apActor->GetActorBase(false)->GetTrainingSkill());
+        pme->pSkill = (TESSkill*)pDataHandler->GetSkill(ActorValue::ToArrayIndex(ActorValue::SKILL, eTrained));
+        pme->iMaxTrain = aiLevel >= 0 ? aiLevel : apActor ? (SInt32)apActor->GetActorBase(false)->GetTrainingSkillLevel() : 100;
+        pme->iCost = aiCost >= 0 ? aiCost : (SInt32)(pPlayer->GetActorFloatValue(eTrained) * fTrainingCostMult.uValue.f);
+#else
         pme->pSkill = (TESSkill*)pDataHandler->GetSkill(ActorValue::ToArrayIndex(ActorValue::SKILL, apActor->GetActorBase(false)->GetTrainingSkill()));
         pme->iMaxTrain = apActor->GetActorBase(false)->GetTrainingSkillLevel();
         pme->iCost = (SInt32)(pPlayer->GetActorFloatValue(apActor->GetActorBase(false)->GetTrainingSkill()) * fTrainingCostMult.uValue.f);
+#endif
         if (pme->iCost > pPlayer->GetGoldAmount())
             pme->pTrainButton->Set(Tile::eUser1, 1.0f);
         const char* pTrainerLevel = SkillLevel::GetSkillLevelName(SkillLevel::GetSkillLevel(pme->iMaxTrain));
@@ -220,6 +231,10 @@ Tile* TrainingMenu::Create(Actor* apActor)
         }
         pmenu->PrepForVisibility(false);
         appMain->GetAudioManager()->KillAllVoices();
+#ifdef VIBLIVION
+        if (!apActor)
+            return ptile;
+#endif
         TESTopic* pTopic = TESTopic::GetTopic(DT_SERVICE, 5);
         apActor->VoiceSoundFunction(pTopic, pPlayer, true, true, 0);
         return ptile;

@@ -2,6 +2,7 @@
 #ifndef OBLIVION_INTERFACE_FONT_H
 #define OBLIVION_INTERFACE_FONT_H
 
+#include <string>
 #include "Gamebryo2.0/CORELIBS/NiMain/NiColor.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiPoint3.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiSmartPointer.h"
@@ -27,6 +28,11 @@ enum FONTS
     FONT_4 = 3,
     FONT_5 = 4,
     FONT_COUNT = 5,
+#ifdef VIBLIVION
+    FONT_SLOTS = 31,   // numbers 7 to 31 hold the fonts of Data\Fonts\Extra
+#else
+    FONT_SLOTS = FONT_COUNT,
+#endif
 };
 
 // One loaded font.
@@ -197,6 +203,9 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     const char* GetFilename() { return pFontFile; }
+#ifdef VIBLIVION
+    bool IsLoaded() { return iRefCount > 0; }
+#endif
 
 private:
     UInt16 iRefCount;           // 00. Name src: OR PDB
@@ -336,7 +345,7 @@ public:
         SInt32 iPageWidth;           // 18. Name src: OR PDB
         SInt32 iPageHeight;               // 1C. Name src: OR PDB
         SInt32 iLastFontHeight;         // 20. Name src: OR PDB
-        SInt32 pCharsPerFont[5];    // 24. Name src: OR PDB
+        SInt32 pCharsPerFont[FONT_SLOTS];    // 24. Name src: OR PDB
         TextDoc* pDoc;             // 38. Name src: OR PDB
     };
 
@@ -399,9 +408,21 @@ public:
 
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
+#ifdef VIBLIVION
+    // A number no font has shows the first one, as when a menu asks for an extra font that isn't installed.
+    Font* GetFont(SInt32 aiFont) { return aiFont >= 0 && aiFont < FONT_SLOTS && pFont[aiFont] ? pFont[aiFont] : pFont[0]; }
+    // A font file's name without folder and extension; empty for a free number. Numbers count from 1.
+    std::string GetFontName(SInt32 aiNumber);
+    // 0 when there is none of that name.
+    SInt32 GetFontNumber(const char* apName);
+private:
+    void LoadExtraFonts();
+public:
+#else
     Font* GetFont(SInt32 aiFont) { return pFont[aiFont]; }
+#endif
 
-    Font* pFont[5];            // 00. Name src: OR PDB
+    Font* pFont[FONT_SLOTS];            // 00. Name src: OR PDB
     bool bUseNewFonts;                  // 14. Name src: OR PDB
     UInt8 pad15[3];                 // 15. Name src: inferred
     // GLOBAL PC1.2.1 0x00B3A6BC XB1.2.1 0x82AF153C PC1.2 0x00B3A6BC PC1.1 0x00AFA904 PC1.0 0x00AE13B4 XB1.0 ?. Name src: OR PDB
@@ -474,7 +495,11 @@ inline FontManager::TextPage* FontManager::TextDoc::CurrentPage()
 // FUNCTION PC1.2.1 0x00576F30 XB1.2.1 0x822D2320 PC1.2 0x00576E30 PC1.1 0x00569A80 PC1.0 0x00569C80 XB1.0 ?.
 inline FontManager::CharData::CharData(SInt32 aiFontIndex, char acChar, NiColorA axColor, SInt32 aiJustification)
 {
+#ifdef VIBLIVION
+    iFontIndex = aiFontIndex >= 0 && aiFontIndex < FONT_SLOTS && FontManager::Instance()->pFont[aiFontIndex] ? aiFontIndex : 0;
+#else
     iFontIndex = aiFontIndex < 5 ? (aiFontIndex < 0 ? 0 : aiFontIndex) : 5;
+#endif
     cChar = acChar;
     xColor = axColor;
     iJustification = aiJustification;

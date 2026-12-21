@@ -20,6 +20,10 @@ class FunctionCaller;
 
 #include "OBSE/ScriptTokens.h"
 
+// A form's editor ID, also one the game itself drops. Never null.
+class TESForm;
+const char* GetEditorID(TESForm* form);
+
 bool IsCseLoaded();
 bool DoesCseSupportCompilerWarnings();
 

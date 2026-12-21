@@ -4,6 +4,7 @@
 #include "RenderThread.h"
 #endif
 #ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks_MenuQue.h"
 #include "OBSE/Hooks_Input.h"
 #endif
 #include "BSHavok/bhkBlendController.h"
@@ -2117,6 +2118,9 @@ void InterfaceManager::SetCurrentFocusTarget(Tile* apTarget, SInt32 aiType, SInt
             this->pMouseOverTarget->Set(0xFF0, this->iLastXDefault);
         }
         apTarget->Set(Tile::eMouseOver, 1.0f);
+#ifdef VIBLIVION_OBSE
+        if (OBSEHooks::MenuEntered(apTarget->GetMenu(), (SInt32)apTarget->GetFloat(Tile::eID), apTarget) && this->pMouseOverTarget)
+#endif
         this->pMouseOverTarget->GetMenu()->DoEnter((SInt32)this->pMouseOverTarget->GetFloat(Tile::eID), this->pMouseOverTarget);
     }
     else if (aiType == 0xFE1)
@@ -2127,6 +2131,10 @@ void InterfaceManager::SetCurrentFocusTarget(Tile* apTarget, SInt32 aiType, SInt
         apTarget->Set(Tile::eClickCountAfter, apTarget->GetFloat(Tile::eClickCountBefore) + 1.0f);
         apTarget->Set(Tile::eClicked, 1.0f);
         apTarget->Set(Tile::eClicked, 0.0f);
+#ifdef VIBLIVION_OBSE
+        if (!OBSEHooks::MenuClicked(apTarget->GetMenu(), (SInt32)apTarget->GetFloat(Tile::eID), apTarget))
+            return;
+#endif
         apTarget->GetMenu()->DoClick((SInt32)apTarget->GetFloat(Tile::eID), apTarget);
         apTarget->UpdateChildren(0);
         if (this->pMouseOverTarget && (!this->pMouseOverTarget->IsVisible() || this->pMouseOverTarget->GetFloat(Tile::eTarget) != 2.0f))
@@ -2310,6 +2318,10 @@ void InterfaceManager::DoGamepadEvent(Interface::enumGamepadButtons aiButton)
 #endif
             ptarget->Set(Tile::eClicked, 1.0f);
             ptarget->Set(Tile::eClicked, 0.0f);
+#ifdef VIBLIVION_OBSE
+            if (!OBSEHooks::MenuClicked(pFrontMenu, (SInt32)ptarget->GetFloat(Tile::eID), ptarget))
+                return;
+#endif
             pFrontMenu->DoClick((SInt32)ptarget->GetFloat(Tile::eID), ptarget);
             return;
         }
@@ -2465,6 +2477,9 @@ void InterfaceManager::DoGamepadEvent(Interface::enumGamepadButtons aiButton)
 #endif
         ptarget->Set(Tile::eClicked, 1.0f);
         ptarget->Set(Tile::eClicked, 0.0f);
+#ifdef VIBLIVION_OBSE
+        if (OBSEHooks::MenuClicked(ptarget->GetMenu(), (SInt32)ptarget->GetFloat(Tile::eID), ptarget))
+#endif
         ptarget->GetMenu()->DoClick((SInt32)ptarget->GetFloat(Tile::eID), pFocus);
         if (itype == 0xFDF)
             this->iModifierKeys &= 0xFFFB;
@@ -2484,6 +2499,9 @@ void InterfaceManager::DoGamepadEvent(Interface::enumGamepadButtons aiButton)
 #endif
         pFocus->Set(Tile::eClicked, 1.0f);
         pFocus->Set(Tile::eClicked, 0.0f);
+#ifdef VIBLIVION_OBSE
+        if (OBSEHooks::MenuClicked(pFocus->GetMenu(), (SInt32)pFocus->GetFloat(Tile::eID), pFocus))
+#endif
         pFocus->GetMenu()->DoClick((SInt32)pFocus->GetFloat(Tile::eID), pFocus);
         pcontrols->ClearMenuButton(Interface::eButtonA);
     }
@@ -2514,6 +2532,9 @@ EditableTextField::EditableTextField()
 // FUNCTION PC1.2.1 0x0057FEB0 XB1.2.1 0x822F5F18 PC1.2 0x0057FE00 PC1.1 0x00574E90 PC1.0 0x00575050 XB1.0 ?.
 EditableTextField::~EditableTextField()
 {
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::TextFieldFreed(this);
+#endif
 #ifdef VIBLIVION_SDL
     PadKeyboardMenu::FieldEditing(this, false);
 #endif
@@ -2540,9 +2561,16 @@ void EditableTextField::SetEditing(bool bEditingText)
 {
     if (!bEditing && bEditingText)
         iCurPos = sText.Length();
+#ifdef VIBLIVION_OBSE
+    bool bChanged = bEditing != bEditingText;
+#endif
     bEditing = bEditingText;
 #ifdef VIBLIVION_SDL
     PadKeyboardMenu::FieldEditing(this, bEditingText);   // the pad's on-screen keyboard types into it
+#endif
+#ifdef VIBLIVION_OBSE
+    if (bChanged)
+        OBSEHooks::TextFieldEditing(this, bEditingText);
 #endif
 }
 
@@ -2610,6 +2638,9 @@ void EditableTextField::HandleKey(SInt32 iKey)
         iCurPos = 0;
         break;
     case 0x80000008:
+#ifdef VIBLIVION_OBSE
+        OBSEHooks::TextFieldEditing(this, false);
+#endif
         bEditing = false;
         break;
     case 0x80000009:
@@ -2908,6 +2939,9 @@ void InterfaceManager::Init(bool abInitialLoad)
     pStringRoot = pMenusRoot->ReadFile("Data\\Menus\\strings.xml");
     Menu::RemoveFromXMLArchive("Data\\Menus\\strings.xml", 0);
     this->pStringRoot->SetParent(0, 0);
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::LoadExtraStrings(pStringRoot);
+#endif
     NiNode* pDebugRoot = new NiNode;
     pDebugTextRoot = (NiNode*)pDebugRoot;
     pDebugRoot->SetName("InterfaceManager: DebugText Root");
@@ -3203,6 +3237,9 @@ void InterfaceManager::Idle()
 #endif
                     rOverTile->Set(Tile::eClicked, 1.0f);
                     rOverTile->Set(Tile::eClicked, 0.0f);
+#ifdef VIBLIVION_OBSE
+                    if (OBSEHooks::MenuClicked(rOverMenu, (SInt32)rOverTile->GetFloat(Tile::eID), rOverTile) && rOverMenu && rOverTile)
+#endif
                     rOverMenu->DoClick((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
 #ifdef VIBLIVION
                     if (!rOverTile || !spPickedTile)
@@ -3241,6 +3278,9 @@ void InterfaceManager::Idle()
                 {
                     this->pMouseOverTarget = rOverTile;
                     rOverTile->Set(Tile::eMouseOver, 1.0f);
+#ifdef VIBLIVION_OBSE
+                    if (OBSEHooks::MenuEntered(rOverMenu, (SInt32)rOverTile->GetFloat(Tile::eID), rOverTile) && rOverMenu && rOverTile)
+#endif
                     rOverMenu->DoEnter((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
                 }
                 if (this->bMouseInMotion)
@@ -3466,6 +3506,9 @@ void InterfaceManager::Idle()
         }
         else if (0.0f != fMouseWheel && rOverMenu)
             rOverMenu->DoWheelMove((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
+#ifdef VIBLIVION_OBSE
+        OBSEHooks::MenuQueIdle(fMouseWheel, imouse_held != 0);
+#endif
 #ifdef XENON  // keys are read only for the console
         DoGamepadEvent((Interface::enumGamepadButtons)0);
         if (Interface::IsConsoleVisible())
@@ -3519,7 +3562,8 @@ void InterfaceManager::Idle()
                 Menu* pover_menu = ((Tile*)Tile::GetMenuByClass(GetEnterStackTop()))->GetMenu();
 #ifdef VIBLIVION_OBSE
                 // OBSE text input: the menu under the input box takes no shortcut keys
-                if (!pover_menu || !(OBSEHooks::MenuKeysDisabled(pover_menu) || pover_menu->DoKey(uiCode)))
+                if (!OBSEHooks::TextEditKey(uiCode)
+                    && (!pover_menu || !(OBSEHooks::MenuKeysDisabled(pover_menu) || pover_menu->DoKey(uiCode))))
 #else
                 if (!pover_menu || !pover_menu->DoKey(uiCode))
 #endif

@@ -110,6 +110,9 @@
 #include "Oblivion/Interface/Menus/RaceSexMenu.h"
 #include "Oblivion/Interface/Menus/RepairMenu.h"
 #include "Oblivion/Interface/Menus/TrainingMenu.h"
+#include "OBSE/Hooks_MenuQue.h"
+#include "Oblivion/Interface/Font.h"
+#include <string>
 #include "Oblivion/Interface/Tile.h"
 #include "Oblivion/Interface/Tile3D.h"
 #include "Oblivion/Interface/TileImage.h"
@@ -645,6 +648,14 @@ Tile* Tile::GetTileByName(Tile* apTarget, const char* apName)
     case 0x138E:
         return InterfaceManager::Instance(false, true)->GetMenusRoot();
     case 0x138F:
+#ifdef VIBLIVION_OBSE
+        if (pparam[0])   // strings(Name): a section of its own from Data\Menus\Strings
+        {
+            Tile* pSection = InterfaceManager::Instance(false, true)->GetStringRoot()->GetChildByName(pparam);
+            if (pSection)
+                return pSection;
+        }
+#endif
         return InterfaceManager::Instance(false, true)->GetStringRoot();
     }
     if (apTarget)
@@ -940,6 +951,10 @@ void Tile::ConnectTraitsToTree(TileTemplate* apTemplate)
                     Value* pvalue = ptile->GetOrCreateValue(pitem->u.iTA);
                     if (pvalue)
                         pvalue->Set(fValue);
+#ifdef VIBLIVION_OBSE
+                    if (pitem->u.iTA == eID && fValue >= OBSEHooks::TILE_SYSTEM_SCROLL && fValue <= OBSEHooks::TILE_SYSTEM_DRAG_VERTICAL)
+                        OBSEHooks::TileSystemAttach(ptile, (SInt32)fValue);
+#endif
                 }
                 else if (pitem->u.iTA == 0xBBA)
                 {
@@ -1033,6 +1048,9 @@ void Tile::Release()
         InterfaceManager::spPickedTile = 0;
 #endif
     bReleased = true;
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::TileReleased(this);
+#endif
     SeverExtraData();
     SetParent(0, 0);
     while (xTraits.m_uiCount)
@@ -2154,6 +2172,78 @@ Tile* Tile::ReadFile(const char* apName)
 #endif
 
 #ifdef VIBLIVION
+// The items of a menu XML text land in this tile: its traits replace the tile's own, its elements become children.
+bool Tile::InsertXMLText(const char* apName, const char* apText)
+{
+    RenderThreadTouch(RT_TOUCH_GENERAL);
+    Menu* pmenu = GetMenu();
+    gb_Parse_Error = false;
+    bool bSaved = MessageHandler::QDisableWarningMessageBox();
+    MessageHandler::SetDisableWarningMessageBox(true);
+    static const char kOpen[] = "<rect name=\"inserted\">";
+    static const char kClose[] = "</rect>";
+    UInt32 uiSize = (UInt32)(strlen(kOpen) + strlen(apText) + strlen(kClose));
+    char* pCopy = new char[uiSize + 1];
+    strcpy(pCopy, kOpen);
+    strcat(pCopy, apText);
+    strcat(pCopy, kClose);
+    XMLStorage* pText = new XMLStorage(uiSize, pCopy);
+    XMLStorage* pFull = AddIncludeDirectives(pText, true);
+    BuildStorage* pParsedBuild = ParseFile(apName, pFull->pXMLData, pFull->iFileSize);
+    if (pFull != pText)
+        delete pFull;
+    delete pText;
+    bool bInserted = false;
+    if (pParsedBuild && !gb_Parse_Error)
+    {
+        TileTemplate* ptemplate = pParsedBuild->GetCurrentTemplate();
+        Tile* pparent = this;
+        SInt32 iDepth = 0;
+        bool bBuilt = true;
+        for (NiTListIterator xelem = ptemplate->xList.GetHeadPos(); xelem;)
+        {
+            TileTemplateItem* pitem = (TileTemplateItem*)ptemplate->xList.GetNext(xelem);
+            if (pitem->iCmd == 0x28)
+            {
+                Tile* ptile = this;
+                if (iDepth++)
+                {
+                    ptile = BuildTile(pparent, (SInt32)pitem->fVal);
+                    if (!ptile)
+                    {
+                        bBuilt = false;
+                        break;
+                    }
+                    ptile->Init(pparent, 0, 0);
+                    ptile->SetName(pitem->xStr.m_data);
+                }
+                pitem->u.pTile = ptile;
+                pparent = ptile;
+            }
+            else if (pitem->iCmd == 0x2D && --iDepth > 0)
+                pparent = pparent->pParent;
+        }
+        if (bBuilt && !iDepth)
+        {
+            ConnectTraitsToTree(ptemplate);
+            for (BSSimpleList<TileTemplate*>* plist = &pParsedBuild->xSubTemplates; pmenu && plist && plist->m_item; plist = plist->m_pkNext)
+            {
+                pmenu->AddTemplate(plist->m_item);
+                pmenu->bForceFadeOut = 1;
+                pParsedBuild->bDeleteTemplates = false;
+            }
+            bInserted = true;
+        }
+        bIsMenuLoading = false;
+    }
+    delete pParsedBuild;
+    if (bInserted)
+        UpdateChildren(false);
+    MessageHandler::SetDisableWarningMessageBox(bSaved);
+    gb_Parse_Error = false;
+    return bInserted;
+}
+
 Tile* Tile::ReadXMLText(const char* apName, const char* apText)
 {
     gb_Parse_Error = false;
@@ -3045,6 +3135,21 @@ void Tile::LoadTextTable()
     AddToTable("&last;", 0x6B);
     AddToTable("&xlist;", 0x6C);
     AddToTable("&xitem;", 0x6D);
+#ifdef VIBLIVION_OBSE
+    AddToTable("&Scroll;", OBSEHooks::TILE_SYSTEM_SCROLL);
+    AddToTable("&FocusBox;", OBSEHooks::TILE_SYSTEM_FOCUS_BOX);
+    AddToTable("&TextEdit;", OBSEHooks::TILE_SYSTEM_TEXT_EDIT);
+    AddToTable("&DragRect;", OBSEHooks::TILE_SYSTEM_DRAG_RECT);
+    AddToTable("&DragHorizontal;", OBSEHooks::TILE_SYSTEM_DRAG_HORIZONTAL);
+    AddToTable("&DragVertical;", OBSEHooks::TILE_SYSTEM_DRAG_VERTICAL);
+    // extra fonts by name: <font> &Name; </font>
+    for (SInt32 iFont = FONT_COUNT + 1; iFont <= FONT_SLOTS; iFont++)
+    {
+        std::string sName = FontManager::Instance()->GetFontName(iFont);
+        if (!sName.empty())
+            AddToTable((char*)("&" + sName + ";").c_str(), iFont);
+    }
+#endif
 #ifdef XENON
     AddToTable("&xboxhint;", -99);
     AddToTable("&xbuttona;", 0xFF7);

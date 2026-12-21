@@ -1,4 +1,5 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Font.cpp).
+#include <algorithm>
 #include "Gamebryo2.0/CORELIBS/NiSystem/NiEndian.h"
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkSimpleShapePhantom.h"
@@ -371,7 +372,11 @@ SettingT<INISettingCollection> FontManager::sFont_4_Filename("sFontFile_4:Fonts"
 SettingT<INISettingCollection> FontManager::sFont_5_Filename("sFontFile_5:Fonts", XENON_DATA_ROOT "Data\\Fonts\\Handwritten.fnt");
 
 // GLOBAL PC1.2.1 0x00B12E08 XB1.2.1 ? PC1.2 0x00B12E08 PC1.1 0x00AD3A28 PC1.0 0x00ABE438 XB1.0 ?. Name src: OR PDB
+#ifdef VIBLIVION
+SInt32 pLineWrapDistance[FONT_SLOTS] = { 35, 35, 30, 60, 60 };   // the extra fonts' are set as they load
+#else
 SInt32 pLineWrapDistance[5] = { 35, 35, 30, 60, 60 };
+#endif
 
 // GLOBAL PC1.2.1 0x00B3A6BC XB1.2.1 0x82AF153C PC1.2 0x00B3A6BC PC1.1 0x00AFA904 PC1.0 0x00AE13B4 XB1.0 ?. Name src: OR PDB
 FontManager* FontManager::pInstance;
@@ -473,7 +478,7 @@ NiAVObject* Font::MakeString(float afStartX, float afStartY, float afZ, BSString
 // FUNCTION PC1.2.1 0x00576570 XB1.2.1 ? PC1.2 0x00576470 PC1.1 0x005692D0 PC1.0 0x005694D0 XB1.0 ?.
 FontManager::~FontManager()
 {
-    for (SInt32 i = 0; i < 5; i++)
+    for (SInt32 i = 0; i < FONT_SLOTS; i++)
     {
         Font* pFont = this->pFont[i];
         if (pFont)
@@ -930,7 +935,69 @@ FontManager::FontManager()
     pFont[3] = new Font(4, (char*)FontManager::sFont_4_Filename.String(), true);
     pFont[4] = new Font(5, (char*)FontManager::sFont_5_Filename.String(), true);
     bUseNewFonts = 0;
+#ifdef VIBLIVION
+    for (SInt32 i = FONT_COUNT; i < FONT_SLOTS; i++)
+        pFont[i] = 0;
+    LoadExtraFonts();
+#endif
 }
+
+#ifdef VIBLIVION
+void FontManager::LoadExtraFonts()
+{
+    std::vector<std::string> files;
+    WIN32_FIND_DATAA kFound;
+    HANDLE hFind = FindFirstFileA("Data\\Fonts\\Extra\\*.fnt", &kFound);
+    if (hFind == INVALID_HANDLE_VALUE)
+        return;
+    do
+        files.push_back(kFound.cFileName);
+    while (FindNextFileA(hFind, &kFound));
+    FindClose(hFind);
+    std::sort(files.begin(), files.end());
+    SInt32 iIndex = 6;   // number 7, as in MenuQue
+    for (const std::string& sFile : files)
+    {
+        if (iIndex >= FONT_SLOTS)
+        {
+            Warning("Only 25 extra fonts fit; '%s' and later ones are left out.", sFile.c_str());
+            break;
+        }
+        Font* pExtra = new Font(iIndex + 1, (char*)("Data\\Fonts\\Extra\\" + sFile).c_str(), true);
+        if (!pExtra->IsLoaded())
+        {
+            Warning("Can't load the font '%s'.", sFile.c_str());
+            delete pExtra;
+            continue;
+        }
+        pLineWrapDistance[iIndex] = (SInt32)(pExtra->GetFontHeight() > 1.0f ? pExtra->GetFontHeight() : 30.0f);
+        pFont[iIndex++] = pExtra;
+    }
+}
+
+std::string FontManager::GetFontName(SInt32 aiNumber)
+{
+    if (aiNumber < 1 || aiNumber > FONT_SLOTS || !pFont[aiNumber - 1] || !pFont[aiNumber - 1]->GetFilename())
+        return "";
+    std::string sName = pFont[aiNumber - 1]->GetFilename();
+    size_t uiSlash = sName.find_last_of("\\/");
+    if (uiSlash != std::string::npos)
+        sName.erase(0, uiSlash + 1);
+    size_t uiDot = sName.rfind('.');
+    return uiDot == std::string::npos ? sName : sName.substr(0, uiDot);
+}
+
+SInt32 FontManager::GetFontNumber(const char* apName)
+{
+    for (SInt32 i = 1; i <= FONT_SLOTS; i++)
+    {
+        std::string sName = GetFontName(i);
+        if (!sName.empty() && !_stricmp(sName.c_str(), apName))
+            return i;
+    }
+    return 0;
+}
+#endif
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00576AB0 XB1.2.1 0x822D0168 PC1.2 0x005769B0 PC1.1 0x0056A0C0 PC1.0 0x0056A2C0 XB1.0 ?.
@@ -944,9 +1011,9 @@ void FontManager::TextDoc::Render(NiNode* apParent, TextData* apData)
     if (!pos)
         return;
     ppage = pos->m_element;
-    SInt32 ptri_index[5];
-    NiTriShape* pflats[5];
-    for (SInt32 i = 0; i < 5; i++)
+    SInt32 ptri_index[FONT_SLOTS];
+    NiTriShape* pflats[FONT_SLOTS];
+    for (SInt32 i = 0; i < FONT_SLOTS; i++)
     {
         ptri_index[i] = 0;
         pflats[i] = 0;
@@ -998,7 +1065,7 @@ void FontManager::TextDoc::Render(NiNode* apParent, TextData* apData)
                 }
             }
         }
-        for (UInt32 a = 0; a < 5; a++)
+        for (UInt32 a = 0; a < FONT_SLOTS; a++)
         {
             NiTriShape* ptri = pflats[a];
             if (ptri)
@@ -1365,8 +1432,12 @@ FontManager::TextDoc* FontManager::PrepHypertext(BSStringT<char>& axTextString, 
                     {
                         if (xsubtag == "FACE")
                         {
-                            for (SInt32 i = 0; i < 5; i++)
+                            for (SInt32 i = 0; i < FONT_SLOTS; i++)
                             {
+#ifdef VIBLIVION
+                                if (!pFont[i])
+                                    continue;
+#endif
                                 if (!_stricmp(xsubval.m_data, GetFont(i)->GetFilename()) || i + 1 == atol(xsubval.m_data))
                                 {
                                     xchar.SetFont(i);
@@ -1518,7 +1589,7 @@ FontManager::TextPage::TextPage(TextDoc* apDoc, CharData* apChar, SInt32 aiPageW
     iPageHeight = aiPageHeight;
     pDoc = apDoc;
     iHeight = 0;
-    for (SInt32 i = 0; i < 5; i++)
+    for (SInt32 i = 0; i < FONT_SLOTS; i++)
         pCharsPerFont[i] = 0;
     iLastFontHeight = 0x23;
     AddChar(apChar, 0);
@@ -1850,7 +1921,12 @@ void Font::Load()
                 return;
             }
             pFontData = (FontData*)FormHeap_Allocate(sizeof(FontData));
+#ifdef VIBLIVION
+            memset(pFontData, 0, sizeof(FontData));
+            pfontFile->ReadBytes(pFontData, min((UInt32)pfontFile->GetSize(), (UInt32)sizeof(FontData)));
+#else
             pfontFile->ReadBytes(pFontData, pfontFile->GetSize());
+#endif
             delete pfontFile;
 #ifdef XENON
             pFontData->Endian();
@@ -1909,7 +1985,12 @@ void Font::Load()
             for (SInt32 k = 0; k < pFontData->iTextureCount; k++)
             {
                 char message[1024];
+#ifdef VIBLIVION
+                snprintf(message, sizeof(message), "Data\\Fonts\\%s%s.tex", iFontNum > FONT_COUNT ? "Extra\\" : "",
+                         pFontData->pTextureFiles[k].pFilename);
+#else
                 sprintf(message, "%s\\%s.tex", XENON_DATA_ROOT "Data\\Fonts", pFontData->pTextureFiles[k].pFilename);
+#endif
                 BSFile* ptexFile = FileFinder::GetBSFile(message, NiFile::READ_ONLY, 0x2800, 0x80);
                 if (!ptexFile || !ptexFile->m_bGood)
                 {

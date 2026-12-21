@@ -196,8 +196,8 @@ static bool Cmd_GetEditorID_Execute(COMMAND_ARGS)
 	UInt32 bNoFormID = 0;	// pass 1 to prevent it returning the formID if no string editorID exists
 	if (ExtractArgsEx(paramInfo, arg1, opcodeOffset, scriptObj, eventList, &form, &bNoFormID) && form)
 	{
-		const char* edID = form->GetFormEditorID();
-		if (edID)
+		const char* edID = GetEditorID(form);
+		if (*edID)
 			idStr = edID;
 		else if (bNoFormID)
 			idStr = "";
@@ -217,9 +217,7 @@ static bool Cmd_GetEditorID2_Execute(COMMAND_ARGS)
 	TESForm* form = NULL;
 	if (ExtractArgsEx(paramInfo, arg1, opcodeOffset, scriptObj, eventList, &form) && form)
 	{
-		const char* edID = form->GetFormEditorID();
-		if (edID)
-			idStr = edID;
+		idStr = GetEditorID(form);
 	}
 
 	AssignToStringVar(PASS_COMMAND_ARGS, idStr);

@@ -483,6 +483,7 @@ public:
 #ifdef VIBLIVION
     // ReadFile for menu XML held in memory, <include>s and all (apName names it in warnings).
     Tile* ReadXMLText(const char* apName, const char* apText);
+    bool InsertXMLText(const char* apName, const char* apText);
 #endif
     // Creates and names the child tiles described by a template.
     // Name & args & locals src: OR PDB.

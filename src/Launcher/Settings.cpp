@@ -474,6 +474,10 @@ static const Setting kaPhysics[] = {
      0},
 };
 
+static const Setting kaWorld[] = {
+    {"Distant land", S::TOGGLE, "Display", "bLODSeamFix", "Hide the lines between squares of distant land", "", 1},
+};
+
 static const Setting kaControls[] = {
     {"Mouse", S::NUMBER, "Controls", "fMouseSensitivity", "Mouse sensitivity", "", 0.002f, 0.0005f, 0.01f, "%.4f"},
     {"Mouse", S::TOGGLE, "Controls", "bInvertYValues", "Invert up and down", "", 0},
@@ -608,7 +612,8 @@ static const Setting kaControls[] = {
     }
 const Page kaPages[] = {PAGE("Picture", kaPicture, false), PAGE("Controls", kaControls, false),
                         PAGE("Camera", kaCamera, true),    PAGE("Movement", kaMovement, true),
-                        PAGE("Combat", kaCombat, true),    PAGE("Physics", kaPhysics, true)};
+                        PAGE("Combat", kaCombat, true),    PAGE("Physics", kaPhysics, true),
+                        PAGE("World", kaWorld, true)};
 const int kiPageCount = sizeof(kaPages) / sizeof(kaPages[0]);
 
 // Keyboard positions, as DirectInput numbers them.

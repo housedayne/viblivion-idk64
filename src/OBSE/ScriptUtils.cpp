@@ -22,6 +22,8 @@
 const char* GetEditorID(TESForm* form)
 {
 	const char* editorID = form ? form->GetFormEditorID() : NULL;
+	if (form && (!editorID || !*editorID))
+		editorID = TESForm::GetKeptEditorID(form->GetFormID());
 	return editorID ? editorID : "";
 }
 

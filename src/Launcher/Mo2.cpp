@@ -277,6 +277,15 @@ static std::vector<std::string> Lines(const fs::path& akFile)
     return k;
 }
 
+// The game has these plugins' commands or fixes built in.
+static bool IsBuiltIn(const std::string& akDll)
+{
+    for (const char* pName : {"MenuQue.dll", "OBSE_Kyoma_MenuQue.dll", "EditorIDMapper.dll", "TerrainLODClamp.dll"})
+        if (Same(akDll, pName))
+            return true;
+    return false;
+}
+
 static bool HasDll(const fs::path& akMod)
 {
     fs::path kPlugins = game::FindFile(akMod, "OBSE");
@@ -284,7 +293,7 @@ static bool HasDll(const fs::path& akMod)
         kPlugins = game::FindFile(kPlugins, "Plugins");
     if (!kPlugins.empty())
         for (const fs::path& k : Children(kPlugins))
-            if (Same(k.extension().string(), ".dll"))
+            if (Same(k.extension().string(), ".dll") && !IsBuiltIn(k.filename().string()))
                 return true;
     return false;
 }

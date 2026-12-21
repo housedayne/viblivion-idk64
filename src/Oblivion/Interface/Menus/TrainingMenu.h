@@ -70,7 +70,15 @@ public:
     virtual void DoIdle();
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x005DD4B0 XB1.2.1 0x82363008 PC1.2 0x005DD2A0 PC1.1 0x005CEFE0 PC1.0 0x005CF160 XB1.0 ?.
+#ifdef VIBLIVION
+    // aiSkill, aiLevel and aiCost replace the trainer's when 0 or more; with a skill no trainer is needed.
+    static Tile* Create(Actor* apActor, SInt32 aiSkill = -1, SInt32 aiLevel = -1, SInt32 aiCost = -1);
+    TESSkill* GetSkill() { return pSkill; }
+    SInt32 GetCost() { return iCost; }
+    SInt32 GetMaxTrain() { return iMaxTrain; }
+#else
     static Tile* Create(Actor* apActor);
+#endif
 };
 
 // Name src: OR PDB.

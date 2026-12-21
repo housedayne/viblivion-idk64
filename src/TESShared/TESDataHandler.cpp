@@ -809,7 +809,12 @@ bool TESDataHandler::SaveForm(TESForm* pForm, bool master)
 TESForm* TESDataHandler::GetFormByEditorID(const char* searchID)
 {
     TESForm* pForm = 0;
+#ifdef VIBLIVION
+    pForm = TESForm::GetFormByEditorID(searchID);
+    if (pForm)
+#else
     if (searchID && *searchID && TESForm::allFormsByEditorID.GetAt(searchID, pForm))
+#endif
         return pForm;
     return 0;
 }

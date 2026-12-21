@@ -3157,6 +3157,30 @@
 				>
 			</File>
 			<File
+				RelativePath="OBSE\EditorIDMapper.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\MenuQue.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
 				RelativePath="OBSE\PluginManager.cpp"
 				>
 				<FileConfiguration

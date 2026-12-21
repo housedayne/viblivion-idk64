@@ -418,6 +418,7 @@
 #include "TESShared/CombatFormulas.h"
 #include "TESShared/GamePlayFormulas.h"
 #include <xmmintrin.h>
+#include "OBSE/Hooks_MenuQue.h"
 #include "Oblivion/Interface/Interface.h"
 #include "OblivionVersion.h"
 #include <io.h>
@@ -1206,6 +1207,9 @@ void Interface::WarningUpdateCursor()
             return;
         if (pTile->GetValue(Tile::eID))
         {
+#ifdef VIBLIVION_OBSE
+            if (OBSEHooks::MenuClicked(pMenu, (SInt32)pTile->GetFloat(Tile::eID), pTile))
+#endif
             pMenu->DoClick((SInt32)pTile->GetFloat(Tile::eID), pTile);
             gpTarget_old = 0;
             gpMenu_old = 0;

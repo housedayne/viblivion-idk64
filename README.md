@@ -31,6 +31,14 @@ game data is included.
 - **Decapitation:** a killing blow can take an NPC's head. Choose the chance, the weapons that can do it and how long
   heads stay.
 
+**World**
+- **No lines in distant land:** the seams between squares of distant terrain are gone, as with LOD Seams Be Gone.
+
+**Mods that need OBSE plugins**
+- **MenuQue:** its script commands, menu events, extra fonts and extra texts are built in. A few rarely used parts are
+  missing; see [docs/OBSE_PLUGINS.md](docs/OBSE_PLUGINS.md).
+- **EditorIDMapper:** the game remembers every object's editor name, so scripts and the console can use it.
+
 **Menus**
 - **Keyboard menus:** move through menus with WASD, select with E, go back with Q, and change tabs with Z and C. All of
   the keys can be changed.
@@ -52,7 +60,8 @@ Every addition can be turned off, in the launcher or in Oblivion.ini.
 - Resolution scale, adaptive resolution and UI scale, with video settings that apply live.
 - HDR and anti-aliasing together.
 - Controller support in every menu.
-- OBSE script mods work without OBSE. OBSE plugins (.dll) don't load, because they patch the original 32-bit program.
+- OBSE script mods work without OBSE. OBSE plugins (.dll) don't load, because they patch the original 32-bit program;
+  idk64 has a few of them built in.
 
 viblivion also runs on Windows, macOS and Nintendo Switch. idk64 keeps that code, but its additions haven't been tried
 there. For ready-made downloads of the original port, see
@@ -101,7 +110,8 @@ launcher reads that profile's mods, plugins and load order.
   overwrite folder.
 - If the profile has its own saves or ini file, those are used. Otherwise the ones of the Proton prefix MO2 is in are used,
   or the game's usual ones when it isn't in one.
-- OBSE plugins (.dll) don't load. The Mods page names the mods that have them.
+- OBSE plugins (.dll) don't load. The Mods page names the mods that have one the game doesn't replace. You can leave
+  MenuQue, EditorIDMapper and LOD Seams Be Gone turned on; their own files are ignored.
 - Root Builder mods, which put files next to the game program, aren't supported.
 
 ## Credits
@@ -113,6 +123,8 @@ launcher reads that profile's mods, plugins and load order.
 - Player Physics for Fallout: New Vegas by [AltimorTASDK](https://github.com/AltimorTASDK/fnv-player-physics) and
   [victorkozhokin](https://github.com/victorkozhokin/fnv-player-physics): the idea behind player physics. The code here is
   separate.
+- MenuQue by kyoma, [EditorIDMapper](https://github.com/googlepox/EditorIDMapper) by googlepox and LOD Seams Be Gone by
+  slowpard: what the built-in versions do comes from them. The code here is separate.
 - [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://www.libsdl.org): the launcher's interface.
 
 This is an unofficial fan project, not connected to or endorsed by Bethesda Softworks or the viblivion team. The Elder

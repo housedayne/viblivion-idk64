@@ -11,6 +11,7 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Display] fAdaptiveTargetFPS=0: frame rate adaptive resolution holds, 0 for iMaxFPS or else 60
 - [Display] iAdaptiveMinScale=60: lowest resolution scale adaptive resolution drops to
 - [Display] iUIScale=100: interface size in percent, 75 to 150
+- [Display] bLODSeamFix=1: no lines between the squares of distant land
 - [Display] bShowStats=0: performance overlay, toggled with L + R + Minus on a pad
 - [Display] bFSR=0: Switch only (on in the Switch preset, toggled in the Video menu): upscale a scaled scene with AMD FSR 1 instead of bilinear filtering
 - [Display] fFSRSharpness=0.2: Switch only: FSR sharpening in stops, 0 the sharpest

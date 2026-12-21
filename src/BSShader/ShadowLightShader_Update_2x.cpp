@@ -106,6 +106,8 @@
 #include "TESShared/TESObjectREFR.h"
 #include "TESShared/TESObjectTREE.h"
 #include "Types.h"
+#include "TESShared/Settings/Setting.h"
+#include "TESShared/Settings/XINISetting.h"
 #include <windows.h>
 
 // Xbox 360 only: four fewer pixel shaders.
@@ -233,6 +235,41 @@ void ShadowLightShader::UpdatePipeline2x_ADT(NiGeometry* apGeometry, const NiSki
     ++m_uiPassCount;
 }
 
+#ifdef VIBLIVION
+SettingT<INISettingCollection> bLODSeamFix("bLODSeamFix:Display", true);
+
+// Distant land textures end at their square's edge, but the clamp mode a square asks for is applied only while
+// transparent geometry draws. Without it each edge blends with the opposite side of its own texture, which shows as
+// lines between the squares. Found by slowpard (LOD Seams Be Gone). abLand: the pass that blends the distant textures
+// into near land, whose own property doesn't ask for clamping.
+static void ClampLODEdges(NiD3DPass* apPass, BSShaderPPLightingProperty* apProp, bool abLand)
+{
+    if (!bLODSeamFix.uValue.b)
+        return;
+    for (UInt32 i = 0; i < 2; i++)   // colour and normal map
+    {
+        NiD3DTextureStage* pstage = apPass->m_kStages.GetAt(i);
+        if (!pstage || !pstage->m_pkTexture)
+            continue;
+        if (!abLand)
+            pstage->SetClampMode(apProp->GetClampNI());
+        else
+        {
+            // the pass is shared, so a texture that isn't distant land gets wrapping back
+            NiSourceTexture* psource = NiDynamicCast(NiSourceTexture, (NiTexture*)pstage->m_pkTexture);
+            const char* pname = psource ? (const char*)psource->GetPlatformSpecificFilename() : 0;
+            bool bLOD = false;
+            for (const char* p = pname; p && *p && !bLOD; p++)
+                bLOD = !_strnicmp(p, "landscapelod", 12);
+            if (bLOD)
+                pstage->SetClampMode(NiTexturingProperty::CLAMP_S_CLAMP_T);
+            else if (!BSShaderAccumulator::bRenderingAlpha)
+                pstage->SetClampMode(NiTexturingProperty::WRAP_S_WRAP_T);
+        }
+    }
+}
+#endif
+
 // Name src: FNV PDB.
 // FUNCTION PC1.2.1 0x0083AEB0 XB1.2.1 0x8274F408 PC1.2 0x0084A2E0 PC1.1 0x008E5BB0 PC1.0 0x008E5990 XB1.0 ?.
 void ShadowLightShader::UpdatePipeline2x_ADT_Mn(NiGeometry* apGeometry, const NiSkinInstance* apSkin, const NiPropertyState* apState, BSShaderProperty* apBSSProp)
@@ -250,6 +287,9 @@ void ShadowLightShader::UpdatePipeline2x_ADT_Mn(NiGeometry* apGeometry, const Ni
     ShadowLightShader::SetTextureMode(pstage, apBSSProp);
     pstage = ppass->m_kStages.GetAt(1);
     pstage->m_pkTexture = (NiTexture*)ShadowLightShader::GetNormalMap(apBSSProp, 0);
+#ifdef VIBLIVION
+    ClampLODEdges(ppass, (BSShaderPPLightingProperty*)apBSSProp, false);
+#endif
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 addition: terrain noise on stage 6; 1.0/1.1 set the normal map's mode
     pstage = ppass->m_kStages.GetAt(6);
     pstage->m_pkTexture = (NiTexture*)g_spShaderTerrainNoiseTexture;
@@ -443,6 +483,9 @@ void ShadowLightShader::UpdatePipeline2x_ADT_MnShp(NiGeometry* apGeometry, const
     pstage = ppass->m_kStages.GetAt(1);
     pstage->m_pkTexture = (NiTexture*)ShadowLightShader::GetNormalMap(apBSSProp, 0);
     ShadowLightShader::SetTextureMode(pstage, apBSSProp);
+#ifdef VIBLIVION
+    ClampLODEdges(ppass, (BSShaderPPLightingProperty*)apBSSProp, false);
+#endif
     pstage = ppass->m_kStages.GetAt(6);
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 change: terrain noise replaces the canopy shadow stages
     pstage->m_pkTexture = (NiTexture*)g_spShaderTerrainNoiseTexture;
@@ -2566,6 +2609,9 @@ void ShadowLightShader::UpdatePipeline2x_LANDLO_A(NiGeometry* apGeometry, const 
     pstage = ppass->m_kStages.GetAt(1);
     pstage->m_pkTexture = (NiTexture*)ShadowLightShader::GetNormalMap(apBSSProp, uiIdx);
     ShadowLightShader::SetTextureMode(pstage, apBSSProp);
+#ifdef VIBLIVION
+    ClampLODEdges(ppass, (BSShaderPPLightingProperty*)apBSSProp, true);
+#endif
     pstage = ppass->m_kStages.GetAt(2);
     pstage->m_pkTexture = (NiTexture*)g_spShaderTerrainNoiseTexture;
     NiPoint3 translate = apGeometry->m_kWorld.m_Translate;

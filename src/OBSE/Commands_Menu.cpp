@@ -15,6 +15,7 @@
 #include "OBSE/ArrayVar.h"
 #include "OBSE/ExpressionEvaluator.h"
 #include "OBSE/Hooks_Gameplay.h"
+#include "OBSE/Hooks_MenuQue.h"
 #include "OBSE/GameData.h"
 #include "OBSE/Utilities.h"
 #include "Oblivion/Interface/QuantityMenu.h"
@@ -763,7 +764,8 @@ static bool Cmd_ClickMenuButton_Execute(COMMAND_ARGS)
 			}
 
 			if (parentTile)
-				menu->DoClick(buttonID, parentTile);
+				if (OBSEHooks::MenuClicked(menu, buttonID, parentTile))
+					menu->DoClick(buttonID, parentTile);
 		}
 	}
 

@@ -1,0 +1,43 @@
+# OBSE plugins built into the game
+
+The game can't load 32-bit OBSE plugins (.dll). These are written into it instead, with the names, versions and opcodes
+mods look for. Nothing needs to be installed, and the plugins' own files are ignored.
+
+## MenuQue (`OBSE_Kyoma_MenuQue`, version 16)
+
+Written from kyoma's command documentation. Works:
+
+- `tile_GetFloat`, `tile_GetString`, `tile_SetFloat`, `tile_SetString`, `tile_HasTrait`, `tile_FadeFloat`,
+  `tile_GetInfo`, `tile_GetName`, with `name#2` paths and menu types 1 (strings) and 2 (active tile)
+- the older `mqGetMenu...`, `mqSetMenu...` and `mqCreateMenu...` commands
+- `InsertXML`, `InsertXMLTemplate`
+- `SetMenuEventHandler`, `RemoveMenuEventHandler`, `GetMenuEventType`: OnOpen, OnClose, OnClick, OnMouseover, OnTextEdit,
+  OnTextEditDone
+- `ShowGenericMenu`, `GetGenericButtonPressed`, `ShowTrainingMenu`, `GetTrainingMenu...`, `ShowLevelUpMenu`,
+  `ShowTextEditMenu`, and the text box commands
+- the quest commands, `GetAllSkills`, `GetSkillForm`, the skill commands ending in C, `GetWorldMapData`, `GetMousePos`,
+  `GetMouseImage`, `SetMouseImage`
+- fonts in `Data\Fonts\Extra` (`GetFontLoaded`, `GetLoadedFonts`), texts in `Data\Menus\Strings`
+- `&Scroll;`, `&DragHorizontal;`, `&DragVertical;`, `&DragRect;` and `&TextEdit;` in menu files
+
+Not there. A script that calls one gets 0, and the log names it:
+
+- new skills, and the skill commands ending in F: they need the AddActorValues plugin
+- `UpdateLocalMap`, `GetLocalMapSeen`, `GetWorldMapDoor`, `SetWorldMapData`, `mqGetMapMarkers`, `mqSetMessageBoxSource`,
+  `tile_GetVar`
+- `ShowMagicPopupMenu 1` does nothing; `ShowMagicPopupMenu 0` hides the popup
+- `&FocusBox;` and the text operators (`append`, `prepend`, `cmp`) in menu files
+- MenuQue.ini
+
+Where the documentation doesn't say: `#1` is the tile made last, as in the game's own list, and `&DragRect;` moves `user9`
+across and `user10` down.
+
+## EditorIDMapper (`REID`, version 1)
+
+`GetRuntimeEditorID`, `GetRuntimeEditorIDFromString` and `GetRuntimeForm`. OBSE's `GetEditorID` and the console know the
+names too. Other plugins that build on it (Base Object Swapper, OBSE Keywords and so on) are .dll files themselves, so they
+still don't work.
+
+## LOD Seams Be Gone
+
+`bLODSeamFix=1` under [Display] in Oblivion.ini, on by default.

@@ -1,4 +1,5 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Menus/GenericMenu.cpp).
+#include "OBSE/Hooks_MenuQue.h"
 #include "Oblivion/Interface/Interface.h"
 #include "Oblivion/Interface/InterfaceManager.h"
 #include "Oblivion/Interface/Menus/GenericMenu.h"
@@ -60,6 +61,10 @@ void GenericMenu::DoClick(SInt32 aiID, Tile* apTarget)
 {
     if ((SInt32)aiID <= 0)
         return;
+#ifdef VIBLIVION_OBSE
+    if (!OBSEHooks::GenericMenuClicked(aiID))
+        return;
+#endif
     SInt32 pusers[21] = {
         0xFAE, 0xFAF, 0xFB0, 0xFB1, 0xFB2, 0xFB3, 0xFB4, 0xFB5, 0xFB6, 0xFB7, 0xFB8,
         0xFB9, 0xFBA, 0xFBB, 0xFBC, 0xFBD, 0xFBE, 0xFBF, 0xFC0, 0xFC1, 0xFC2,
