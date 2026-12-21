@@ -1102,6 +1102,7 @@ void _makepath(char* path, const char* drive, const char* dir, const char* fname
 // Shell folders, the first that applies: VIBLIVION_USER_DIR; the folder older builds used ($XDG_DATA_HOME/viblivion,
 // macOS Application Support/viblivion), so their saves stay put; the original game's Proton prefix when the binary sits
 // in a Steam library that has one (the game's own ini, saves and plugins.txt, as on Windows); else the game folder.
+// A binary kept elsewhere and started in the game folder goes by that folder, so a build runs without being copied.
 static void MakePath(const std::string& p)
 {
     for (size_t i = 1; i <= p.size(); ++i)
@@ -1163,10 +1164,16 @@ HRESULT SHGetFolderPathA(HWND, int csidl, HANDLE, DWORD, LPSTR pszPath)
         char acExe[PATH_MAX];
         std::string kExeDir(acExe, GetModuleFileNameA(0, acExe, sizeof(acExe)));
         kExeDir = kExeDir.substr(0, kExeDir.find_last_of('/'));
+        char acCwd[PATH_MAX];
+        std::string kGameDir = kExeDir;
+        if (getcwd(acCwd, sizeof(acCwd)) && IsDirectory(std::string(acCwd) + "/Data"))
+            kGameDir = acCwd;
         kBase = ProtonDriveC(kExeDir);
+        if (kBase.empty())
+            kBase = ProtonDriveC(kGameDir);
         bWine = !kBase.empty();
         if (!bWine)
-            kBase = kExeDir;
+            kBase = kGameDir;
     }
     if (kBase.empty())
         return E_FAIL;

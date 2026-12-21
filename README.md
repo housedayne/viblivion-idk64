@@ -44,9 +44,19 @@ VIBLIVION-README.txt with the steps. Every platform needs Vulkan 1.2.
   Menu, opened by holding R while starting a game.
 
 Saves, Oblivion.ini and Plugins.txt are the original game's: My Games\Oblivion on Windows, and on Linux the Steam Proton
-prefix of a Steam install. Elsewhere they go in the game folder. A folder an earlier build made
+prefix of a Steam install. Elsewhere they go in the game folder. A build kept outside the game folder but started in it
+uses the same places. A folder an earlier build made
 (~/.local/share/viblivion, macOS ~/Library/Application Support/viblivion) is still used, and VIBLIVION_USER_DIR
 overrides all of these.
+
+### Launcher (Linux)
+
+`build/linux-dev/idk64-launcher` is built along with the game. It finds Oblivion's folder (Steam's, or the one you
+choose), checks that the game can start, edits the main settings below and starts the build next to it, so nothing needs
+copying into the game folder. Before its first change it copies Oblivion.ini to `Oblivion.ini.before-launcher`. Ctrl and
++ or - change its text size.
+
+To build only the launcher: `cmake --build build/linux-dev --target idk64-launcher`
 
 ## Settings
 

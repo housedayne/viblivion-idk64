@@ -5,3 +5,5 @@ src/Types.h
 # Laid out like the Microsoft headers they replace.
 src/RHI/D3D9Defs.h
 src/RHI/D3DXMath.h
+# Generated font data.
+src/Launcher/Fonts/Fonts.h

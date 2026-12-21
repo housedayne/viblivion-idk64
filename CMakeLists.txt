@@ -333,8 +333,10 @@ else()
     # FFmpeg's shared libraries go next to the binary, found through $ORIGIN.
     set_target_properties(Oblivion PROPERTIES INSTALL_RPATH "$ORIGIN" BUILD_WITH_INSTALL_RPATH ON)
     file(GLOB VIBLIVION_FFMPEG_SOS ${FFMPEG_DIR}/lib/*.so.*)
-    add_custom_command(TARGET Oblivion POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${VIBLIVION_FFMPEG_SOS} $<TARGET_FILE_DIR:Oblivion>)
+    if(FFMPEG_DIR AND VIBLIVION_FFMPEG_SOS)   # not with the system FFmpeg: nothing to copy, which fails the build
+        add_custom_command(TARGET Oblivion POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${VIBLIVION_FFMPEG_SOS} $<TARGET_FILE_DIR:Oblivion>)
+    endif()
 endif()
 if(NOT NX)
     # Controller prompt glyphs (GamepadUI::GlyphTexture) beside the binary; the Switch carries them in romfs.
@@ -342,6 +344,17 @@ if(NOT NX)
     add_custom_target(glyphs ALL
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/toolchain/glyphs $<TARGET_FILE_DIR:Oblivion>/Glyphs
         DEPENDS Oblivion)
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # The launcher: a separate program, built with the game or alone (--target idk64-launcher). It takes none of the
+    # game's flags or code.
+    file(GLOB LAUNCHER_SOURCES CONFIGURE_DEPENDS ${SRC}/Launcher/*.cpp ${TP}/imgui/*.cpp ${TP}/imgui/backends/*.cpp)
+    add_executable(idk64-launcher ${LAUNCHER_SOURCES})
+    set_target_properties(idk64-launcher PROPERTIES CXX_STANDARD 17)
+    target_include_directories(idk64-launcher PRIVATE ${TP}/imgui ${TP}/vulkan-headers/include ${SDL2_INCLUDE_DIRS})
+    target_compile_definitions(idk64-launcher PRIVATE VK_NO_PROTOTYPES)
+    target_link_libraries(idk64-launcher PRIVATE ${SDL2_LIBRARIES} pthread dl)
 endif()
 
 # Build-time SPIR-V of the game's shader packages into VkShaders next to the binary, as build_x64.py does, so a first
