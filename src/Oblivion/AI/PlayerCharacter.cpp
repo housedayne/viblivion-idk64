@@ -125,6 +125,7 @@
 #include <math.h>
 #include <mbstring.h>
 #include <new>
+#include "Oblivion/AI/DiaMove.h"
 #include "Oblivion/AI/Actor.h"
 #include "Oblivion/AI/ArrowProjectile.h"
 #include "Oblivion/AI/BaseProcess.h"
@@ -5170,6 +5171,9 @@ void PlayerCharacter::Update(float afDelta)
 #endif
                     if (fPCTurnScale > 1.5f)
                         fPCTurnScale = 1.5f;
+#ifdef VIBLIVION
+                    if (DiaMove::MouseTurn(turn, bVanityMode))
+#endif
                     ModHeading(turn);
                 }
             }
@@ -5407,7 +5411,12 @@ void PlayerCharacter::Update(float afDelta)
                 pHorse->SetLooking(GetAngleX());
             }
             else
+            {
+#ifdef VIBLIVION
+                DiaMove::MoveFlags(icnt, bVanityMode);
+#endif
                 pCurrentProcess->SetMoveMode((UInt16)icnt);
+            }
             UpdateTemp3rdPerson();
             bool bsave3rdPerson = b3rdPerson;
             b3rdPerson = true;
@@ -10855,6 +10864,9 @@ void PlayerCharacter::UpdateCamera(bool abForce)
 {
     g_fCameraHeading = GetHeading();
     fLooking = GetAngleX();
+#ifdef VIBLIVION
+    DiaMove::Camera(g_fCameraHeading, bSnapChaseCamera, bVanityMode);
+#endif
     SceneGraph* pWorldRoot = Main::spWorldRoot;
     if (IsDead(false))
     {

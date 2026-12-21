@@ -97,6 +97,13 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Camera] bFirstPersonBody=1: see your own body in first person
 - [Camera] fFirstPersonBodyOffset=14: units the neck is drawn behind the camera
 - [Camera] bFirstPersonBodyArms=0: also draw the body's own arms while your hands are free
+- [Movement] bDiagonalBody=1: legs turn toward diagonal movement; fDiagonalBodyAngle=45, fDiagonalBodySpeed=540,
+  fDiagonalSpineCounter=0.5, bDiagonalBowFacesAhead=1
+- [Movement] bFreeCamera=1: in third person the mouse orbits the character; iFreeCameraStyle=1 faces the camera, 2 runs
+  toward the pressed direction; bFreeCameraMouseSteers=1, fFreeCameraTurnSpeed=720, bFreeCameraCombatFaces=1,
+  bFreeCameraInstant=1
+- [Movement] bHeadTracking=1: the head follows the free camera; fHeadTrackingMaxTurn=70, fHeadTrackingMaxTilt=40,
+  fHeadTrackingSpeed=360, fHeadTrackingNeckShare=0.4
 - [Combat] bDecapitation=1: a killing blow with a weapon can take an NPC's head off
 - [Combat] iDecapitationChance=25: chance in percent
 - [Combat] fDecapitationMinDamage=5: least damage of the killing blow

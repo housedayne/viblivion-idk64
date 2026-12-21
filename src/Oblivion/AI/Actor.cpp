@@ -114,6 +114,7 @@
 #include <math.h>
 #include <mbstring.h>
 #include <new>
+#include "Oblivion/AI/DiaMove.h"
 #include "Oblivion/AI/BodyPose.h"
 #include "Oblivion/AI/Dismember.h"
 #include "Oblivion/AI/Actor.h"
@@ -15842,6 +15843,10 @@ void Actor::Update(float afDelta)
 #endif
             )
             ProcessTracking(appTimer.GetSeconds());
+#ifdef VIBLIVION
+        if (IsPc() && !b1stPerson)
+            DiaMove::PoseBody(node);
+#endif
         panim->UpdateSceneGraphNoController();
         switch (GetSitSleepState())
         {
