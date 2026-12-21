@@ -81,6 +81,8 @@ instead, and `VIBLIVION_USER_DIR` overrides all of these.
 Before its first change the launcher copies Oblivion.ini to `Oblivion.ini.before-launcher`. Ctrl and + or - change the
 launcher's text size.
 
+To show your own picture at the top of the launcher, save it as `banner.bmp` in `build/linux-dev`.
+
 Every setting is listed in [docs/SETTINGS.md](docs/SETTINGS.md).
 
 ## Credits

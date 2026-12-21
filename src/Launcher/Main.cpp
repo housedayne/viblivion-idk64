@@ -1,5 +1,6 @@
 // idk64 Launcher: checks that the game can start, edits its main settings and starts it. A program of its own, on SDL2
 // and Dear ImGui, that shares no code with the game.
+#include "Art.h"
 #include "Game.h"
 #include "IniFile.h"
 #include "Settings.h"
@@ -26,12 +27,17 @@ namespace fs = std::filesystem;
 
 static const char kTitle[] = "idk64 Launcher";
 
-static const ImU32 kInk = IM_COL32(17, 27, 29, 255);
-static const ImU32 kPaper = IM_COL32(232, 230, 218, 255);
-static const ImU32 kMuted = IM_COL32(150, 166, 162, 255);
-static const ImU32 kGold = IM_COL32(227, 182, 107, 255);
-static const ImU32 kGreen = IM_COL32(126, 190, 150, 255);
-static const ImU32 kRed = IM_COL32(232, 124, 100, 255);
+// On the parchment.
+static const ImU32 kInk = IM_COL32(44, 30, 20, 255);
+static const ImU32 kFaded = IM_COL32(100, 74, 50, 255);
+static const ImU32 kMoss = IM_COL32(58, 92, 40, 255);
+static const ImU32 kOchre = IM_COL32(146, 82, 8, 255);
+static const ImU32 kBlood = IM_COL32(126, 32, 22, 255);
+// On the stone and the banner.
+static const ImU32 kPale = IM_COL32(230, 217, 190, 255);
+static const ImU32 kAsh = IM_COL32(170, 156, 136, 255);
+static const ImU32 kEmber = IM_COL32(244, 172, 88, 255);
+static const ImU32 kSoot = IM_COL32(14, 11, 10, 255);
 
 static ImVec4 Vec(ImU32 auiColor, float afAlpha = 1.0f)
 {
@@ -230,7 +236,7 @@ static void DrawSetting(const Page& akPage, const Setting& akSetting)
     ImGui::TextWrapped("%s", akSetting.pLabel);
     if (*akSetting.pHelp)
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+        ImGui::PushStyleColor(ImGuiCol_Text, kFaded);
         ImGui::TextWrapped("%s", akSetting.pHelp);
         ImGui::PopStyleColor();
     }
@@ -308,9 +314,12 @@ static void DrawSetting(const Page& akPage, const Setting& akSetting)
 static void Heading(const char* apText)
 {
     ImGui::PushFont(g.pHeading);
+    ImGui::PushStyleColor(ImGuiCol_Text, kBlood);
     ImGui::TextUnformatted(apText);
+    ImGui::PopStyleColor();
     ImGui::PopFont();
-    ImGui::Dummy(ImVec2(0, Px(2)));
+    art::Rule(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x, g.fZoom);
+    ImGui::Dummy(ImVec2(0, Px(5)));
 }
 
 static void DrawSettingsPage(const Page& akPage)
@@ -324,7 +333,7 @@ static void DrawSettingsPage(const Page& akPage)
     }
     if (g.bRunning)
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, kGold);
+        ImGui::PushStyleColor(ImGuiCol_Text, kBlood);
         ImGui::TextWrapped(
             "The game is running. It saves its own settings when it closes, so change these afterwards.");
         ImGui::PopStyleColor();
@@ -395,7 +404,9 @@ static std::string Report()
 
 static void DrawCheck(const game::Check& akCheck)
 {
-    ImU32 uiColor = akCheck.eState == game::Check::OK ? kGreen : akCheck.eState == game::Check::WARNING ? kGold : kRed;
+    ImU32 uiColor = akCheck.eState == game::Check::OK        ? kMoss
+                    : akCheck.eState == game::Check::WARNING ? kOchre
+                                                             : kBlood;
     ImDrawList* pDraw = ImGui::GetWindowDrawList();
     ImVec2 k = ImGui::GetCursorScreenPos();
     float s = Px(9), fTop = k.y + ImGui::GetTextLineHeight() * 0.5f;
@@ -413,7 +424,7 @@ static void DrawCheck(const game::Check& akCheck)
     ImGui::TextWrapped("%s", akCheck.kText.c_str());
     if (!akCheck.kFix.empty())
     {
-        ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+        ImGui::PushStyleColor(ImGuiCol_Text, kFaded);
         ImGui::TextWrapped("%s", akCheck.kFix.c_str());
         ImGui::PopStyleColor();
     }
@@ -545,66 +556,36 @@ static void WatchGame()
     }
 }
 
-// Dusk over three ridges, drawn from sines so that it fits any window.
-static void DrawBanner(ImVec2 akMin, ImVec2 akMax)
-{
-    ImDrawList* pDraw = ImGui::GetWindowDrawList();
-    float fWidth = akMax.x - akMin.x, fHeight = akMax.y - akMin.y, fMiddle = akMin.y + fHeight * 0.55f;
-    ImU32 uiTop = IM_COL32(16, 38, 44, 255), uiMid = IM_COL32(58, 104, 98, 255), uiLow = IM_COL32(227, 176, 104, 255);
-    pDraw->AddRectFilledMultiColor(akMin, {akMax.x, fMiddle}, uiTop, uiTop, uiMid, uiMid);
-    pDraw->AddRectFilledMultiColor({akMin.x, fMiddle}, akMax, uiMid, uiMid, uiLow, uiLow);
-    pDraw->AddCircleFilled({akMin.x + fWidth * 0.5f, akMin.y + fHeight * 0.34f}, fHeight * 0.11f,
-                           IM_COL32(240, 226, 190, 235), 48);
-
-    static const struct
-    {
-        float fBase, fSwing, fLength, fPhase;
-        ImU32 uiColor;
-    } kaRidges[] = {{0.66f, 0.13f, 260, 0.6f, IM_COL32(74, 108, 98, 255)},
-                    {0.78f, 0.10f, 180, 2.1f, IM_COL32(38, 66, 65, 255)},
-                    {0.92f, 0.07f, 130, 4.0f, kInk}};
-    // Whole-pixel columns without smoothing, which would leave seams; a smooth line covers each jagged edge.
-    const float fStep = 4;
-    ImDrawListFlags iFlags = pDraw->Flags;
-    for (const auto& k : kaRidges)
-        for (float x = 0; x < fWidth; x += fStep)
-        {
-            auto Top = [&](float afX) {
-                float t = afX / Px(k.fLength) + k.fPhase;
-                float h = 0.6f * sinf(t) + 0.28f * sinf(t * 2.3f + 1.0f) + 0.12f * sinf(t * 6.1f);
-                return akMin.y + fHeight * (k.fBase - k.fSwing * h);
-            };
-            float x2 = ImMin(x + fStep, fWidth);
-            ImVec2 kLeft(akMin.x + x, Top(x)), kRight(akMin.x + x2, Top(x2));
-            pDraw->Flags = iFlags & ~ImDrawListFlags_AntiAliasedFill;
-            pDraw->AddQuadFilled(kLeft, kRight, {kRight.x, akMax.y}, {kLeft.x, akMax.y}, k.uiColor);
-            pDraw->Flags = iFlags;
-            pDraw->AddLine(kLeft, kRight, k.uiColor, 2.0f);
-        }
-}
-
 // One line of the menu on the left. apOpen, for a line that holds others, gets an arrow and is flipped by a press.
 static bool NavButton(const char* apText, bool abOn, int aiLevel = 0, bool* apOpen = nullptr)
 {
     ImVec2 kSize(ImGui::GetContentRegionAvail().x, Px(aiLevel ? 34 : 38));
     ImVec2 k = ImGui::GetCursorScreenPos();
-    ImVec2 kPadding(Px(12 + 16.0f * aiLevel), ImGui::GetStyle().FramePadding.y);
-    ImGui::PushStyleColor(ImGuiCol_Text, abOn ? kGold : kPaper);
+    ImVec2 kPadding(Px(22 + 18.0f * aiLevel), ImGui::GetStyle().FramePadding.y);
+    ImGui::PushStyleColor(ImGuiCol_Text, abOn ? kEmber : kPale);
     ImGui::PushStyleColor(ImGuiCol_Button, 0);
+    ImGui::PushStyleColor(ImGuiCol_Border, 0);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Vec(kEmber, 0.13f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, Vec(kEmber, 0.22f));
     ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0, 0.5f));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, kPadding);
     bool bPressed = ImGui::Button(apText, kSize);
     ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor(5);
     ImDrawList* pDraw = ImGui::GetWindowDrawList();
     if (abOn)
-        pDraw->AddRectFilled(k, {k.x + Px(3), k.y + kSize.y}, kGold);
+    {
+        ImVec2 kMark(k.x + kPadding.x - Px(12), k.y + kSize.y * 0.5f);
+        float s = Px(5);
+        pDraw->AddQuadFilled({kMark.x, kMark.y - s}, {kMark.x + s, kMark.y}, {kMark.x, kMark.y + s},
+                             {kMark.x - s, kMark.y}, kEmber);
+    }
     if (apOpen)
     {
         float s = Px(4), x = k.x + kSize.x - Px(16), y = k.y + kSize.y * 0.5f;
         ImVec2 akDown[] = {{x - s, y - s * 0.5f}, {x, y + s * 0.5f}, {x + s, y - s * 0.5f}};
         ImVec2 akRight[] = {{x - s * 0.5f, y - s}, {x + s * 0.5f, y}, {x - s * 0.5f, y + s}};
-        pDraw->AddPolyline(*apOpen ? akDown : akRight, 3, abOn ? kGold : kMuted, 0, Px(1.5f));
+        pDraw->AddPolyline(*apOpen ? akDown : akRight, 3, abOn ? kEmber : kAsh, 0, Px(1.5f));
         if (bPressed)
             *apOpen = !*apOpen;
     }
@@ -647,39 +628,54 @@ static void DrawWindow()
     ImGui::PopStyleVar();
 
     float fBanner = Px(170), fPad = Px(28);
-    DrawBanner({0, 0}, {kIO.DisplaySize.x, fBanner});
+    ImDrawList* pDraw = ImGui::GetWindowDrawList();
+    ImVec2 kSize = kIO.DisplaySize;
+    art::Wall(pDraw, {0, fBanner}, kSize, g.fZoom);
+    art::Banner(pDraw, {0, 0}, {kSize.x, fBanner}, g.fZoom);
+    art::Beam(pDraw, {0, fBanner - Px(12)}, {kSize.x, fBanner}, g.fZoom);
 
     ImGui::SetCursorPos({fPad, Px(18)});
     ImGui::PushFont(g.pTitle);
+    ImGui::PushStyleColor(ImGuiCol_Text, kPale);
+    pDraw->AddText({fPad + Px(2), Px(21)}, IM_COL32(0, 0, 0, 170), "idk64");
     ImGui::TextUnformatted("idk64");
+    ImGui::PopStyleColor();
     ImGui::PopFont();
 
-    ImVec2 kPlay(Px(170), Px(54));
+    ImVec2 kPlay(Px(170), Px(56));
     ImGui::SetCursorPos({kIO.DisplaySize.x - fPad - kPlay.x, Px(36)});
-    ImGui::PushStyleColor(ImGuiCol_Button, Vec(kGold));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Vec(IM_COL32(242, 203, 136, 255)));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, Vec(IM_COL32(206, 160, 86, 255)));
-    ImGui::PushStyleColor(ImGuiCol_Text, kInk);
-    ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 0.7f);
+    ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(112, 28, 18, 255));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(150, 42, 24, 255));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(88, 20, 14, 255));
+    ImGui::PushStyleColor(ImGuiCol_Text, kPale);
+    ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 0.8f);
     ImGui::PushFont(g.pHeading);
     ImGui::BeginDisabled(!CanPlay());
     if (ImGui::Button(g.bRunning ? "Running" : "Play", kPlay))
         Play();
     ImGui::EndDisabled();
+    art::Plate(pDraw, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), g.fZoom);
     ImGui::PopFont();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(4);
 
-    float fBottom = Px(34), fNav = Px(190);
-    ImGui::SetCursorPos({Px(12), fBanner + Px(14)});
-    ImGui::BeginChild("nav", {fNav, kIO.DisplaySize.y - fBanner - Px(14) - fBottom});
+    float fBottom = Px(38), fNav = Px(200), fTop = fBanner + Px(16);
+    if (kSize.y - fTop - fBottom > Px(400))  // room below the open menu
+        art::Torch(pDraw, {Px(12) + fNav / 2, kSize.y - fBottom + Px(4)}, g.fZoom);
+    ImU32 uiShade = IM_COL32(8, 6, 5, 150);  // quiets the stone behind the menu
+    pDraw->AddRectFilledMultiColor({0, fBanner}, {fNav + Px(26), fBanner + Px(370)}, uiShade, uiShade,
+                                   IM_COL32(8, 6, 5, 0), IM_COL32(8, 6, 5, 0));
+    ImGui::SetCursorPos({Px(12), fTop});
+    ImGui::BeginChild("nav", {fNav, kSize.y - fTop - fBottom});
     DrawNav();
     ImGui::EndChild();
 
-    ImGui::SetCursorPos({fNav + Px(36), fBanner + Px(14)});
+    ImVec2 kPageMin(fNav + Px(26), fTop), kPageMax(kSize.x - Px(16), kSize.y - fBottom);
+    ImVec2 kInset(Px(34), Px(26));
+    art::Parchment(pDraw, kPageMin, kPageMax, g.fZoom);
+    ImGui::SetCursorPos({kPageMin.x + kInset.x, kPageMin.y + kInset.y});
     ImGui::PushID(g.iPage);  // each page keeps its own scroll position
-    ImGui::BeginChild("page",
-                      {kIO.DisplaySize.x - fNav - Px(36) - Px(10), kIO.DisplaySize.y - fBanner - Px(14) - fBottom},
+    ImGui::BeginChild("page", {kPageMax.x - kPageMin.x - kInset.x - Px(20), kPageMax.y - kPageMin.y - 2 * kInset.y},
                       ImGuiChildFlags_NavFlattened);
     ImGui::BeginGroup();
     ImGui::PushItemWidth(-Px(18));
@@ -697,8 +693,8 @@ static void DrawWindow()
 
     if (!g.kNote.empty())
     {
-        ImGui::SetCursorPos({fNav + Px(36), kIO.DisplaySize.y - fBottom + Px(6)});
-        ImGui::PushStyleColor(ImGuiCol_Text, g.bNoteBad ? kRed : kGreen);
+        ImGui::SetCursorPos({kPageMin.x + Px(10), kSize.y - fBottom + Px(8)});
+        ImGui::PushStyleColor(ImGuiCol_Text, g.bNoteBad ? IM_COL32(248, 138, 104, 255) : IM_COL32(176, 204, 130, 255));
         ImGui::TextUnformatted(g.kNote.c_str());
         ImGui::PopStyleColor();
     }
@@ -713,31 +709,38 @@ static void ApplyStyle()
     kStyle.FrameRounding = 3;
     kStyle.PopupRounding = 3;
     kStyle.GrabRounding = 2;
-    kStyle.FramePadding = {12, 7};
+    kStyle.FramePadding = {12, 5};
     kStyle.ItemSpacing = {10, 6};
     kStyle.ScrollbarSize = 12;
     kStyle.GrabMinSize = 14;
-    kStyle.DisabledAlpha = 0.45f;
+    kStyle.DisabledAlpha = 0.5f;
     kStyle.ScaleAllSizes(g.fZoom);
+    kStyle.FrameBorderSize = 1;
     ImVec4* p = kStyle.Colors;
-    p[ImGuiCol_WindowBg] = Vec(kInk);
-    p[ImGuiCol_ChildBg] = Vec(kInk, 0);
-    p[ImGuiCol_PopupBg] = Vec(IM_COL32(26, 41, 43, 255));
-    p[ImGuiCol_Text] = Vec(kPaper);
-    p[ImGuiCol_TextDisabled] = Vec(kMuted);
-    p[ImGuiCol_FrameBg] = Vec(IM_COL32(34, 53, 55, 255));
-    p[ImGuiCol_FrameBgHovered] = Vec(IM_COL32(43, 67, 69, 255));
-    p[ImGuiCol_FrameBgActive] = Vec(IM_COL32(50, 78, 79, 255));
-    p[ImGuiCol_Button] = Vec(IM_COL32(43, 67, 69, 255));
-    p[ImGuiCol_ButtonHovered] = Vec(IM_COL32(56, 87, 88, 255));
-    p[ImGuiCol_ButtonActive] = Vec(IM_COL32(68, 104, 104, 255));
-    p[ImGuiCol_Header] = Vec(IM_COL32(56, 87, 88, 255));
-    p[ImGuiCol_HeaderHovered] = Vec(IM_COL32(68, 104, 104, 255));
-    p[ImGuiCol_HeaderActive] = Vec(IM_COL32(68, 104, 104, 255));
-    p[ImGuiCol_SliderGrab] = Vec(IM_COL32(104, 146, 140, 255));
-    p[ImGuiCol_CheckMark] = p[ImGuiCol_NavCursor] = Vec(kGold);
-    p[ImGuiCol_SliderGrabActive] = Vec(IM_COL32(136, 176, 168, 255));
-    p[ImGuiCol_ScrollbarBg] = Vec(kInk, 0);
+    p[ImGuiCol_WindowBg] = Vec(kSoot);
+    p[ImGuiCol_ChildBg] = Vec(kSoot, 0);
+    p[ImGuiCol_PopupBg] = Vec(IM_COL32(226, 207, 168, 255));
+    p[ImGuiCol_Border] = Vec(IM_COL32(110, 78, 48, 190));
+    p[ImGuiCol_Text] = Vec(kInk);
+    p[ImGuiCol_TextDisabled] = Vec(kFaded);
+    p[ImGuiCol_FrameBg] = Vec(IM_COL32(255, 244, 214, 110));
+    p[ImGuiCol_FrameBgHovered] = Vec(IM_COL32(255, 244, 214, 180));
+    p[ImGuiCol_FrameBgActive] = Vec(IM_COL32(255, 244, 214, 220));
+    p[ImGuiCol_Button] = Vec(IM_COL32(150, 108, 66, 110));
+    p[ImGuiCol_ButtonHovered] = Vec(IM_COL32(150, 98, 54, 170));
+    p[ImGuiCol_ButtonActive] = Vec(IM_COL32(140, 84, 44, 210));
+    p[ImGuiCol_Header] = Vec(IM_COL32(150, 98, 54, 110));
+    p[ImGuiCol_HeaderHovered] = Vec(IM_COL32(150, 98, 54, 150));
+    p[ImGuiCol_HeaderActive] = Vec(IM_COL32(140, 84, 44, 190));
+    p[ImGuiCol_SliderGrab] = Vec(IM_COL32(168, 84, 58, 255));
+    p[ImGuiCol_SliderGrabActive] = Vec(IM_COL32(190, 96, 62, 255));
+    p[ImGuiCol_CheckMark] = Vec(kBlood);
+    p[ImGuiCol_NavCursor] = Vec(kOchre);
+    p[ImGuiCol_TextSelectedBg] = Vec(IM_COL32(200, 130, 70, 120));
+    p[ImGuiCol_ScrollbarBg] = Vec(kInk, 0.08f);
+    p[ImGuiCol_ScrollbarGrab] = Vec(kFaded, 0.6f);
+    p[ImGuiCol_ScrollbarGrabHovered] = Vec(kFaded, 0.8f);
+    p[ImGuiCol_ScrollbarGrabActive] = Vec(kFaded);
     ImGui::GetStyle() = kStyle;
 }
 
@@ -746,12 +749,12 @@ static void LoadFonts()
     static const ImWchar kaRanges[] = {0x20, 0x17F, 0x2013, 0x2026, 0};
     ImFontAtlas* pAtlas = ImGui::GetIO().Fonts;
     pAtlas->Clear();
-    pAtlas->AddFontFromMemoryCompressedTTF(BodyFont_compressed_data, BodyFont_compressed_size, roundf(Px(17)), nullptr,
+    pAtlas->AddFontFromMemoryCompressedTTF(BodyFont_compressed_data, BodyFont_compressed_size, roundf(Px(20)), nullptr,
                                            kaRanges);
     g.pHeading = pAtlas->AddFontFromMemoryCompressedTTF(TitleFont_compressed_data, TitleFont_compressed_size,
-                                                        roundf(Px(25)), nullptr, kaRanges);
+                                                        roundf(Px(27)), nullptr, kaRanges);
     g.pTitle = pAtlas->AddFontFromMemoryCompressedTTF(TitleFont_compressed_data, TitleFont_compressed_size,
-                                                      roundf(Px(68)), nullptr, kaRanges);
+                                                      roundf(Px(72)), nullptr, kaRanges);
     ImGui_ImplSDLRenderer2_DestroyFontsTexture();
     ImGui_ImplSDLRenderer2_CreateFontsTexture();
     ApplyStyle();
@@ -805,7 +808,7 @@ int main(int, char**)
     SDL_GetDisplayUsableBounds(0, &kScreen);
     SDL_Window* pWindow =
         SDL_CreateWindow(kTitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ImMin((int)Px(960), kScreen.w),
-                         ImMin((int)Px(700), kScreen.h), SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+                         ImMin((int)Px(770), kScreen.h), SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     SDL_Renderer* pRenderer = pWindow ? SDL_CreateRenderer(pWindow, -1, SDL_RENDERER_PRESENTVSYNC) : nullptr;
     if (!pRenderer)
     {
@@ -821,6 +824,8 @@ int main(int, char**)
     kIO.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     ImGui_ImplSDL2_InitForSDLRenderer(pWindow, pRenderer);
     ImGui_ImplSDLRenderer2_Init(pRenderer);
+    art::Create(pRenderer);
+    art::LoadBanner(pRenderer, (game::ExeFolder() / "banner.bmp").c_str());
 
     g.kVulkan = game::CheckVulkan();
     if (g.kConfig.Get("Launcher", "Program", kValue))
