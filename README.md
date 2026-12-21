@@ -34,6 +34,11 @@ game data is included.
 **World**
 - **No lines in distant land:** the seams between squares of distant terrain are gone, as with LOD Seams Be Gone.
 
+**HUD**
+- **Spell bar:** 30 spells on Shift, Ctrl and Alt with 1 to 0. Tap to cast, hold to store the selected spell.
+- **HUD Framework:** add your own bars and texts with a text file, or from a mod's scripts. See
+  [docs/HUD_FRAMEWORK.md](docs/HUD_FRAMEWORK.md).
+
 **Mods that need OBSE plugins**
 - **MenuQue:** its script commands, menu events, extra fonts and extra texts are built in. A few rarely used parts are
   missing; see [docs/OBSE_PLUGINS.md](docs/OBSE_PLUGINS.md).
@@ -114,7 +119,7 @@ launcher reads that profile's mods, plugins and load order.
 - If the profile has its own saves or ini file, those are used. Otherwise the ones of the Proton prefix MO2 is in are used,
   or the game's usual ones when it isn't in one.
 - OBSE plugins (.dll) don't load. The Mods tab names the mods that have one the game doesn't replace. You can leave
-  MenuQue, EditorIDMapper and LOD Seams Be Gone turned on; their own files are ignored.
+  MenuQue, EditorIDMapper, LOD Seams Be Gone and HUD Framework turned on; their own files are ignored.
 - Root Builder mods, which put files next to the game program, aren't supported.
 
 ## Credits
@@ -128,7 +133,8 @@ launcher reads that profile's mods, plugins and load order.
   separate.
 - MenuQue by kyoma, [EditorIDMapper](https://github.com/googlepox/EditorIDMapper) by googlepox and LOD Seams Be Gone by
   slowpard: what the built-in versions do comes from them. The code here is separate.
-- [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://www.libsdl.org): the launcher's interface. Its fonts are
+- [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://www.libsdl.org): the launcher's interface, and ImGui also
+  the HUD Framework's. Its fonts are
   [DejaVu](https://dejavu-fonts.github.io), and [stb_image](https://github.com/nothings/stb) reads the pictures.
 
 This is an unofficial fan project, not connected to or endorsed by Bethesda Softworks or the viblivion team. The Elder

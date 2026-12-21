@@ -4,6 +4,7 @@
 #include "RenderThread.h"
 #endif
 #ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks_HUDFramework.h"
 #include "OBSE/Hooks_MenuQue.h"
 #include "OBSE/Hooks_Input.h"
 #endif
@@ -2058,6 +2059,9 @@ void InterfaceManager::Click(BSRenderedTexture* ap3DTarget)
     bsCuller.NiCullingProcess::Process((NiCamera*)static_cast<SceneGraph*>(pScene)->spCamera.m_pObject, pScene, 0);
     BSShaderAccumulator::SetInterface(false);
     SignalMenuRenderSema();
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::HUDDraw();
+#endif
     if (bStarted)
         EndAndDisplayFrame();
 }

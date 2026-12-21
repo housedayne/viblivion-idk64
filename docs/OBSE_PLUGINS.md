@@ -38,6 +38,10 @@ across and `user10` down.
 names too. Other plugins that build on it (Base Object Swapper, OBSE Keywords and so on) are .dll files themselves, so they
 still don't work.
 
+## HUD Framework (`HUDFramework`, version 122)
+
+All 27 `HFW...` commands, the layout file and the spell bar. See [HUD_FRAMEWORK.md](HUD_FRAMEWORK.md).
+
 ## LOD Seams Be Gone
 
 `bLODSeamFix=1` under [Display] in Oblivion.ini, on by default.

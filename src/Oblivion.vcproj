@@ -3169,6 +3169,146 @@
 				</FileConfiguration>
 			</File>
 			<File
+				RelativePath="OBSE\HUDFramework\Commands.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Game.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Game.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Layout.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Layout.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\LayoutRuntime.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\LayoutRuntime.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Overlay.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Overlay.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\SpellBar.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\SpellBar.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\SpellBarLogic.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\SpellBarLogic.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Util.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Util.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\WidgetManager.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\WidgetManager.h"
+				>
+			</File>
+			<File
 				RelativePath="OBSE\MenuQue.cpp"
 				>
 				<FileConfiguration

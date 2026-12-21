@@ -478,6 +478,38 @@ static const Setting kaWorld[] = {
     {"Distant land", S::TOGGLE, "Display", "bLODSeamFix", "Hide the lines between squares of distant land", "", 1},
 };
 
+static const Setting kaHud[] = {
+    {"HUD Framework", S::TOGGLE, "HUD", "bHUDFramework", "Spell bar and extra bars, texts and panels",
+     "Mods add theirs with script commands, you with HUDFramework_Layout.ini.", 1},
+    {"HUD Framework",
+     S::NUMBER,
+     "HUD",
+     "fHUDScale",
+     "Size",
+     "",
+     1.0f,
+     0.5f,
+     2.0f,
+     "%.2f x",
+     nullptr,
+     {},
+     "bHUDFramework"},
+
+    {"Spell bar",
+     S::TOGGLE,
+     "HUD",
+     "bSpellBar",
+     "Spells on Shift, Ctrl or Alt with 1 to 0",
+     "Tap to cast. Hold to store the spell you have selected, or to clear the slot that has it.",
+     1,
+     0,
+     0,
+     nullptr,
+     nullptr,
+     {},
+     "bHUDFramework"},
+};
+
 static const Setting kaControls[] = {
     {"Mouse", S::NUMBER, "Controls", "fMouseSensitivity", "Mouse sensitivity", "", 0.002f, 0.0005f, 0.01f, "%.4f"},
     {"Mouse", S::TOGGLE, "Controls", "bInvertYValues", "Invert up and down", "", 0},
@@ -613,7 +645,7 @@ static const Setting kaControls[] = {
 const Page kaPages[] = {PAGE("Picture", kaPicture, false), PAGE("Controls", kaControls, false),
                         PAGE("Camera", kaCamera, true),    PAGE("Movement", kaMovement, true),
                         PAGE("Combat", kaCombat, true),    PAGE("Physics", kaPhysics, true),
-                        PAGE("World", kaWorld, true)};
+                        PAGE("World", kaWorld, true),      PAGE("HUD", kaHud, true)};
 const int kiPageCount = sizeof(kaPages) / sizeof(kaPages[0]);
 
 // Keyboard positions, as DirectInput numbers them.

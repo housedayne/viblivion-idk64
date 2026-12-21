@@ -219,6 +219,12 @@ endif()
 target_compile_options(RHI PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${VIBLIVION_OPTIONS}>" $<$<BOOL:${WIN32}>:/EHsc>)
 list(APPEND VIBLIVION_LIBS RHI)
 
+# Dear ImGui lays out the HUD Framework's overlay (src/OBSE/HUDFramework), which draws it through the RHI: no backends.
+add_library(imgui STATIC ${TP}/imgui/imgui.cpp ${TP}/imgui/imgui_draw.cpp ${TP}/imgui/imgui_tables.cpp
+            ${TP}/imgui/imgui_widgets.cpp)
+target_include_directories(imgui PRIVATE ${TP}/imgui)
+list(APPEND VIBLIVION_LIBS imgui)
+
 if(NOT WIN32)
     # #pragma init_seg(lib) in these (MSVC only): their objects go first, as ELF and Mach-O run initialisers in link
     # order. The POSIX layer goes before them: game initialisers already open files, which takes its locks (Darwin

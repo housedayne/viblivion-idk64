@@ -164,6 +164,9 @@ def rhi_units(flags_base, inc, file_filter):
     for d, _, fs in os.walk(RHI_DIR):
         srcs += [os.path.join(d, f) for f in fs if f.endswith(('.cpp', '.c'))]
     srcs.append(os.path.join(THIRD_PARTY, 'volk', 'volk.c'))
+    # Dear ImGui without its backends, for the HUD Framework's overlay (src\OBSE\HUDFramework).
+    srcs += [os.path.join(THIRD_PARTY, 'imgui', f)
+             for f in ('imgui.cpp', 'imgui_draw.cpp', 'imgui_tables.cpp', 'imgui_widgets.cpp')]
     res = []
     for src in sorted(srcs):
         if file_filter and file_filter.lower() not in src.lower():

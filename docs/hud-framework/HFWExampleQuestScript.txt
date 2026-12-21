@@ -1,0 +1,96 @@
+scn HFWExampleQuestScript
+; HUD Framework example: a small health / magicka / fatigue panel in the bottom-left corner.
+;
+; Setup in the Construction Set (launched through OBSE so the HFW commands are known):
+;   1. Create a quest, e.g. "HFWExampleQuest", tick "Start Game Enabled".
+;   2. Attach this script (Script Type: Quest).
+;
+; Conventions used here (recommended for every client mod):
+;   * Prefix every widget id with your mod name ("HFWEx.") so ids never collide.
+;   * Widgets are cleared by the framework whenever a save is loaded, so (re)build
+;     them when GetGameLoaded returns 1.
+;   * You don't need to hide widgets for menus: that happens automatically.
+
+float fQuestDelayTime
+
+short built
+float cur
+float base
+float lvl
+
+Begin GameMode
+
+    set fQuestDelayTime to 0.05          ; update ~20 times per second
+
+    if GetGameLoaded || built == 0
+        set built to 1
+
+        ; Background panel: anchor 6 = bottom-left. Offsets are measured from the
+        ; screen's bottom-left corner to the panel's bottom-left corner (negative y = up).
+        HFWCreateRect "HFWEx.panel" 16 -16 300 92
+        HFWSetAnchor "HFWEx.panel" 6
+        HFWSetColor "HFWEx.panel" 10 8 6 150
+        HFWSetBorder "HFWEx.panel" 1 190 160 100 200
+        HFWSetZ "HFWEx.panel" -10
+
+        HFWCreateText "HFWEx.title" 26 -82 18
+        HFWSetAnchor "HFWEx.title" 6
+        HFWSetColor "HFWEx.title" 230 210 160
+
+        HFWCreateBar "HFWEx.health" 26 -60 280 14
+        HFWSetAnchor "HFWEx.health" 6
+        HFWSetColor "HFWEx.health" 180 35 35
+        HFWSetBarStyle "HFWEx.health" 0 0.25 1      ; left-to-right, 0.25s smoothing, show numbers
+
+        HFWCreateBar "HFWEx.magicka" 26 -42 280 14
+        HFWSetAnchor "HFWEx.magicka" 6
+        HFWSetColor "HFWEx.magicka" 40 80 190
+        HFWSetBarStyle "HFWEx.magicka" 0 0.25 1
+
+        HFWCreateBar "HFWEx.fatigue" 26 -24 280 14
+        HFWSetAnchor "HFWEx.fatigue" 6
+        HFWSetColor "HFWEx.fatigue" 40 150 60
+        HFWSetBarStyle "HFWEx.fatigue" 0 0.25 1
+
+        ; Put everything in one group so it can be toggled together.
+        HFWSetGroup "HFWEx.panel" "HFWEx"
+        HFWSetGroup "HFWEx.title" "HFWEx"
+        HFWSetGroup "HFWEx.health" "HFWEx"
+        HFWSetGroup "HFWEx.magicka" "HFWEx"
+        HFWSetGroup "HFWEx.fatigue" "HFWEx"
+    endif
+
+    ; Turn the title red when health drops below 25%.
+    set cur to player.GetAV Health
+    set base to player.GetBaseAV Health
+    if cur < base * 0.25
+        HFWSetColor "HFWEx.title" 255 80 80
+    else
+        HFWSetColor "HFWEx.title" 230 210 160
+    endif
+
+    ; --- per-update values ---
+    ; GetBaseAV ignores Fortify effects; swap in your own max-value logic if needed.
+    set cur to player.GetAV Health
+    set base to player.GetBaseAV Health
+    HFWSetBarValue "HFWEx.health" cur base
+
+    set cur to player.GetAV Magicka
+    set base to player.GetBaseAV Magicka
+    HFWSetBarValue "HFWEx.magicka" cur base
+
+    set cur to player.GetAV Fatigue
+    set base to player.GetBaseAV Fatigue
+    HFWSetBarValue "HFWEx.fatigue" cur base
+
+    set lvl to player.GetLevel
+    HFWSetText "HFWEx.title" "Level %.0f" lvl
+
+    ; Example toggle: hold Left Shift + H (DX scancodes 42 and 35) to hide the panel.
+    if IsKeyPressed3 42 && IsKeyPressed3 35
+        HFWSetGroupVisible "HFWEx" 0
+    else
+        HFWSetGroupVisible "HFWEx" 1
+    endif
+
+End

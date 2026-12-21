@@ -239,6 +239,7 @@
 #endif
 #ifdef VIBLIVION_OBSE
 #include "OBSE/Hooks.h"
+#include "OBSE/Hooks_HUDFramework.h"
 #endif
 #include "TESShared/ExteriorCellLoader.h"
 #include "TESShared/ExtraDataList.h"
@@ -3042,6 +3043,9 @@ void Main::OnIdle()
 #ifdef VIBLIVION
     FpsUnlock::ProfMark(7);  // ui: debug text, Interface idle, loading-after-wait
     RenderThreadSync();
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::HUDPrepare();
+#endif
     BodyPose::BeginDraw(Main::WorldRootCamera());
     // A door's autosave runs from Swap's fade-in: on main, so the save sees no frame in flight and the watchdog
     // doesn't take a slow one for a hang.

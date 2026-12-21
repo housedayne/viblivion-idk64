@@ -67,6 +67,8 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Combat] fDecapitationMinDamage=5: least damage of the killing blow
 - [Combat] iDecapitationWeapons=2: 0 blades only, 1 every melee weapon, 2 bows too
 - [Combat] fSeveredHeadLifetime=120: seconds a cut head stays
+- [HUD] bHUDFramework=1: the HUD Framework's overlay; bSpellBar=1: its spell bar; fHUDScale=1: its size
+  (docs/HUD_FRAMEWORK.md)
 - [HAVOK] bPhysicsInterpolation=1: fixed-step physics drawn with interpolation, when iUpdateType=0
 
 On Switch, bNativeResolution is 0 and bAdaptiveResolution 1, plus:
