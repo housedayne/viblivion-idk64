@@ -36,6 +36,8 @@ game data is included.
 **World**
 - **Mod files win, like in Skyrim:** loose files always beat archives, and a later plugin's .bsa beats earlier ones and
   the game's own. No file dates or archive invalidation needed, as with SkyBSA.
+- **Distant grass:** grass goes on past the game's own, out to 8 squares of land, from the author's GrassLOD mod. Make
+  its maps once with the button on the launcher's Distant grass page. See docs/GRASS_LOD.md.
 - **No lines in distant land:** the seams between squares of distant terrain are gone, as with LOD Seams Be Gone.
 
 **HUD**

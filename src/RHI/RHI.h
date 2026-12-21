@@ -264,6 +264,12 @@ public:
     virtual HRESULT CreatePixelShader(const DWORD* pFunction, PixelShader** ppShader) = 0;
     virtual HRESULT SetPixelShader(PixelShader* pShader) = 0;
     virtual HRESULT GetPixelShader(PixelShader** ppShader) = 0;
+    // For code that draws in the middle of the game's frame and must leave the state as it found it.
+    virtual HRESULT GetStreamSource(UINT StreamNumber, VertexBuffer** ppStreamData, UINT* pOffsetInBytes,
+                                    UINT* pStride) = 0;
+    virtual HRESULT GetIndices(IndexBuffer** ppIndexData) = 0;
+    virtual HRESULT GetVertexShaderConstantF(UINT StartRegister, float* pConstantData, UINT Vector4fCount) = 0;
+    virtual HRESULT GetPixelShaderConstantF(UINT StartRegister, float* pConstantData, UINT Vector4fCount) = 0;
     virtual HRESULT SetPixelShaderConstantF(UINT StartRegister, const float* pConstantData, UINT Vector4fCount) = 0;
     virtual HRESULT SetPixelShaderConstantI(UINT StartRegister, const int* pConstantData, UINT Vector4iCount) = 0;
     virtual HRESULT SetPixelShaderConstantB(UINT StartRegister, const BOOL* pConstantData, UINT BoolCount) = 0;

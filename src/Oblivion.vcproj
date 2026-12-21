@@ -3209,6 +3209,70 @@
 				</FileConfiguration>
 			</File>
 			<File
+				RelativePath="GrassLOD\glod_core.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="GrassLOD\glod_field.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="GrassLOD\glod_grass.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="GrassLOD\GrassLod.cpp"
+				>
+			</File>
+			<File
+				RelativePath="GrassLOD\GrassLod.h"
+				>
+			</File>
+			<File
+				RelativePath="GrassLOD\glod_core.h"
+				>
+			</File>
+			<File
+				RelativePath="GrassLOD\glod_field.h"
+				>
+			</File>
+			<File
+				RelativePath="GrassLOD\glod_grass.h"
+				>
+			</File>
+			<File
+				RelativePath="GrassLOD\glod_format.h"
+				>
+			</File>
+			<File
+				RelativePath="GrassLOD\glod_shaders.h"
+				>
+			</File>
+			<File
 				RelativePath="OBSE\HUDFramework\Editor.cpp"
 				>
 				<FileConfiguration

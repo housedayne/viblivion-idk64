@@ -82,6 +82,7 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Menus] bForgetSpell=1: a key in the magic menu removes a spell or power; iForgetSpellKey=211 (Delete, a DirectInput code
   in decimal); bForgetSpellConfirm=1: ask first
 - [Characters] bBlockhead=1: mods made for the Blockhead plugin work (docs/OBSE_PLUGINS.md)
+- [Grass] bGrassLOD=1: distant grass (docs/GRASS_LOD.md); its other settings are in Data\OBSE\Plugins\GrassLOD.ini
 - [Archive] bModFilesWin=1: like Skyrim and SkyBSA, loose files always beat the archives, a plugin's .bsa beats those of
   the plugins above it and the game's own archives come last; file dates and archive invalidation no longer matter
 - [HAVOK] bPhysicsInterpolation=1: fixed-step physics drawn with interpolation, when iUpdateType=0

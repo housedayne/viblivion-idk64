@@ -623,6 +623,107 @@ static void DrawSetting(const Page& akPage, const Setting& akSetting)
     ImGui::Dummy(ImVec2(0, Px(4)));
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Distant grass: glodbake, next to the launcher, makes the maps from what the game would load.
+
+static struct
+{
+    std::atomic<bool> bRunning{false};
+    std::mutex kLock;
+    std::string kOutput;  // its last lines
+    int iResult = -2;  // -2 never run, -1 could not start
+} s_bake;
+
+static std::string Quoted(const std::string& ak)
+{
+    std::string k = "'";
+    for (char c : ak)
+        k += c == '\'' ? std::string("'\\''") : std::string(1, c);
+    return k + "'";
+}
+
+static fs::path BakerPath()
+{
+    std::error_code e;
+    fs::path kSelf = fs::read_symlink("/proc/self/exe", e);
+    return e ? fs::path("glodbake") : kSelf.parent_path() / "glodbake";
+}
+
+static void StartBake()
+{
+    if (s_bake.bRunning.exchange(true))
+        return;
+    std::string kCommand = Quoted(BakerPath().string()) + " --data " + Quoted((g.kGameFolder / "Data").string());
+    if (UsesMods())
+        kCommand += " --mo2 " + Quoted(g.kSetup.kFolder.string()) + " --profile " + Quoted(g.kProfile);
+    kCommand += " </dev/null 2>&1";
+    {
+        std::lock_guard<std::mutex> kGuard(s_bake.kLock);
+        s_bake.kOutput.clear();
+        s_bake.iResult = -2;
+    }
+    std::thread([kCommand] {
+        FILE* p = popen(kCommand.c_str(), "r");
+        char ac[512];
+        while (p && fgets(ac, sizeof(ac), p))
+        {
+            std::lock_guard<std::mutex> kGuard(s_bake.kLock);
+            s_bake.kOutput += ac;
+            if (s_bake.kOutput.size() > 6000)
+                s_bake.kOutput.erase(0, s_bake.kOutput.find('\n', s_bake.kOutput.size() - 4000) + 1);
+        }
+        int iStatus = p ? pclose(p) : -1;
+        {
+            std::lock_guard<std::mutex> kGuard(s_bake.kLock);
+            s_bake.iResult = iStatus == -1 ? -1 : WIFEXITED(iStatus) ? WEXITSTATUS(iStatus) : -1;
+        }
+        s_bake.bRunning = false;
+    }).detach();
+}
+
+static void DrawBake()
+{
+    BeginGroup("Grass maps");
+    ImGui::TextWrapped("Distant grass needs a map of where grass grows. Make it once, and again after you change mods "
+                       "that edit the land or grass. %s",
+                       UsesMods() ? "It reads your MO2 profile and goes to MO2's overwrite folder."
+                                  : "It goes to Data\\GrassLOD.");
+    std::error_code e;
+    const bool bHave = fs::exists(BakerPath(), e);
+    const bool bRunning = s_bake.bRunning;
+    ImGui::BeginDisabled(!bHave || bRunning || g.bRunning || g.kGameFolder.empty());
+    if (Button(bRunning ? "Making the maps..." : "Make grass maps"))
+        StartBake();
+    ImGui::EndDisabled();
+    if (!bHave)
+        ImGui::TextWrapped(
+            "glodbake is missing next to the launcher. It is built with the game when zlib is installed.");
+    std::string kOutput;
+    int iResult;
+    {
+        std::lock_guard<std::mutex> kGuard(s_bake.kLock);
+        kOutput = s_bake.kOutput;
+        iResult = s_bake.iResult;
+    }
+    if (!bRunning && iResult != -2)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, iResult == 0 ? ImGui::GetColorU32(ImGuiCol_Text) : kBlood);
+        ImGui::TextWrapped("%s", iResult == 0    ? "Done. Start the game to see it."
+                                 : iResult == -1 ? "glodbake could not be started."
+                                                 : "It stopped with an error; see below.");
+        ImGui::PopStyleColor();
+    }
+    if (!kOutput.empty())
+    {
+        ImGui::BeginChild("bake", ImVec2(0, Px(160)), true, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::TextUnformatted(kOutput.c_str());
+        if (bRunning)
+            ImGui::SetScrollHereY(1.0f);
+        ImGui::EndChild();
+    }
+    EndGroup("Grass maps");
+}
+
 static void DrawSettingsPage(const Page& akPage)
 {
     if (!g.bIniLoaded)
@@ -660,6 +761,11 @@ static void DrawSettingsPage(const Page& akPage)
                 Value(akPage.pSettings[i]) != akPage.pSettings[i].fDefault)
                 Store(akPage.pSettings[i], akPage.pSettings[i].fDefault);
     ImGui::EndDisabled();
+    if (!strcmp(akPage.pName, "Distant grass"))
+    {
+        ImGui::Dummy(ImVec2(0, Px(6)));
+        DrawBake();
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

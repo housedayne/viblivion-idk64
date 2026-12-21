@@ -603,6 +603,11 @@ public:
     HRESULT CreatePixelShader(const DWORD* pFunction, PixelShader** ppShader) override;
     HRESULT SetPixelShader(PixelShader* pShader) override;
     HRESULT GetPixelShader(PixelShader** ppShader) override;
+    HRESULT GetStreamSource(UINT StreamNumber, VertexBuffer** ppStreamData, UINT* pOffsetInBytes,
+                            UINT* pStride) override;
+    HRESULT GetIndices(IndexBuffer** ppIndexData) override;
+    HRESULT GetVertexShaderConstantF(UINT StartRegister, float* pConstantData, UINT Vector4fCount) override;
+    HRESULT GetPixelShaderConstantF(UINT StartRegister, float* pConstantData, UINT Vector4fCount) override;
     HRESULT SetPixelShaderConstantF(UINT StartRegister, const float* pConstantData, UINT Vector4fCount) override;
     HRESULT SetPixelShaderConstantI(UINT StartRegister, const int* pConstantData, UINT Vector4iCount) override;
     HRESULT SetPixelShaderConstantB(UINT StartRegister, const BOOL* pConstantData, UINT BoolCount) override;

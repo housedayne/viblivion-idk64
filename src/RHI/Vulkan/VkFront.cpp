@@ -689,6 +689,44 @@ HRESULT VulkanDevice::SetStreamSource(UINT StreamNumber, VertexBuffer* pStreamDa
     return D3D_OK;
 }
 
+HRESULT VulkanDevice::GetStreamSource(UINT StreamNumber, VertexBuffer** pp, UINT* pOffset, UINT* pStride)
+{
+    if (StreamNumber >= kMaxStreams || !pp || !pOffset || !pStride)
+        return D3DERR_INVALIDCALL;
+    *pp = m_kApi.vb[StreamNumber];
+    if (*pp)
+        (*pp)->AddRef();
+    *pOffset = m_kApi.vbOffset[StreamNumber];
+    *pStride = m_kApi.vbStride[StreamNumber];
+    return D3D_OK;
+}
+
+HRESULT VulkanDevice::GetIndices(IndexBuffer** pp)
+{
+    if (!pp)
+        return D3DERR_INVALIDCALL;
+    *pp = m_kApi.ib;
+    if (*pp)
+        (*pp)->AddRef();
+    return D3D_OK;
+}
+
+HRESULT VulkanDevice::GetVertexShaderConstantF(UINT s, float* p, UINT n)
+{
+    if (!p || s + n > 256)
+        return D3DERR_INVALIDCALL;
+    memcpy(p, &m_kApi.vsF[s][0], n * 16);
+    return D3D_OK;
+}
+
+HRESULT VulkanDevice::GetPixelShaderConstantF(UINT s, float* p, UINT n)
+{
+    if (!p || s + n > 224)
+        return D3DERR_INVALIDCALL;
+    memcpy(p, &m_kApi.psF[s][0], n * 16);
+    return D3D_OK;
+}
+
 HRESULT VulkanDevice::SetIndices(IndexBuffer* pIndexData)
 {
     API_TIMER;

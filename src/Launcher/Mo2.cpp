@@ -280,9 +280,9 @@ static std::vector<std::string> Lines(const fs::path& akFile)
 // The game has these plugins' commands or fixes built in.
 static bool IsBuiltIn(const std::string& akDll)
 {
-    for (const char* pName :
-         {"MenuQue.dll", "OBSE_Kyoma_MenuQue.dll", "EditorIDMapper.dll", "TerrainLODClamp.dll", "HUDFramework.dll",
-          "Blockhead.dll", "ForgetSpell.dll", "FasterSleepWait.dll", "obse_faster_sleep_wait.dll"})
+    for (const char* pName : {"MenuQue.dll", "OBSE_Kyoma_MenuQue.dll", "EditorIDMapper.dll", "TerrainLODClamp.dll",
+                              "HUDFramework.dll", "Blockhead.dll", "ForgetSpell.dll", "FasterSleepWait.dll",
+                              "obse_faster_sleep_wait.dll", "GrassLOD.dll", "SkyBSA.dll"})
         if (Same(akDll, pName))
             return true;
     return false;

@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Misc/Main.cpp).
+#ifdef VIBLIVION
+#include "GrassLOD/GrassLod.h"
+#endif
 #include "BSShared/BSAssert.h"
 #include "BSHavok/bhkAvoidBox.h"
 #include "BSHavok/bhkBlendController.h"
@@ -3045,6 +3048,9 @@ void Main::OnIdle()
     RenderThreadSync();
 #ifdef VIBLIVION_OBSE
     OBSEHooks::HUDPrepare();
+#ifdef VIBLIVION
+    grasslod::Prepare();
+#endif
 #endif
     BodyPose::BeginDraw(Main::WorldRootCamera());
     // A door's autosave runs from Swap's fade-in: on main, so the save sees no frame in flight and the watchdog
@@ -3647,6 +3653,8 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
         g_bRtSceneCull = false;
         RenderThreadRelease();
     }
+    if (!apDestination)
+        grasslod::Draw(pSceneCamera);  // distant grass, at the end of the world pass, before the first person arms
 #endif
     if (pSun)
         pSun->CalculateSunGlare(1);

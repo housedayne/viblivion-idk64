@@ -635,6 +635,13 @@ static const Setting kaHud[] = {
     {"Spell bar keys", S::KEY, "HUD", "iSpellBarKey10", "Slot 10", "", 11, 0, 0, nullptr, nullptr, {}, "bSpellBar"},
 };
 
+static const Setting kaGrass[] = {
+    {"Distant grass", S::TOGGLE, "Grass", "bGrassLOD", "Grass on distant land",
+     "Grass goes on beyond the game's own, out to 8 squares of land, as with GrassLOD. Shift+F9 turns it off in "
+     "the game, Shift+F5 reloads Data\\OBSE\\Plugins\\GrassLOD.ini, which has its other settings.",
+     1},
+};
+
 static const Setting kaFiles[] = {
     {"Mod files", S::TOGGLE, "Archive", "bModFilesWin", "Mod files always win, like in Skyrim",
      "Loose files beat every archive, and a plugin's .bsa beats the game's and those of plugins above it. No more "
@@ -819,7 +826,7 @@ const Page kaPages[] = {PAGE("Picture", kaPicture, false), PAGE("Controls", kaCo
                         PAGE("Combat", kaCombat, true),    PAGE("Physics", kaPhysics, true),
                         PAGE("World", kaWorld, true),      PAGE("HUD", kaHud, true),
                         PAGE("Menus", kaMenus, true),      PAGE("Characters", kaCharacters, true),
-                        PAGE("Files", kaFiles, true)};
+                        PAGE("Files", kaFiles, true),      PAGE("Distant grass", kaGrass, true)};
 const int kiPageCount = sizeof(kaPages) / sizeof(kaPages[0]);
 
 // Keyboard positions, as DirectInput numbers them.

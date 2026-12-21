@@ -363,6 +363,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(idk64-launcher PRIVATE ${SDL2_LIBRARIES} pthread dl)
 endif()
 
+# glodbake: makes the distant grass maps (src/GrassLOD) from the game's and mods' data. The launcher runs it.
+if(NOT WIN32 AND NOT NX)
+    find_package(ZLIB)
+    if(ZLIB_FOUND)
+        add_executable(glodbake ${SRC}/GrassLOD/baker/glodbake.cpp ${SRC}/GrassLOD/baker/platform.cpp)
+        set_target_properties(glodbake PROPERTIES CXX_STANDARD 17)
+        target_link_libraries(glodbake PRIVATE ZLIB::ZLIB)
+    endif()
+endif()
+
 # Build-time SPIR-V of the game's shader packages into VkShaders next to the binary, as build_x64.py does, so a first
 # launch compiles nothing. Needs the game data (VIBLIVION_GAME_DIR, default $OBLIVION_DIR); skipped without it.
 set(VIBLIVION_GAME_DIR "$ENV{OBLIVION_DIR}" CACHE PATH "game folder for the shader precompile")
