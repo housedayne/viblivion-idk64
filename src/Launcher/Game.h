@@ -29,6 +29,7 @@ std::filesystem::path StateFolder(); // the launcher's own settings and logs; cr
     // The folder that holds Data. Accepts Data itself or a file inside either.
 bool IsGameFolder(const std::filesystem::path& akFolder);
 std::filesystem::path NormalizeFolder(const std::filesystem::path& akPicked);
+std::vector<std::filesystem::path> SteamLibraries();
 std::vector<std::filesystem::path> FindGameFolders(); // likeliest first
 
     // 64-bit game programs: the launcher's own neighbour first, then those in the game folder.
@@ -44,7 +45,11 @@ Check CheckVulkan();
 
 bool IsRunning(const std::filesystem::path& akProgram);
 std::filesystem::path OutputLog(); // what the last game started from here printed
-pid_t Start(const std::filesystem::path& akGameFolder, const std::filesystem::path& akProgram, std::string& arError);
+// Whether this build can load mods from their own folders.
+bool KnowsMods(const std::filesystem::path& akProgram);
+// akModList: from mo2::WriteList, or empty.
+pid_t Start(const std::filesystem::path& akGameFolder, const std::filesystem::path& akProgram,
+            const std::filesystem::path& akModList, std::string& arError);
 
     // Copies the logs and Oblivion.ini into one archive and returns its path.
 std::filesystem::path CollectLogs(const std::filesystem::path& akGameFolder,

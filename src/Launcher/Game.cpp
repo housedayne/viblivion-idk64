@@ -2,6 +2,7 @@
 #include "Game.h"
 #include "IniFile.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
@@ -86,6 +87,36 @@ fs::path NormalizeFolder(const fs::path& akPicked)
     return akPicked;
 }
 
+std::vector<fs::path> SteamLibraries()
+{
+    std::vector<fs::path> kFound;
+    auto Add = [&](const fs::path& akFolder) {
+        std::error_code ec;
+        fs::path kReal = fs::canonical(akFolder, ec);
+        if (!ec && std::find(kFound.begin(), kFound.end(), kReal) == kFound.end())
+            kFound.push_back(kReal);
+    };
+    fs::path kHome = Env("HOME");
+    for (const char* pSteam :
+         {".local/share/Steam", ".steam/steam", ".steam/root", ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+          "snap/steam/common/.local/share/Steam"})
+    {
+        fs::path kSteam = kHome / pSteam;
+        Add(kSteam);
+        // Every library folder: lines of the form  "path"  "/mnt/games/SteamLibrary"
+        std::ifstream kFile(kSteam / "steamapps/libraryfolders.vdf");
+        for (std::string kLine; std::getline(kFile, kLine);)
+        {
+            size_t uiKey = kLine.find("\"path\"");
+            size_t uiStart = uiKey == std::string::npos ? uiKey : kLine.find('"', uiKey + 6);
+            size_t uiEnd = uiStart == std::string::npos ? uiStart : kLine.find('"', uiStart + 1);
+            if (uiEnd != std::string::npos)
+                Add(kLine.substr(uiStart + 1, uiEnd - uiStart - 1));
+        }
+    }
+    return kFound;
+}
+
 std::vector<fs::path> FindGameFolders()
 {
     std::vector<fs::path> kFound;
@@ -103,24 +134,8 @@ std::vector<fs::path> FindGameFolders()
     Add(ExeFolder());
     Add(fs::current_path(ec));
 
-    fs::path kHome = Env("HOME");
-    for (const char* pSteam :
-         {".local/share/Steam", ".steam/steam", ".steam/root", ".var/app/com.valvesoftware.Steam/.local/share/Steam",
-          "snap/steam/common/.local/share/Steam"})
-    {
-        fs::path kSteam = kHome / pSteam;
-        Add(kSteam / "steamapps/common/Oblivion");
-            // Every library folder: lines of the form  "path"  "/mnt/games/SteamLibrary"
-        std::ifstream kFile(kSteam / "steamapps/libraryfolders.vdf");
-        for (std::string kLine; std::getline(kFile, kLine);)
-        {
-            size_t uiKey = kLine.find("\"path\"");
-            size_t uiStart = uiKey == std::string::npos ? uiKey : kLine.find('"', uiKey + 6);
-            size_t uiEnd = uiStart == std::string::npos ? uiStart : kLine.find('"', uiStart + 1);
-            if (uiEnd != std::string::npos)
-                Add(fs::path(kLine.substr(uiStart + 1, uiEnd - uiStart - 1)) / "steamapps/common/Oblivion");
-        }
-    }
+    for (const fs::path& kLibrary : SteamLibraries())
+        Add(kLibrary / "steamapps/common/Oblivion");
     return kFound;
 }
 
@@ -300,7 +315,23 @@ bool IsRunning(const fs::path& akProgram)
 
 fs::path OutputLog() { return StateFolder() / "game-output.log"; }
 
-pid_t Start(const fs::path& akGameFolder, const fs::path& akProgram, std::string& arError)
+bool KnowsMods(const fs::path& akProgram)
+{
+    std::ifstream kFile(akProgram, std::ios::binary);
+    const std::string kName = "VIBLIVION_MODS";
+    std::string kPart(1 << 20, 0), kTail;
+    while (kFile)
+    {
+        kFile.read(&kPart[0], (std::streamsize)kPart.size());
+        std::string kText = kTail + kPart.substr(0, (size_t)kFile.gcount());
+        if (kText.find(kName) != std::string::npos)
+            return true;
+        kTail = kText.substr(kText.size() > kName.size() ? kText.size() - kName.size() : 0);
+    }
+    return false;
+}
+
+pid_t Start(const fs::path& akGameFolder, const fs::path& akProgram, const fs::path& akModList, std::string& arError)
 {
         // The child reports a failed chdir or exec through the pipe; a started game closes it.
     int aiPipe[2];
@@ -314,6 +345,10 @@ pid_t Start(const fs::path& akGameFolder, const fs::path& akProgram, std::string
     if (!iPid)
     {
         setsid(); // the game outlives the launcher
+        if (akModList.empty())
+            unsetenv("VIBLIVION_MODS");
+        else
+            setenv("VIBLIVION_MODS", akModList.c_str(), 1);
         int iLog = open(kLog.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
         int iNull = open("/dev/null", O_RDONLY);
         if (iLog >= 0)
@@ -358,9 +393,10 @@ fs::path CollectLogs(const fs::path& akGameFolder, const fs::path& akSettingsFol
     fs::create_directories(kFolder, ec);
     std::ofstream(kFolder / "report.txt") << akReport;
     for (const fs::path& kSource :
-         {OutputLog(), FindFile(akGameFolder, "RHI.log"), FindFile(akGameFolder, "obse.log"),
-          FindFile(akGameFolder, "exittrace.txt"), FindFile(akGameFolder, "VkValidation.log"),
-          FindFile(akSettingsFolder, "Oblivion.ini"), FindFile(akSettingsFolder, "RendererInfo.txt")})
+         {OutputLog(), StateFolder() / "mods.txt", StateFolder() / "plugins.txt", FindFile(akGameFolder, "RHI.log"),
+          FindFile(akGameFolder, "obse.log"), FindFile(akGameFolder, "exittrace.txt"),
+          FindFile(akGameFolder, "VkValidation.log"), FindFile(akSettingsFolder, "Oblivion.ini"),
+          FindFile(akSettingsFolder, "RendererInfo.txt")})
         if (!kSource.empty() && fs::exists(kSource, ec))
             fs::copy_file(kSource, kFolder / kSource.filename(), fs::copy_options::overwrite_existing, ec);
 

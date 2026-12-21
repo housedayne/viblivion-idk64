@@ -2197,6 +2197,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Port\Posix\ModFolders.cpp"
+				>
+			</File>
+			<File
 				RelativePath="Port\Posix\MainPosix.cpp"
 				>
 			</File>

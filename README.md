@@ -39,6 +39,8 @@ game data is included.
 - Finds your Oblivion folder and checks that the game can start.
 - Changes picture, control, camera, movement, combat and physics settings, and keeps a copy of your original Oblivion.ini.
 - Starts the game straight from the build folder, so nothing has to be copied into Oblivion's folder.
+- Plays with your [Mod Organizer 2](https://github.com/ModOrganizer2/modorganizer) mods: choose the MO2 folder and a
+  profile on the Mods page. See [Mods from MO2](#mods-from-mo2).
 - Collects the logs into one file when something goes wrong.
 
 Every addition can be turned off, in the launcher or in Oblivion.ini.
@@ -88,6 +90,19 @@ launcher's text size.
 To show your own picture at the top of the launcher, save it as `banner.bmp` in `build/linux-dev`.
 
 Every setting is listed in [docs/SETTINGS.md](docs/SETTINGS.md).
+
+## Mods from MO2
+
+The game on Linux can load mods from their own folders, without copying them into Data. On the launcher's **Mods** page,
+choose your Mod Organizer 2 folder (the one with `mods` and `profiles`) and a profile. Each time you press Play, the
+launcher reads that profile's mods, plugins and load order.
+
+- You still install and sort mods in MO2. The game never changes the mods; files it makes or changes in Data go to MO2's
+  overwrite folder.
+- If the profile has its own saves or ini file, those are used. Otherwise the ones of the Proton prefix MO2 is in are used,
+  or the game's usual ones when it isn't in one.
+- OBSE plugins (.dll) don't load. The Mods page names the mods that have them.
+- Root Builder mods, which put files next to the game program, aren't supported.
 
 ## Credits
 

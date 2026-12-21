@@ -3,6 +3,7 @@
 #include "Art.h"
 #include "Game.h"
 #include "IniFile.h"
+#include "Mo2.h"
 #include "Settings.h"
 
 #include "Fonts/Fonts.h"
@@ -64,6 +65,19 @@ struct App
     bool bIniLoaded = false;
     std::vector<Change> kChanges; // not yet written
 
+    // Mods from Mod Organizer 2.
+    bool bMods = false;
+    std::string kProfile;
+    mo2::Setup kSetup;
+    mo2::Profile kMods;
+    bool bSetup = false, bProfile = false; // what was read
+    std::string kModsError;
+    bool bKnowsMods = false;
+    fs::path kChecked; // the program bKnowsMods is about, at kCheckedTime
+    fs::file_time_type kCheckedTime;
+    std::vector<fs::path> kSetups; // found on this computer
+    char acMo2[1024] = "";
+
     pid_t iGame = 0;
     Uint32 uiStarted = 0;
     bool bRunning = false;
@@ -71,7 +85,8 @@ struct App
     std::string kNote; // one line under the title
     bool bNoteBad = false;
 
-    int iPage = -1; // -1 the start page, else kaPages
+    int iPage = -1; // -1 the start page, -2 mods, else kaPages
+    bool bPickMo2 = false; // what the folder picker is open for
     bool bSettingsOpen = false, bAdditionsOpen = false; // menu lines
     const Setting* pBinding = nullptr;
     char acFolder[1024] = "";
@@ -103,6 +118,9 @@ static void SaveConfig()
     g.kConfig.Set("Launcher", "GameFolder", g.kGameFolder.string());
     g.kConfig.Set("Launcher", "Program", g.kProgram.string());
     g.kConfig.Set("Launcher", "Zoom", acZoom);
+    g.kConfig.Set("Mods", "Use", g.bMods ? "1" : "0");
+    g.kConfig.Set("Mods", "MO2", g.kSetup.kFolder.string());
+    g.kConfig.Set("Mods", "Profile", g.kProfile);
     std::string kError;
     if (!g.kConfig.Save(game::StateFolder() / "launcher.ini", kError))
         Note(kError, true);
@@ -118,6 +136,31 @@ static bool LoadIni(IniFile& arIni)
     return !kDefault.empty() && arIni.Load(kDefault);
 }
 
+// The mods in use, read afresh: MO2 may have changed them.
+static void ReadMods()
+{
+    g.kModsError.clear();
+    if (!g.kSetup.kFolder.empty())
+    {
+        fs::path kFolder = g.kSetup.kFolder;
+        g.bSetup = mo2::Open(kFolder, g.kSetup, g.kModsError);
+        auto& rNames = g.kSetup.kProfileNames;
+        if (g.bSetup && std::find(rNames.begin(), rNames.end(), g.kProfile) == rNames.end())
+            g.kProfile = g.kSetup.kSelected;
+    }
+    g.bProfile = g.bSetup && mo2::LoadProfile(g.kSetup, g.kProfile, g.kMods, g.kModsError);
+    std::error_code ec;
+    fs::file_time_type kTime = fs::last_write_time(g.kProgram, ec);
+    if (g.bSetup && (g.kChecked != g.kProgram || g.kCheckedTime != kTime))
+    {
+        g.bKnowsMods = game::KnowsMods(g.kProgram);
+        g.kChecked = g.kProgram;
+        g.kCheckedTime = kTime;
+    }
+}
+
+static bool UsesMods() { return g.bMods && g.bProfile; }
+
 static void Refresh()
 {
     g.kPrograms = game::FindPrograms(g.kGameFolder);
@@ -125,6 +168,15 @@ static void Refresh()
         g.kProgram = g.kPrograms.empty() ? fs::path() : g.kPrograms[0];
     g.kSettingsFolder =
         game::IsGameFolder(g.kGameFolder) ? game::SettingsFolder(g.kGameFolder, g.kProgram) : fs::path();
+    ReadMods();
+    if (UsesMods() && !g.kSettingsFolder.empty())
+    {
+        // As in MO2: the profile's own ini when it has one, else the ini of the prefix MO2 runs in.
+        if (!g.kMods.kIni.empty())
+            g.kSettingsFolder = g.kMods.kIni.parent_path();
+        else if (!g.kSetup.kUserFolder.empty())
+            g.kSettingsFolder = g.kSetup.kUserFolder;
+    }
     g.bIniLoaded = !g.kSettingsFolder.empty() && LoadIni(g.kIni);
     g.kChecks = game::CheckFiles(g.kGameFolder, g.kProgram, g.kSettingsFolder);
     g.bRunning = game::IsRunning(g.kProgram);
@@ -363,10 +415,11 @@ static void DrawSettingsPage(const Page& akPage)
 // ---------------------------------------------------------------------------------------------------------------------
 // Start page
 
-static void PickFolder()
+static void PickFolder(bool abMo2)
 {
     if (g.bPicking.exchange(true))
         return;
+    g.bPickMo2 = abMo2;
     std::thread([] {
         std::string kResult;
         FILE* p = popen("{ command -v kdialog >/dev/null && kdialog --title 'Oblivion folder' "
@@ -399,6 +452,9 @@ static std::string Report()
     for (const game::Check& kCheck : g.kChecks)
         Add(kCheck);
     Add(g.kVulkan);
+    if (UsesMods())
+        k += "Mods: MO2 profile " + g.kProfile + " in " + g.kSetup.kFolder.string() + ", " +
+             std::to_string(g.kMods.kMods.size()) + " mods, " + std::to_string(g.kMods.kPlugins.size()) + " plugins\n";
     return k + "Last message: " + g.kNote + "\n";
 }
 
@@ -443,7 +499,7 @@ static void DrawStartPage()
     ImGui::SameLine();
     ImGui::BeginDisabled(g.bPicking);
     if (ImGui::Button("Choose...", ImVec2(fButton, 0)))
-        PickFolder();
+        PickFolder(false);
     ImGui::EndDisabled();
 
     if (g.kPrograms.size() > 1)
@@ -493,6 +549,162 @@ static void DrawStartPage()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Mods page
+
+static void SetMo2Folder(const fs::path& akPicked)
+{
+    mo2::Setup kSetup;
+    std::string kError;
+    if (!mo2::Open(akPicked, kSetup, kError))
+    {
+        Note(kError, true);
+        return;
+    }
+    g.kSetup = kSetup;
+    g.kProfile = kSetup.kSelected;
+    g.bMods = true;
+    snprintf(g.acMo2, sizeof(g.acMo2), "%s", kSetup.kFolder.c_str());
+    Refresh();
+    SaveConfig();
+    Note("Using the MO2 profile " + g.kProfile);
+}
+
+static std::string Count(size_t auiCount, const char* apOne, const char* apMany)
+{
+    return std::to_string(auiCount) + " " + (auiCount == 1 ? apOne : apMany);
+}
+
+static void DrawModsPage()
+{
+    Heading("Mod Organizer 2");
+    ImGui::TextWrapped("Plays with the mods, plugins and load order of an MO2 profile. Install and sort mods in MO2 as "
+                       "usual; they are read again each time you press Play.");
+    ImGui::Dummy(ImVec2(0, Px(4)));
+    float fButton = Px(110);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - fButton - ImGui::GetStyle().ItemSpacing.x);
+    if (ImGui::InputTextWithHint("##mo2", "The MO2 folder, with mods and profiles in it", g.acMo2, sizeof(g.acMo2),
+                                 ImGuiInputTextFlags_EnterReturnsTrue))
+        SetMo2Folder(g.acMo2);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(g.bPicking);
+    if (ImGui::Button("Choose...##mo2", ImVec2(fButton, 0)))
+        PickFolder(true);
+    ImGui::EndDisabled();
+
+    if (!g.bSetup)
+    {
+        if (!g.kModsError.empty())
+            DrawCheck({game::Check::FAILED, g.kModsError, ""});
+        if (!g.kSetups.empty())
+        {
+            ImGui::Dummy(ImVec2(0, Px(10)));
+            Heading("Found on this computer");
+            for (const fs::path& k : g.kSetups)
+                if (ImGui::Button(k.c_str()))
+                {
+                    SetMo2Folder(k);
+                    break;
+                }
+        }
+        return;
+    }
+
+    ImGui::Dummy(ImVec2(0, Px(6)));
+    ImGui::BeginDisabled(g.bRunning);
+    if (ImGui::Checkbox("Play with mods", &g.bMods))
+    {
+        Refresh();
+        SaveConfig();
+    }
+    ImGui::SameLine(0, Px(30));
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Profile");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##profile", g.kProfile.c_str()))
+    {
+        for (const std::string& k : g.kSetup.kProfileNames)
+            if (ImGui::Selectable(k.c_str(), k == g.kProfile))
+            {
+                g.kProfile = k;
+                Refresh();
+                SaveConfig();
+                break;
+            }
+        ImGui::EndCombo();
+    }
+    ImGui::EndDisabled();
+    ImGui::Dummy(ImVec2(0, Px(6)));
+    if (!g.bProfile)
+    {
+        DrawCheck({game::Check::FAILED, g.kModsError, ""});
+        return;
+    }
+
+    ImGui::BeginDisabled(!g.bMods);
+    std::string kMissing, kDll;
+    size_t uiMissing = 0, uiDll = 0;
+    for (const mo2::Mod& k : g.kMods.kMods)
+    {
+        if (k.bMissing)
+            kMissing += (uiMissing++ ? ", " : "") + k.kName;
+        if (k.bDll)
+            kDll += (uiDll++ ? ", " : "") + k.kName;
+    }
+    if (!g.bKnowsMods)
+        DrawCheck({game::Check::FAILED, "This build of the game is too old for mods",
+                   "Build the newest one: git pull, then cmake --build build/linux-dev"});
+    DrawCheck({game::Check::OK,
+               Count(g.kMods.kMods.size() - uiMissing, "mod", "mods") + " and " +
+                   Count(g.kMods.kPlugins.size(), "plugin", "plugins") + " are on",
+               ""});
+    if (uiMissing)
+        DrawCheck(
+            {game::Check::WARNING, Count(uiMissing, "mod isn't", "mods aren't") + " in the mods folder", kMissing});
+    if (uiDll)
+        DrawCheck({game::Check::WARNING, Count(uiDll, "mod has", "mods have") + " an OBSE plugin (.dll)",
+                   "The 64-bit game can't load those, so these may not work or only in part: " + kDll});
+    fs::path kSaves = g.kSettingsFolder / "Saves";
+    if (!g.kMods.kSaves.empty())
+        kSaves = g.kMods.kSaves;
+    else if (!g.kSetup.kUserFolder.empty())
+        kSaves = g.kSetup.kUserFolder / "Saves";
+    else if (!g.kMods.kIni.empty())
+        kSaves = game::SettingsFolder(g.kGameFolder, g.kProgram) / "Saves";
+    if (g.bMods)
+        DrawCheck({game::Check::OK, "Saves and settings in use",
+                   "Saves: " + kSaves.string() + "\nSettings: " + g.kSettingsFolder.string()});
+
+    ImGui::Dummy(ImVec2(0, Px(8)));
+    Heading("Mods");
+    ImGui::PushStyleColor(ImGuiCol_Text, kFaded);
+    ImGui::TextWrapped("Lower ones replace the files of those above them, as in MO2.");
+    ImGui::PopStyleColor();
+    auto Line = [](size_t auiNumber, const std::string& akName, bool abMark) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kFaded);
+        ImGui::Text("%d", (int)auiNumber);
+        ImGui::PopStyleColor();
+        ImGui::SameLine(Px(44));
+        if (abMark)
+            ImGui::PushStyleColor(ImGuiCol_Text, kOchre);
+        ImGui::TextWrapped("%s", akName.c_str());
+        if (abMark)
+            ImGui::PopStyleColor();
+    };
+    size_t uiCount = g.kMods.kMods.size();
+    for (size_t i = 0; i < uiCount; ++i)
+    {
+        const mo2::Mod& k = g.kMods.kMods[uiCount - 1 - i];
+        Line(i + 1, k.kName, k.bMissing || k.bDll);
+    }
+    ImGui::Dummy(ImVec2(0, Px(12)));
+    Heading("Plugins, in load order");
+    for (size_t i = 0; i < g.kMods.kPlugins.size(); ++i)
+        Line(i + 1, g.kMods.kPlugins[i], false);
+    ImGui::EndDisabled();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Banner, layout
 
 static bool CanPlay()
@@ -514,7 +726,30 @@ static void Play()
     g.bRunning = game::IsRunning(g.kProgram);
     if (g.bRunning)
         return;
-    g.iGame = game::Start(g.kGameFolder, g.kProgram, kError);
+    fs::path kList;
+    if (g.bMods)
+    {
+        Refresh();
+        if (!g.bProfile || !g.bKnowsMods)
+        {
+            Note(g.bProfile ? "This build is too old for mods" : "The mods couldn't be read; see the Mods page", true);
+            g.iPage = -2;
+            return;
+        }
+        // The game finds its ini and saves by its own rules, so whatever differs from them is named.
+        fs::path kOwn = game::SettingsFolder(g.kGameFolder, g.kProgram);
+        fs::path kIni = g.kSettingsFolder == kOwn ? fs::path() : game::FindFile(g.kSettingsFolder, "Oblivion.ini");
+        fs::path kSaves = g.kMods.kSaves;
+        if (kSaves.empty() && !g.kSetup.kUserFolder.empty() && g.kSetup.kUserFolder != kOwn)
+            kSaves = g.kSetup.kUserFolder / "Saves";
+        kList = mo2::WriteList(g.kSetup, g.kMods, kIni, kSaves, game::StateFolder(), kError);
+        if (kList.empty())
+        {
+            Note(kError, true);
+            return;
+        }
+    }
+    g.iGame = game::Start(g.kGameFolder, g.kProgram, kList, kError);
     if (g.iGame < 0)
     {
         g.iGame = 0;
@@ -602,8 +837,10 @@ static void DrawNav()
             if (kaPages[i].bAddition == abAdditions && NavButton(kaPages[i].pName, iPage == i, aiLevel))
                 g.iPage = i;
     };
-    if (NavButton("Start", iPage < 0))
+    if (NavButton("Start", iPage == -1))
         g.iPage = -1;
+    if (NavButton("Mods", iPage == -2))
+        g.iPage = -2;
     NavButton("Settings", iPage >= 0 && !g.bSettingsOpen, 0, &g.bSettingsOpen);
     if (g.bSettingsOpen)
     {
@@ -675,7 +912,9 @@ static void DrawWindow()
     ImGui::PushItemWidth(-Px(18));
     ImGui::BeginChild("inner", {ImGui::GetContentRegionAvail().x - Px(18), 0},
                       ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened);
-    if (g.iPage < 0)
+    if (g.iPage == -2)
+        DrawModsPage();
+    else if (g.iPage < 0)
         DrawStartPage();
     else
         DrawSettingsPage(kaPages[g.iPage]);
@@ -833,6 +1072,13 @@ int main(int, char**)
             g.kGameFolder = kFolders[0];
     }
     snprintf(g.acFolder, sizeof(g.acFolder), "%s", g.kGameFolder.c_str());
+    g.bMods = g.kConfig.Get("Mods", "Use", kValue) && kValue == "1";
+    g.kConfig.Get("Mods", "Profile", g.kProfile);
+    if (g.kConfig.Get("Mods", "MO2", kValue) && !kValue.empty())
+        g.kSetup.kFolder = kValue;
+    else
+        g.kSetups = mo2::FindSetups();
+    snprintf(g.acMo2, sizeof(g.acMo2), "%s", g.kSetup.kFolder.c_str());
     Refresh();
 
     int iFrames = 3;  // the interface needs a few frames to settle after any input
@@ -847,7 +1093,10 @@ int main(int, char**)
                 bQuit = true;
             if (kEvent.type == SDL_DROPFILE)
             {
-                SetGameFolder(kEvent.drop.file);
+                if (g.iPage == -2)
+                    SetMo2Folder(kEvent.drop.file);
+                else
+                    SetGameFolder(kEvent.drop.file);
                 SDL_free(kEvent.drop.file);
             }
             if (kEvent.type == SDL_WINDOWEVENT && kEvent.window.event == SDL_WINDOWEVENT_FOCUS_GAINED &&
@@ -860,7 +1109,10 @@ int main(int, char**)
             std::lock_guard<std::mutex> kGuard(g.kPickLock);
             if (!g.kPicked.empty())
             {
-                SetGameFolder(g.kPicked);
+                if (g.bPickMo2)
+                    SetMo2Folder(g.kPicked);
+                else
+                    SetGameFolder(g.kPicked);
                 g.kPicked.clear();
             }
         }

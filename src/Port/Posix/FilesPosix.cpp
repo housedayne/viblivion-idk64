@@ -6,6 +6,7 @@
 
 #include "Port/Win32Compat.h"
 #include "Port/Posix/HandlePosix.h"
+#include "Port/Posix/ModFolders.h"
 #include "Port/PortLog.h"
 #include <dirent.h>
 #include <fnmatch.h>
@@ -181,6 +182,15 @@ namespace
         // Drive letters ("C:/...") only reach here from data written on Windows; drop them.
         if (kIn.size() >= 2 && kIn[1] == ':' && isalpha((unsigned char)kIn[0]))
             kIn.erase(0, 2);
+        if (port::mods::Active())
+        {
+            std::string kReal;
+            port::mods::Entry kEntry;
+            if (port::mods::Redirect(kIn, kReal))
+                kIn = kReal;
+            else if (port::mods::Relative(kIn, kReal))
+                return port::mods::Find(kReal, kEntry) ? kEntry.kReal : *g_pDataRoot + "/" + kReal;
+        }
         std::string kOut;
         size_t i = 0;
         if (!kIn.empty() && kIn[0] == '/')
@@ -220,6 +230,51 @@ namespace
             kOut = ".";
         return kOut;
     }
+
+    std::string Slashes(const char* apPath)
+    {
+        std::string k(apPath);
+        for (char& c : k)
+            if (c == '\\')
+                c = '/';
+        return k;
+    }
+
+    // Resolve for a file about to be made or changed: with mod folders, one that is not the mods' own copy.
+    std::string ResolveForWriting(const char* apPath, bool abKeep)
+    {
+        std::string kRelative;
+        if (port::mods::Relative(Slashes(apPath), kRelative) && !kRelative.empty())
+            return port::mods::ForWriting(kRelative, abKeep);
+        return Resolve(apPath);
+    }
+
+    // After a file or folder was made, changed or deleted.
+    void PathChanged(const char* apPath, const char* apResolved, bool abExists)
+    {
+        std::string kRelative;
+        if (port::mods::Relative(Slashes(apPath), kRelative))
+            port::mods::Changed(kRelative);
+        else
+            CacheUpdate(apResolved, abExists);
+    }
+
+    bool MayDelete(const char* apPath)
+    {
+        std::string kRelative;
+        return !port::mods::Relative(Slashes(apPath), kRelative) || port::mods::MayDelete(kRelative);
+    }
+
+    // stat with the times the game should see.
+    int Stat(const char* apPath, const std::string& akResolved, struct stat* apStat)
+    {
+        int r = stat(akResolved.c_str(), apStat);
+        std::string kRelative;
+        port::mods::Entry kEntry;
+        if (!r && port::mods::Relative(Slashes(apPath), kRelative) && port::mods::Find(kRelative, kEntry))
+            port::mods::ReportTime(kRelative, kEntry, apStat->st_mtim);
+        return r;
+    }
 }
 
 namespace port
@@ -247,10 +302,23 @@ namespace port
 
     int MakeDirectory(const char* apPath)
     {
-        const char* p = ResolvePathTemp(apPath);
-        int r = mkdir(p, 0755);
+        std::string kPath = ResolveForWriting(apPath, false);
+        int r = mkdir(kPath.c_str(), 0755);
         if (!r)
-            CacheUpdate(p, true);
+            PathChanged(apPath, kPath.c_str(), true);
+        return r;
+    }
+
+    int StatFile(const char* apPath, struct stat* apStat) { return Stat(apPath, Resolve(apPath), apStat); }
+
+    int RemoveFile(const char* apPath)
+    {
+        std::string kPath = Resolve(apPath);
+        int r = -1;
+        if (!MayDelete(apPath))
+            errno = EACCES;
+        else if (!(r = unlink(kPath.c_str())))
+            PathChanged(apPath, kPath.c_str(), false);
         return r;
     }
 
@@ -259,17 +327,21 @@ namespace port
     void IndexDataFolder()
     {
         if (!g_pDataRoot)
+        {
             g_pDataRoot = new std::string(Resolve("Data"));
+            mods::Load(getenv("VIBLIVION_MODS"), *g_pDataRoot);
+        }
     }
 
     FILE* OpenFile(const char* apPath, const char* apMode)
     {
         if (!apPath)
             return 0;
-        const char* p = ResolvePathTemp(apPath);
-        FILE* f = __real_fopen(p, apMode);
-        if (f && (strchr(apMode, 'w') || strchr(apMode, 'a')))
-            CacheUpdate(p, true);
+        bool bWrites = strpbrk(apMode, "wa+") != 0;
+        std::string kPath = bWrites ? ResolveForWriting(apPath, !strchr(apMode, 'w')) : Resolve(apPath);
+        FILE* f = __real_fopen(kPath.c_str(), apMode);
+        if (f && bWrites)
+            PathChanged(apPath, kPath.c_str(), true);
         return f;
     }
 }
@@ -316,7 +388,11 @@ namespace
 HANDLE CreateFileA(LPCSTR lpFileName, DWORD dwDesiredAccess, DWORD, LPSECURITY_ATTRIBUTES, DWORD dwCreationDisposition,
                    DWORD dwFlagsAndAttributes, HANDLE)
 {
-    const char* p = port::ResolvePathTemp(lpFileName);
+    const bool bWrites = (dwDesiredAccess & (GENERIC_WRITE | GENERIC_ALL)) || (dwCreationDisposition != OPEN_EXISTING);
+    const std::string kPath = bWrites ? ResolveForWriting(lpFileName, dwCreationDisposition != CREATE_ALWAYS &&
+                                                                          dwCreationDisposition != TRUNCATE_EXISTING)
+                                      : Resolve(lpFileName);
+    const char* p = kPath.c_str();
     int iFlags = (dwDesiredAccess & (GENERIC_WRITE | GENERIC_ALL)) ? ((dwDesiredAccess & (GENERIC_READ | GENERIC_ALL)) ? O_RDWR : O_WRONLY)
                                                                   : O_RDONLY;
     switch (dwCreationDisposition)
@@ -344,8 +420,8 @@ HANDLE CreateFileA(LPCSTR lpFileName, DWORD dwDesiredAccess, DWORD, LPSECURITY_A
     File* f = new File(fd);
     f->kPath = p;
     f->bDeleteOnClose = (dwFlagsAndAttributes & FILE_FLAG_DELETE_ON_CLOSE) != 0;
-    if (!bExisted)
-        CacheUpdate(p, true);
+    if (!bExisted || (bWrites && port::mods::Active()))
+        PathChanged(lpFileName, p, true);
     // OPEN_ALWAYS and CREATE_ALWAYS report an existing file this way.
     SetLastError(bExisted && (dwCreationDisposition == OPEN_ALWAYS || dwCreationDisposition == CREATE_ALWAYS)
                  ? ERROR_ALREADY_EXISTS : ERROR_SUCCESS);
@@ -563,7 +639,7 @@ BOOL GetFileAttributesExA(LPCSTR lpFileName, GET_FILEEX_INFO_LEVELS, LPVOID lpFi
 {
     const char* p = port::ResolvePathTemp(lpFileName);
     struct stat s;
-    if (stat(p, &s))
+    if (Stat(lpFileName, p, &s))
     {
         port::SetErrorFromErrno(errno);
         return FALSE;
@@ -598,6 +674,8 @@ namespace
         std::string kDir;
         std::vector<std::string> kNames;
         std::vector<unsigned char> kTypes;   // d_type of each name
+        std::vector<port::mods::Entry> kMods;  // with mod folders, where each name is
+        std::string kRelative;  // and the folder's place in Data
         size_t uiNext;
         bool bBasic;   // FindExInfoBasic: name and directory flag only, no stat when d_type answers
         Find() : uiNext(0), bBasic(false) { iType = port::kFind; }
@@ -608,6 +686,7 @@ namespace
         while (f->uiNext < f->kNames.size())
         {
             const unsigned char ucType = f->kTypes[f->uiNext];
+            const port::mods::Entry* pMod = f->kMods.empty() ? 0 : &f->kMods[f->uiNext];
             const std::string& n = f->kNames[f->uiNext++];
             if (f->bBasic && (ucType == DT_DIR || ucType == DT_REG))
             {
@@ -616,10 +695,12 @@ namespace
                 snprintf(d->cFileName, sizeof(d->cFileName), "%s", n.c_str());
                 return true;
             }
-            std::string kFull = f->kDir + "/" + n;
+            std::string kFull = pMod ? pMod->kReal : f->kDir + "/" + n;
             struct stat s;
             if (stat(kFull.c_str(), &s))
                 continue;
+            if (pMod)
+                port::mods::ReportTime(f->kRelative.empty() ? n : f->kRelative + "/" + n, *pMod, s.st_mtim);
             memset(d, 0, sizeof(*d));
             d->dwFileAttributes = Attributes(s, n.c_str());
             port::UnixToFileTime(s.st_mtim.tv_sec, s.st_mtim.tv_nsec, &d->ftCreationTime);
@@ -649,6 +730,26 @@ namespace
         Find* f = new Find;
         f->kDir = kDir.empty() ? std::string(".") : Resolve(kDir.c_str());
         bool bWild = kPattern.find_first_of("*?") != std::string::npos;
+        if (!kDir.empty() && port::mods::Relative(kDir, f->kRelative))
+        {
+            std::vector<port::mods::Entry> kAll;
+            if (!port::mods::List(f->kRelative, kAll))
+            {
+                delete f;
+                return 0;
+            }
+            for (const char* pDots : {".", ".."})
+                kAll.push_back({pDots, f->kDir, DT_DIR, true});
+            for (const port::mods::Entry& k : kAll)
+                if (bWild ? !fnmatch(kPattern.c_str(), k.kName.c_str(), FNM_CASEFOLD)
+                          : !strcasecmp(kPattern.c_str(), k.kName.c_str()))
+                {
+                    f->kNames.push_back(k.kName);
+                    f->kTypes.push_back(k.ucType);
+                    f->kMods.push_back(k);
+                }
+            return f;
+        }
         if (UnderData(f->kDir))
         {
             std::lock_guard<std::mutex> kFind(g_kFindLock);
@@ -791,43 +892,46 @@ int _findclose(intptr_t handle) { return FindClose((HANDLE)handle) ? 0 : -1; }
 // Folders and whole files
 BOOL CreateDirectoryA(LPCSTR lpPathName, LPSECURITY_ATTRIBUTES)
 {
-    const char* p = port::ResolvePathTemp(lpPathName);
-    if (mkdir(p, 0755))
+    const std::string kPath = ResolveForWriting(lpPathName, false);
+    if (mkdir(kPath.c_str(), 0755))
     {
         port::SetErrorFromErrno(errno);
         return FALSE;
     }
-    CacheUpdate(p, true);
+    PathChanged(lpPathName, kPath.c_str(), true);
     return TRUE;
 }
 
 BOOL RemoveDirectoryA(LPCSTR lpPathName)
 {
     const char* p = port::ResolvePathTemp(lpPathName);
+    if (!MayDelete(lpPathName))
+    {
+        SetLastError(ERROR_ACCESS_DENIED);
+        return FALSE;
+    }
     if (rmdir(p))
     {
         port::SetErrorFromErrno(errno);
         return FALSE;
     }
-    CacheUpdate(p, false);
+    PathChanged(lpPathName, p, false);
     return TRUE;
 }
 
 BOOL DeleteFileA(LPCSTR lpFileName)
 {
-    const char* p = port::ResolvePathTemp(lpFileName);
-    if (unlink(p))
+    if (port::RemoveFile(lpFileName))
     {
         port::SetErrorFromErrno(errno);
         return FALSE;
     }
-    CacheUpdate(p, false);
     return TRUE;
 }
 
 BOOL CopyFileA(LPCSTR lpExistingFileName, LPCSTR lpNewFileName, BOOL bFailIfExists)
 {
-    std::string kFrom = Resolve(lpExistingFileName), kTo = Resolve(lpNewFileName);
+    std::string kFrom = Resolve(lpExistingFileName), kTo = ResolveForWriting(lpNewFileName, false);
     int in = open(kFrom.c_str(), O_RDONLY | O_CLOEXEC);
     if (in < 0)
     {
@@ -859,13 +963,18 @@ BOOL CopyFileA(LPCSTR lpExistingFileName, LPCSTR lpNewFileName, BOOL bFailIfExis
     }
     close(in);
     close(out);
-    CacheUpdate(kTo.c_str(), true);
+    PathChanged(lpNewFileName, kTo.c_str(), true);
     return bOk;
 }
 
 BOOL MoveFileExA(LPCSTR lpExistingFileName, LPCSTR lpNewFileName, DWORD dwFlags)
 {
-    std::string kFrom = Resolve(lpExistingFileName), kTo = Resolve(lpNewFileName);
+    if (!MayDelete(lpExistingFileName))
+    {
+        SetLastError(ERROR_ACCESS_DENIED);
+        return FALSE;
+    }
+    std::string kFrom = Resolve(lpExistingFileName), kTo = ResolveForWriting(lpNewFileName, false);
     if (!(dwFlags & MOVEFILE_REPLACE_EXISTING) && !access(kTo.c_str(), F_OK))
     {
         SetLastError(ERROR_ALREADY_EXISTS);
@@ -880,8 +989,8 @@ BOOL MoveFileExA(LPCSTR lpExistingFileName, LPCSTR lpNewFileName, DWORD dwFlags)
         port::SetErrorFromErrno(errno);
         return FALSE;
     }
-    CacheUpdate(kFrom.c_str(), false);
-    CacheUpdate(kTo.c_str(), true);
+    PathChanged(lpExistingFileName, kFrom.c_str(), false);
+    PathChanged(lpNewFileName, kTo.c_str(), true);
     return TRUE;
 }
 

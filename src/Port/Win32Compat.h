@@ -47,6 +47,8 @@ namespace port
     // Marks the Data folder below the working directory as read-only for the lookup cache (call once at startup).
     void IndexDataFolder();
     FILE* OpenFile(const char* apPath, const char* apMode);
+    int StatFile(const char* apPath, struct stat* apStat);  // stat, with load order dates for plugins (ModFolders.h)
+    int RemoveFile(const char* apPath);  // unlink, but never a mod's own file
 }
 // fopen resolves the path like every other file call.
 #ifdef __APPLE__
@@ -1006,7 +1008,7 @@ SHORT GetKeyState(int vKey);
 #define _getcwd getcwd
 #define _chdir(p) chdir(port::ResolvePathTemp(p))
 #define _rmdir(p) rmdir(port::ResolvePathTemp(p))
-#define _unlink(p) unlink(port::ResolvePathTemp(p))
+#define _unlink(p) port::RemoveFile(p)
 #define _mkdir(p) port::MakeDirectory(p)
 #define _access(p, m) access(port::ResolvePathTemp(p), (m))
 #define _getpid getpid
@@ -1032,7 +1034,7 @@ SHORT GetKeyState(int vKey);
 #define _S_IFREG S_IFREG
 #ifdef __cplusplus
 struct _stat : public stat {};
-inline int _stat(const char* p, struct _stat* s) { return stat(port::ResolvePathTemp(p), s); }
+inline int _stat(const char* p, struct _stat* s) { return port::StatFile(p, s); }
 #endif
 #define _stat32 _stat
 #define _stat64 _stat
