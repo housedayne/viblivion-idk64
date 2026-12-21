@@ -75,7 +75,7 @@ static SInt32 CountFocusable(Tile* apTile)
 }
 
 // B on a message box of one button (the 360 XML gives message boxes no B): that button, as A.
-static Interface::enumGamepadButtons BackButton(Interface::enumGamepadButtons aeButton)
+Interface::enumGamepadButtons GamepadUI::BackButton(Interface::enumGamepadButtons aeButton)
 {
     if (aeButton != Interface::eButtonB)
         return aeButton;

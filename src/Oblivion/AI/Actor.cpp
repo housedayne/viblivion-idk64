@@ -114,6 +114,7 @@
 #include <math.h>
 #include <mbstring.h>
 #include <new>
+#include "Oblivion/AI/Dismember.h"
 #include "Oblivion/AI/Actor.h"
 #include "Oblivion/AI/ArrowProjectile.h"
 #include "Oblivion/AI/BaseProcess.h"
@@ -14501,6 +14502,9 @@ void Actor::Kill(Actor* apAttacker, float afDamage)
             pCurrentProcess->SetRunOncePackage(0);
             pCurrentProcess->pCurrentPackage = 0;
         }
+#ifdef VIBLIVION
+        Dismember::OnKill(this, apAttacker, afDamage);
+#endif
         if (CombatController::GetShowVerboseMessages())
             Interface::PrintLine("%.20s is dead!", GetFullName());
     }

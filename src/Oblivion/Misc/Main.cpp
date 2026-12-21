@@ -67,6 +67,7 @@
 #include "Gamebryo2.0/CORELIBS/NiDX9Renderer/NiDX9VBManager.h"
 #endif
 #include "Gamebryo2.0/CORELIBS/NiDX9Renderer/NiDX9TextureData.h"
+#include "Oblivion/AI/BodyPose.h"
 #include "Oblivion/Misc/controls.h"
 #include "BSHavok/bhkUtilFunctions.h"
 #include "BSShader/BSShader.h"
@@ -3038,6 +3039,7 @@ void Main::OnIdle()
 #ifdef VIBLIVION
     FpsUnlock::ProfMark(7);  // ui: debug text, Interface idle, loading-after-wait
     RenderThreadSync();
+    BodyPose::BeginDraw();
     // A door's autosave runs from Swap's fade-in: on main, so the save sees no frame in flight and the watchdog
     // doesn't take a slow one for a hang.
     if (!FpsUnlock::bOptRenderThread || Interface::GetMenuMode() || Interface::GetLoadingMenuVisible()
@@ -3045,6 +3047,7 @@ void Main::OnIdle()
 #endif
     Swap();
 #ifdef VIBLIVION
+    BodyPose::EndDraw();   // the render thread has culled the scene by now
     FpsUnlock::ProfMark(8);  // render: Swap (world render + present)
 #endif
 #ifdef VIBLIVION

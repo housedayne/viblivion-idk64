@@ -5,6 +5,7 @@
 
 #ifdef VIBLIVION_SDL
 #include "Types.h"
+#include "Oblivion/Interface/Interface.h"
 
 class InterfaceManager;
 class Tile;
@@ -14,6 +15,8 @@ namespace GamepadUI
     // Menu mode, each frame: the front menu's DoGamepad poll, then the pad's presses, with d-pad and left stick
     // repeat, as DoGamepadEvent calls. Does nothing while the keyboard and mouse were used last.
     void Dispatch(InterfaceManager* apManager);
+    // B, or A on a message box of one button.
+    Interface::enumGamepadButtons BackButton(Interface::enumGamepadButtons aeButton);
     // SDL joystick button index to the corresponding XGamePad button.
     SInt32 PadButton(UInt8 button);
     // Spatial navigation for tiles without an xup/xdown/xleft/xright trait (mod and replacement menus, PC-only

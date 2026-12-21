@@ -119,6 +119,7 @@
 #include "Oblivion/Interface/FaderManager.h"
 #include "Oblivion/Interface/Font.h"
 #include "Oblivion/Interface/GamepadUI.h"
+#include "Oblivion/Interface/KeyboardNav.h"
 #include "Oblivion/Interface/PadKeyboardMenu.h"
 #include "Oblivion/Interface/InterfaceManager.h"
 #include "Oblivion/Interface/LockPickMenu.h"
@@ -728,6 +729,11 @@ extern SettingT<INISettingCollection> fKeyRepeatTime;
 // GLOBAL PC1.2.1 0x00B135B8 XB1.2.1 ? PC1.2 0x00B135B8 PC1.1 0x00AFAAE8 PC1.0 0x00AE1598 XB1.0 ?. Name src: OR PDB
 extern SettingT<INISettingCollection> fKeyRepeatInterval;
 
+#ifdef VIBLIVION_SDL  // the letter keys of KeyboardNav repeat too
+#define NAV_NOT_HELD(dir) && !KeyboardNav::DirectionHeld(KeyboardNav::dir)
+#else
+#define NAV_NOT_HELD(dir)
+#endif
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x0057DC60 XB1.2.1 ? PC1.2 0x0057DB90 PC1.1 0x00570B90 PC1.0 0x00570DA0 XB1.0 ?.
 SInt32 InterfaceManager::GetRepeatingKey(float afSpeedMod)
@@ -735,10 +741,10 @@ SInt32 InterfaceManager::GetRepeatingKey(float afSpeedMod)
     UInt32 uiNow = appTimer.GetTime();
     if (!(fKeyRepeatTime.uValue.f < 0.0f))
     {
-        if ((iRepeatingKey == 0x80000001 && !appMain->GetControls()->GetKeyboardButton(0xCB, 0))
-            || (this->iRepeatingKey == 0x80000002 && !appMain->GetControls()->GetKeyboardButton(0xCD, 0))
-            || (this->iRepeatingKey == 0x80000003 && !appMain->GetControls()->GetKeyboardButton(0xC8, 0))
-            || (this->iRepeatingKey == 0x80000004 && !appMain->GetControls()->GetKeyboardButton(0xD0, 0)))
+        if ((iRepeatingKey == 0x80000001 && !appMain->GetControls()->GetKeyboardButton(0xCB, 0) NAV_NOT_HELD(NAV_LEFT))
+            || (this->iRepeatingKey == 0x80000002 && !appMain->GetControls()->GetKeyboardButton(0xCD, 0) NAV_NOT_HELD(NAV_RIGHT))
+            || (this->iRepeatingKey == 0x80000003 && !appMain->GetControls()->GetKeyboardButton(0xC8, 0) NAV_NOT_HELD(NAV_UP))
+            || (this->iRepeatingKey == 0x80000004 && !appMain->GetControls()->GetKeyboardButton(0xD0, 0) NAV_NOT_HELD(NAV_DOWN)))
         {
             this->iRepeatingKey = 0;
             return 0;
@@ -3014,6 +3020,7 @@ void InterfaceManager::Idle()
     }
 #endif
 #ifdef VIBLIVION_SDL
+    KeyboardNav::NewFrame();
     GamepadUI::UpdateHints(pMenusRoot, false);   // the hints follow the device used last
 #endif
     HUDMainMenu::SetMenuMode(IsInMenuMode(), false);
@@ -3518,6 +3525,14 @@ void InterfaceManager::Idle()
 #endif
                 {
                     SInt32 itype;
+#ifdef VIBLIVION_SDL
+                    KeyboardNav::NAV eNav = KeyboardNav::Translate(iraw_key, uiCode);
+                    if (eNav >= KeyboardNav::NAV_LEFT && eNav <= KeyboardNav::NAV_DOWN)
+                    {
+                        uiCode = 0x80000000 | eNav;   // the arrow's code
+                        SetRepeatingKey(uiCode);
+                    }
+#endif
                     switch (uiCode)
                     {
                     case 0x80000001:
@@ -3539,6 +3554,21 @@ void InterfaceManager::Idle()
                         itype = 0;
                         break;
                     }
+#ifdef VIBLIVION_SDL
+                    if (eNav == KeyboardNav::NAV_SELECT && (pMouseOverTarget || pOverTileTarget))
+                        itype = Interface::eButtonClick;
+                    else if (eNav == KeyboardNav::NAV_PREV_TAB)
+                        itype = Interface::eButtonLT;
+                    else if (eNav == KeyboardNav::NAV_NEXT_TAB)
+                        itype = Interface::eButtonRT;
+                    else if (eNav == KeyboardNav::NAV_BACK)
+                    {
+                        if (GetEnterStackTop() == 1)
+                            KeyboardNav::SetLeaveMenus();
+                        else
+                            itype = GamepadUI::BackButton(Interface::eButtonB);
+                    }
+#endif
                     if (itype)
                     {
                         DoGamepadEvent((Interface::enumGamepadButtons)itype);
@@ -3705,6 +3735,7 @@ void InterfaceManager::Idle()
                 && (pcontrols->GetPadButtonState(11) & 0x18) == 0x18)
             || (pcontrols->cControlMap[DEVICE_JOYRAW][UACTN_MENUMODE] != 0xFF
                 && pcontrols->GetMappedActionPerformed(DEVICE_JOYRAW, pcontrols->cControlMap[DEVICE_JOYRAW][UACTN_MENUMODE], TF_PRESSED))
+            || KeyboardNav::LeaveMenus()
 #else
             pcontrols->GetUserAction(UACTN_MENUMODE, TF_PRESSED)
 #endif

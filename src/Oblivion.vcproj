@@ -1585,6 +1585,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Oblivion\Interface\KeyboardNav.cpp"
+				>
+			</File>
+			<File
 				RelativePath="Oblivion\Interface\PadKeyboardMenu.cpp"
 				>
 			</File>
@@ -1982,6 +1986,14 @@
 			</File>
 			<File
 				RelativePath="Oblivion\AI\Actor_Magic.cpp"
+				>
+			</File>
+			<File
+				RelativePath="Oblivion\AI\BodyPose.cpp"
+				>
+			</File>
+			<File
+				RelativePath="Oblivion\AI\Dismember.cpp"
 				>
 			</File>
 			<File
