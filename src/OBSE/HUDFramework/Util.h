@@ -63,6 +63,12 @@ struct Config {
 
     // [SpellBar]
     bool  spellBarEnabled = true;
+    bool  tapCasts = true;         // these six from Oblivion.ini, set in the HUD editor and the launcher
+    int   showWhen = 0;            // ini::ShowWhen
+    int   slots = 10;              // in each row
+    bool  vertical = false;        // rows side by side, slots downwards
+    int   rowKeys[3] = {42, 29, 56};
+    int   slotKeys[10] = {2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     int   spellBarAnchor = 7;      // 0-8, default Bottom (centre)
     float spellBarX = 0.0f;
     float spellBarY = -150.0f;

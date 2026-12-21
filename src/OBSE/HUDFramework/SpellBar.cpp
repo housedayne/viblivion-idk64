@@ -1,13 +1,16 @@
 // HUD Framework - spell hotkey bar.
-//   Shift / Ctrl / Alt + 1..0  tap  -> make that spell active and cast it
+//   Shift / Ctrl / Alt + 1..0 (or the keys chosen in the settings)
+//                              tap  -> make that spell active and cast it
 //                              hold -> store your current active spell in that slot
 //                                      (hold on a slot that already has it -> clear)
 
 #include "OBSE/obse_prefix.h"
 #include "OBSE/HUDFramework/SpellBar.h"
 
+#include "OBSE/HUDFramework/Editor.h"
 #include "OBSE/HUDFramework/Game.h"
 #include "OBSE/HUDFramework/Overlay.h"
+#include "OBSE/HUDFramework/Settings.h"
 #include "OBSE/HUDFramework/SpellBarLogic.h"
 #include "OBSE/HUDFramework/Util.h"
 #include "RHI/RHI.h"
@@ -22,13 +25,19 @@
 
 namespace hfw { namespace spellbar {
 
-// DirectInput scan codes
-static const uint16_t kModKeys[kRows][2] = {
-    {0x2A, 0x36},   // Shift L/R
-    {0x1D, 0x9D},   // Ctrl  L/R
-    {0x38, 0xB8},   // Alt   L/R
-};
-static uint16_t DigitKey(int col) { return static_cast<uint16_t>(0x02 + col); }   // 1..9,0 = 0x02..0x0B
+// DirectInput scan codes. The left Shift, Ctrl and Alt also stand for the right ones, unless another row has those.
+static bool RowKeyDown(int row) {
+    const int* keys = GetConfig().rowKeys;
+    if (!keys[row]) return false;
+    if (game::IsKeyDown(static_cast<uint16_t>(keys[row]))) return true;
+    const int twin = keys[row] == 0x2A ? 0x36 : keys[row] == 0x1D ? 0x9D : keys[row] == 0x38 ? 0xB8 : 0;
+    if (!twin) return false;
+    for (int r = 0; r < kRows; ++r)
+        if (keys[r] == twin) return false;
+    return game::IsKeyDown(static_cast<uint16_t>(twin));
+}
+static std::string RowLabel(int row) { return game::KeyName(GetConfig().rowKeys[row]); }
+static std::string SlotLabel(int col) { return game::KeyName(GetConfig().slotKeys[col]); }
 
 struct SlotRuntime {
     SpellItem* spell = nullptr;
@@ -44,7 +53,8 @@ static SlotRuntime  g_rt[kRows][kCols];
 static HotkeyTracker g_tracker;
 static std::string  g_charName;
 static bool         g_needLoad = true;
-static bool         g_digitsDisabled = false;
+static std::vector<int> g_hiddenKeys;   // the game doesn't get these now
+static float        g_shown = 1.0f;    // fades in and out
 static std::string  g_message;
 static double       g_messageTime = -100.0;
 
@@ -71,7 +81,7 @@ static void Flash(int r, int c, ImU32 color, double duration) {
 }
 
 static std::string SlotName(int r, int c) {
-    return std::string(RowName(r)) + "+" + ColKeyLabel(c);
+    return RowLabel(r) + "+" + SlotLabel(c);
 }
 
 // ------------------------------------------------------------------ persistence
@@ -154,10 +164,15 @@ static void LoadFor(const std::string& name) {
 
 // ------------------------------------------------------------------ input
 
-static void SetDigitsDisabled(bool disabled) {
-    if (disabled == g_digitsDisabled) return;
-    for (int c = 0; c < kCols; ++c) game::HideKey(DigitKey(c), disabled);
-    g_digitsDisabled = disabled;
+static void HideSlotKeys(bool hide) {
+    const Config& cfg = GetConfig();
+    std::vector<int> want;
+    for (int c = 0; hide && c < cfg.slots; ++c)
+        if (cfg.slotKeys[c]) want.push_back(cfg.slotKeys[c]);
+    if (want == g_hiddenKeys) return;
+    for (int k : g_hiddenKeys) game::HideKey(static_cast<uint16_t>(k), false);
+    for (int k : want) game::HideKey(static_cast<uint16_t>(k), true);
+    g_hiddenKeys = want;
 }
 
 static void DoCast(int r, int c) {
@@ -184,7 +199,7 @@ static void DoCast(int r, int c) {
         Message("Can't select %s right now", s.name.c_str());
         return;
     }
-    if (!game::TapCast()) Log("SpellBar: no key casts, so the spell was only selected");
+    if (GetConfig().tapCasts && !game::TapCast()) Log("SpellBar: no key casts, so the spell was only selected");
     Flash(r, c, StyleCol(GetConfig().style.flashCast), 0.3);
     Message("%s", s.name.c_str());
 }
@@ -219,7 +234,7 @@ static void DoBind(int r, int c) {
 // ------------------------------------------------------------------ public
 
 void Stop() {
-    SetDigitsDisabled(false);
+    HideSlotKeys(false);
     g_tracker.Reset();
 }
 
@@ -241,25 +256,49 @@ void Tick(bool inMenuMode) {
     std::string name = game::PlayerName();
     if (g_needLoad || name != g_charName) LoadFor(name);
 
+    if (editor::Editing()) {
+        Stop();
+        g_shown = 1.0f;
+        return;
+    }
+
     KeyInput in;
     bool anyMod = false;
     for (int r = 0; r < kRows; ++r) {
-        in.modifier[r] = game::IsKeyDown(kModKeys[r][0]) || game::IsKeyDown(kModKeys[r][1]);
+        in.modifier[r] = RowKeyDown(r);
         anyMod |= in.modifier[r];
     }
-    for (int c = 0; c < kCols; ++c) in.digit[c] = game::IsKeyDown(DigitKey(c));
+    for (int c = 0; c < cfg.slots; ++c)
+        in.digit[c] = cfg.slotKeys[c] && game::IsKeyDown(static_cast<uint16_t>(cfg.slotKeys[c]));
 
-    SetDigitsDisabled(anyMod);
+    HideSlotKeys(anyMod);
 
     for (const Action& a : g_tracker.Update(in, Now(), cfg.holdToBind)) {
         if (a.type == ActionType::Cast) DoCast(a.row, a.col);
         else                            DoBind(a.row, a.col);
     }
+
+    // Comes at once, goes slowly.
+    static double s_last, s_combatCheck;
+    static bool s_combat;
+    const double now = Now();
+    bool show = cfg.showWhen == ini::kAlways || anyMod;
+    if (!show && cfg.showWhen == ini::kInCombat) {
+        if (now - s_combatCheck > 0.5) {
+            s_combat = game::InCombat();
+            s_combatCheck = now;
+        }
+        show = s_combat || now - g_messageTime < 3.0;
+    }
+    g_shown = show ? 1.0f : std::max(0.0f, g_shown - static_cast<float>(now - s_last) * 2.5f);
+    s_last = now;
 }
 
 bool WantsDraw(bool inMenuMode) {
     const Config& cfg = GetConfig();
     if (!cfg.spellBarEnabled || inMenuMode || !game::HasPlayer() || g_needLoad) return false;
+    if (editor::Editing()) return true;
+    if (g_shown <= 0.0f && Now() - g_messageTime >= 2.5) return false;
     return g_bars.BoundCount() > 0 || cfg.showWhenEmpty || g_tracker.ActiveModifier() >= 0;
 }
 
@@ -319,7 +358,7 @@ static void DrawTexture(ImDrawList* dl, rhi::Texture* tex, ImVec2 mn, ImVec2 mx,
 
 static void DrawMessage(ImDrawList* dl, float size, float cx, float bottomY, float op, double now) {
     double age = now - g_messageTime;
-    if (g_message.empty() || age < 0 || age >= 2.5) return;
+    if (g_message.empty() || age < 0 || age >= 2.5 || editor::Editing()) return;
     float a = (age < 2.0 ? 1.0f : 1.0f - static_cast<float>((age - 2.0) / 0.5)) * op;
     ImVec2 ts = TextSize(size, g_message.c_str());
     Text(dl, size, ImVec2(std::floor(cx - ts.x * 0.5f), std::floor(bottomY - ts.y)),
@@ -329,7 +368,7 @@ static void DrawMessage(ImDrawList* dl, float size, float cx, float bottomY, flo
 void Draw(ImDrawList* dl, float sw, float sh, float scale) {
     const Config& cfg = GetConfig();
     const SpellBarStyle& st = cfg.style;
-    const float op = cfg.spellBarOpacity;
+    const float op = cfg.spellBarOpacity * g_shown;
     const double now = Now();
     const float S = std::floor(cfg.slotSize * scale);
     const float sp = std::floor(cfg.slotSpacing * scale);
@@ -344,7 +383,9 @@ void Draw(ImDrawList* dl, float sw, float sh, float scale) {
 
     int rows[kRows], n = 0;
     for (int r = 0; r < kRows; ++r)
-        if (cfg.showEmptyRows || g_bars.RowHasAny(r) || r == activeMod) rows[n++] = r;
+        if (cfg.rowKeys[r] && (cfg.showEmptyRows || g_bars.RowHasAny(r) || r == activeMod)) rows[n++] = r;
+    for (int r = 0; r < kRows && !n && editor::Editing(); ++r)
+        if (cfg.rowKeys[r]) rows[n++] = r;   // something to take hold of
 
     const float fx = (cfg.spellBarAnchor % 3) * 0.5f, fy = (cfg.spellBarAnchor / 3) * 0.5f;
 
@@ -352,23 +393,31 @@ void Draw(ImDrawList* dl, float sw, float sh, float scale) {
         float msgSize = std::floor(st.messageTextSize * scale);
         float ax = fx * sw + cfg.spellBarX * scale, ay = fy * sh + cfg.spellBarY * scale;
         if (cfg.showWhenEmpty) {
-            const char* hint = "Spell bar: pick a spell in your magic menu, then hold Shift/Ctrl/Alt + 1-0 to store it";
+            std::string keys;
+            for (int r = 0; r < kRows; ++r)
+                if (cfg.rowKeys[r]) keys += (keys.empty() ? "" : "/") + RowLabel(r);
+            const std::string text = "Spell bar: pick a spell in your magic menu, then hold " + keys + " + " + SlotLabel(0) +
+                                     (cfg.slots > 1 ? "-" + SlotLabel(cfg.slots - 1) : "") + " to store it";
+            const char* hint = text.c_str();
             ImVec2 ts = TextSize(msgSize, hint);
             Text(dl, msgSize, ImVec2(std::floor(ax - fx * ts.x), std::floor(ay - fy * ts.y)),
                  C(st.message, 0.8f * op), op, hint);
         }
-        DrawMessage(dl, msgSize, ax, ay - msgSize * 1.5f, op, now);
+        DrawMessage(dl, msgSize, ax, ay - msgSize * 1.5f, cfg.spellBarOpacity, now);
         return;
     }
 
     const float labelSize = std::floor(st.labelTextSize * scale);
-    float labelW = 0.0f;
-    if (cfg.showRowLabels) {
-        for (int i = 0; i < n; ++i) labelW = std::max(labelW, TextSize(labelSize, RowName(rows[i])).x);
+    float labelW = 0.0f, labelH = 0.0f;   // beside the rows, or above them when they stand
+    if (cfg.showRowLabels && cfg.vertical)
+        labelH = std::floor(labelSize + sp * 2);
+    else if (cfg.showRowLabels) {
+        for (int i = 0; i < n; ++i) labelW = std::max(labelW, TextSize(labelSize, RowLabel(rows[i]).c_str()).x);
         labelW = std::floor(labelW + sp * 3);
     }
-    const float W = labelW + kCols * S + (kCols - 1) * sp;
-    const float H = n * S + (n - 1) * sp;
+    const float across = cfg.slots * S + (cfg.slots - 1) * sp, along = n * S + (n - 1) * sp;
+    const float W = labelW + (cfg.vertical ? along : across);
+    const float H = labelH + (cfg.vertical ? across : along);
     const float x0 = std::floor(fx * sw + cfg.spellBarX * scale - fx * W);
     const float y0 = std::floor(fy * sh + cfg.spellBarY * scale - fy * H);
     const float pad = std::floor(st.panelPadding * scale);
@@ -389,19 +438,28 @@ void Draw(ImDrawList* dl, float sw, float sh, float scale) {
 
     for (int i = 0; i < n; ++i) {
         const int r = rows[i];
-        const float y = y0 + i * (S + sp);
+        const float step = i * (S + sp);
         const bool rowActive = (r == activeMod);
 
         if (cfg.showRowLabels) {
-            ImVec2 ts = TextSize(labelSize, RowName(r));
-            Text(dl, labelSize, ImVec2(std::floor(x0 + labelW - ts.x - sp * 2), std::floor(y + (S - ts.y) * 0.5f)),
-                 C(rowActive ? st.activeLabel : st.label, op), op, RowName(r));
+            const std::string label = RowLabel(r);
+            float size = labelSize;
+            ImVec2 ts = TextSize(size, label.c_str());
+            if (cfg.vertical && ts.x > S + sp) {   // as wide as its slots at most
+                size = std::floor(size * (S + sp) / ts.x);
+                ts = TextSize(size, label.c_str());
+            }
+            const ImVec2 at = cfg.vertical ? ImVec2(x0 + step + (S - ts.x) * 0.5f, y0 + labelH - ts.y - sp)
+                                           : ImVec2(x0 + labelW - ts.x - sp * 2, y0 + step + (S - ts.y) * 0.5f);
+            Text(dl, size, ImVec2(std::floor(at.x), std::floor(at.y)), C(rowActive ? st.activeLabel : st.label, op), op,
+                 label.c_str());
         }
 
-        for (int c = 0; c < kCols; ++c) {
+        for (int c = 0; c < cfg.slots; ++c) {
             const Slot& s = g_bars.slots[r][c];
             const SlotRuntime& rt = g_rt[r][c];
-            const ImVec2 mn(x0 + labelW + c * (S + sp), y);
+            const float run = c * (S + sp);
+            const ImVec2 mn(x0 + labelW + (cfg.vertical ? step : run), y0 + labelH + (cfg.vertical ? run : step));
             const ImVec2 mx(mn.x + S, mn.y + S);
             const bool empty = s.Empty();
 
@@ -452,9 +510,14 @@ void Draw(ImDrawList* dl, float sw, float sh, float scale) {
                 dl->AddRect(mn, mx, C(st.activeRowBorder, op), round, 0, std::max(1.0f, st.borderThickness * scale));
 
             // Key number (top-left) and cost (bottom-right)
-            if (st.showKeyNumbers)
-                Text(dl, keySize, ImVec2(mn.x + inset + 1.0f, mn.y + inset * 0.5f),
-                     C(empty ? st.emptyKeyText : st.keyText, op), op, ColKeyLabel(c));
+            if (st.showKeyNumbers && cfg.slotKeys[c]) {
+                const std::string label = SlotLabel(c);
+                float size = keySize;
+                const float room = S - 2 * inset, width = TextSize(size, label.c_str()).x;
+                if (width > room) size = std::max(6.0f, std::floor(size * room / width));
+                Text(dl, size, ImVec2(mn.x + inset + 1.0f, mn.y + inset * 0.5f),
+                     C(empty ? st.emptyKeyText : st.keyText, op), op, label.c_str());
+            }
             if (st.showCost && rt.spell && cost > 0.5f) {
                 char buf[16];
                 snprintf(buf, sizeof(buf), "%.0f", cost);
@@ -480,7 +543,7 @@ void Draw(ImDrawList* dl, float sw, float sh, float scale) {
         }
     }
 
-    DrawMessage(dl, std::floor(st.messageTextSize * scale), x0 + labelW + (W - labelW) * 0.5f, y0 - pad - sp, op, now);
+    DrawMessage(dl, std::floor(st.messageTextSize * scale), x0 + labelW + (W - labelW) * 0.5f, y0 - pad - sp, cfg.spellBarOpacity, now);
 }
 
 }} // namespace hfw::spellbar

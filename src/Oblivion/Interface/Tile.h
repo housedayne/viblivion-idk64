@@ -788,6 +788,22 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     void SetNeedsUpdate(SInt32 aiFlag) { bfNeedsUpdate = aiFlag; }
+#ifdef VIBLIVION
+    // Draws the tile and all in it elsewhere, without touching its traits: a point p of the screen, in menu units from the
+    // top left, lands on p * fScale + (fX, fY). For the HUD's pieces; not for a menu's own tile.
+    struct Placement
+    {
+        float fScale, fX, fY;
+        bool operator==(const Placement& k) const { return fScale == k.fScale && fX == k.fX && fY == k.fY; }
+    };
+    void SetPlacement(const Placement* apPlacement);  // 0 puts it back
+    // Where the parent's frame starts, in menu units.
+    void GetParentOrigin(float& afX, float& afY);
+private:
+    Placement* pPlacement = 0;
+    void ApplyPlacement();
+    static void PlaceScissor(Tile* apWindow, float& afLeft, float& afTop, float& afRight, float& afBottom);
+#endif
 protected:
     SInt32 bfNeedsUpdate;           // 2C. Name src: OR PDB
 public:

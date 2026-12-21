@@ -1,5 +1,6 @@
 #include "OBSE/obse_prefix.h"
 #include "OBSE/Hooks_Input.h"
+#include "OBSE/Hooks_HUDFramework.h"
 #include "OBSE/EventManager.h"
 #include "Oblivion/Interface/Menu.h"
 #include "Oblivion/AI/PlayerCharacter.h"
@@ -475,6 +476,7 @@ void OBSEHooks::InputPoll()
 {
 	if (g_inputGlobal)
 		g_inputGlobal->InputPollFakeHandle();
+	HUDFilterInput();
 }
 
 SInt32 OBSEHooks::InputFakeBufferedKey(UInt32* apKey)

@@ -69,6 +69,11 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Combat] fSeveredHeadLifetime=120: seconds a cut head stays
 - [HUD] bHUDFramework=1: the HUD Framework's overlay; bSpellBar=1: its spell bar; fHUDScale=1: its size
   (docs/HUD_FRAMEWORK.md)
+- [HUD] iHUDEditKey=68: opens the HUD editor (F10); keys are DirectInput codes in decimal, 256 and up mouse buttons, 0 none
+- [HUD] iSpellBarShow=0: 0 always, 1 in a fight or in use, 2 while its key is held; bSpellBarTapCasts=1: 0 only selects;
+  iSpellBarSlots=10, bSpellBarVertical=0, fSpellBarOpacity=1, bSpellBarCosts=1, bSpellBarKeys=1, bSpellBarRowNames=1
+- [HUD] iSpellBarRow1Key=42, iSpellBarRow2Key=29, iSpellBarRow3Key=56, 0 for no such row; iSpellBarKey1=2 to
+  iSpellBarKey10=11: the slots
 - [Menus] bFasterSleepWait=1: hours pass faster while sleeping or waiting; fSleepWaitHourSeconds=0.1: seconds for each,
   0 for one a frame
 - [Menus] bForgetSpell=1: a key in the magic menu removes a spell or power; iForgetSpellKey=211 (Delete, a DirectInput code

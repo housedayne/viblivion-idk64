@@ -4,17 +4,35 @@ Bars, texts, panels and a spell bar on top of the game's HUD. It started as an O
 Direct3D 9; here version 1.2.2 is part of the engine and draws with the game's own Vulkan renderer. The plugin isn't
 needed. Its ini files, saved spell bars and script commands work as they are, and mods made for it need no change.
 
-The launcher's **HUD** page turns it on or off and sets its size.
+The launcher's **HUD** page turns it on or off and has its settings.
+
+## HUD editor
+
+Press **F10** while you play. The game keeps running but gets no keys or mouse until you close the editor, so open it
+somewhere safe.
+
+- **Drag** a piece to move it. It snaps to the middle, the edges and the other pieces.
+- **Wheel** over a piece to resize it, **right-click** to hide or show it, **arrow keys** to nudge the selected one.
+- The panel does the same with a slider and buttons, and puts one piece or everything back.
+- It also has the spell bar's options and all keys. Click a key, then press the new one, or a mouse button.
+- **F10**, **Esc** or **Done** closes it.
+
+It moves the game's own bars, weapon, spell, compass, active effects and level up sign, whatever HUD mod draws them. The
+spell bar, each widget of `HUDFramework_Layout.ini` and each mod's widgets move too. A piece must be on the screen to be
+moved, so have an effect active to move the active effects. The journal's menus use the HUD as their frame, so the pieces
+are back in their old places while a menu is open.
+
+Places are kept in `Data\OBSE\Plugins\HUDFramework\Placement.ini`, for all characters.
 
 ## Spell bar
 
-Three rows of ten slots on **Shift**, **Ctrl** and **Alt** with **1 to 0**.
+Three rows of ten slots on **Shift**, **Ctrl** and **Alt** with **1 to 0**, unless you choose other keys.
 
-- **Tap** to select that spell and cast it.
+- **Tap** to select that spell and cast it, or only select it if you prefer.
 - **Hold** for 0.6 seconds to store the spell you have selected. Hold a slot that already has it to clear the slot.
 
 A row without spells shows only while you hold its key. A grey icon with a red cost means you lack the magicka, and **?**
-means the spell is gone or you don't know it. While Shift, Ctrl or Alt is held, the game doesn't see 1 to 0, so its own quick
+means the spell is gone or you don't know it. While a row's key is held, the game doesn't see the slots' keys, so its own quick
 keys don't fire too. Ctrl still sneaks unless you move Sneak to another key.
 
 Slots are saved for each character name in `Data\OBSE\Plugins\HUDFramework\SpellBars`; with MO2 that lands in its

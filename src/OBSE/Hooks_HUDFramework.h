@@ -10,6 +10,10 @@ namespace OBSEHooks
     void HUDPrepare();
     // InterfaceManager::Click, on the thread that draws, over the menus: draws what the last HUDPrepare laid out, once.
     void HUDDraw();
+    // Controls::Poll, after OBSE's input hook: the HUD editor takes the keys and the mouse while it is open.
+    void HUDFilterInput();
+    // Controls::GetBufferedKeyStateChange: typed keys go nowhere then.
+    bool HUDTakesKeys();
 }
 
 #endif

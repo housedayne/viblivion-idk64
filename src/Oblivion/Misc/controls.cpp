@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Misc/controls.cpp).
 #ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks_HUDFramework.h"
 #include "OBSE/Hooks_Input.h"
 #endif
 #include "BSHavok/bhkBlendController.h"
@@ -1163,8 +1164,15 @@ SInt32 Controls::GetBufferedKeyStateChange(UInt32* pKey)
 {
 #ifdef VIBLIVION_SDL
     bool bDown;
-    if (!port::InputNextKey(*pKey, bDown))
-        return 0;
+    do
+    {
+        if (!port::InputNextKey(*pKey, bDown))
+            return 0;
+#ifdef VIBLIVION_OBSE
+    } while (OBSEHooks::HUDTakesKeys());
+#else
+    } while (false);
+#endif
     return bDown ? 1 : 2;
 #else
     if (!pKeyboardDevice)
@@ -1177,6 +1185,11 @@ SInt32 Controls::GetBufferedKeyStateChange(UInt32* pKey)
     DWORD uiCount = 1;
     if (pKeyboardDevice->GetDeviceData(sizeof(kData), &kData, &uiCount, 0) || !uiCount)
         return 0;
+#ifdef VIBLIVION_OBSE
+    while (OBSEHooks::HUDTakesKeys())
+        if (pKeyboardDevice->GetDeviceData(sizeof(kData), &kData, &uiCount, 0) || !uiCount)
+            return 0;
+#endif
     *pKey = kData.dwOfs;
     return (kData.dwData & 0x80) ? 1 : 2;
 #endif

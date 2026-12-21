@@ -1,5 +1,6 @@
 #include "OBSE/obse_prefix.h"
 #include "OBSE/HUDFramework/Game.h"
+#include "OBSE/HUDFramework/Util.h"
 
 #include "OBSE/GameAPI.h"
 #include "OBSE/GameObjects.h"
@@ -118,5 +119,20 @@ void HideKey(uint16_t dxScanCode, bool hide) {
     if (hide) PluginAPI::DisableKey(dxScanCode);
     else PluginAPI::EnableKey(dxScanCode);
 }
+
+std::string KeyName(int code) {
+    switch (code) {
+    case 0: return "None";
+    case 42: return "Shift";
+    case 29: return "Ctrl";
+    case 56: return "Alt";
+    }
+    if (code >= 2 && code <= 11) return std::string(1, "1234567890"[code - 2]);
+    if (code == 258) return "Middle mouse";
+    if (code > 258 && code < 264) return "Mouse " + std::to_string(code - 255);
+    return ToUtf8(OBSEKeyName((UInt32)code));
+}
+
+bool InCombat() { return pPlayer && pPlayer->IsPlayerCharacterInCombat(true); }
 
 }} // namespace hfw::game

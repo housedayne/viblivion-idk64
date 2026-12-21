@@ -35,7 +35,10 @@ game data is included.
 - **No lines in distant land:** the seams between squares of distant terrain are gone, as with LOD Seams Be Gone.
 
 **HUD**
+- **HUD editor:** press F10 while you play to move, resize or hide the bars, icons, compass, spell bar and mods' widgets
+  with the mouse.
 - **Spell bar:** 30 spells on Shift, Ctrl and Alt with 1 to 0. Tap to cast, hold to store the selected spell.
+  All keys can be changed.
 - **HUD Framework:** add your own bars and texts with a text file, or from a mod's scripts. See
   [docs/HUD_FRAMEWORK.md](docs/HUD_FRAMEWORK.md).
 

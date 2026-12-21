@@ -36,5 +36,8 @@ float CurrentMagicka();
 
 bool IsKeyDown(uint16_t dxScanCode);        // the real key, also when hidden from the game
 void HideKey(uint16_t dxScanCode, bool hide);
+std::string KeyName(int dxScanCode);        // UTF-8; "Shift" for the left one, "None" for 0
+
+bool InCombat();
 
 }} // namespace hfw::game

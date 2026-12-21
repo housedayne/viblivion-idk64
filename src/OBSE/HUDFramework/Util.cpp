@@ -1,7 +1,7 @@
 #include "OBSE/obse_prefix.h"
 #include "OBSE/HUDFramework/Util.h"
 
-#include "TESShared/Settings/XINISetting.h"
+#include "OBSE/HUDFramework/Settings.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -13,6 +13,30 @@
 static SettingT<INISettingCollection> bHUDFramework("bHUDFramework:HUD", true);
 static SettingT<INISettingCollection> bSpellBar("bSpellBar:HUD", true);
 static SettingT<INISettingCollection> fHUDScale("fHUDScale:HUD", 1.0f);
+
+namespace hfw { namespace ini {
+
+IniSetting iHUDEditKey("iHUDEditKey:HUD", 68);   // F10
+IniSetting bSpellBarTapCasts("bSpellBarTapCasts:HUD", true);
+IniSetting iSpellBarShow("iSpellBarShow:HUD", kAlways);
+IniSetting iSpellBarSlots("iSpellBarSlots:HUD", 10);
+IniSetting bSpellBarVertical("bSpellBarVertical:HUD", false);
+IniSetting fSpellBarOpacity("fSpellBarOpacity:HUD", 1.0f);
+IniSetting bSpellBarCosts("bSpellBarCosts:HUD", true);
+IniSetting bSpellBarKeys("bSpellBarKeys:HUD", true);
+IniSetting bSpellBarRowNames("bSpellBarRowNames:HUD", true);
+IniSetting aRowKeys[3] = {{"iSpellBarRow1Key:HUD", 42}, {"iSpellBarRow2Key:HUD", 29}, {"iSpellBarRow3Key:HUD", 56}};
+IniSetting aSlotKeys[10] = {{"iSpellBarKey1:HUD", 2}, {"iSpellBarKey2:HUD", 3}, {"iSpellBarKey3:HUD", 4},
+                            {"iSpellBarKey4:HUD", 5}, {"iSpellBarKey5:HUD", 6}, {"iSpellBarKey6:HUD", 7},
+                            {"iSpellBarKey7:HUD", 8}, {"iSpellBarKey8:HUD", 9}, {"iSpellBarKey9:HUD", 10},
+                            {"iSpellBarKey10:HUD", 11}};
+
+void Save(Setting& setting) {
+    IniSetting::stCollection.WriteSetting(setting);
+    LoadConfig();
+}
+
+}} // namespace hfw::ini
 
 namespace hfw {
 
@@ -158,6 +182,18 @@ void LoadConfig() {
     if (c.slotSpacing < 0.0f) c.slotSpacing = 0.0f;
     if (c.holdToBind < 0.2f) c.holdToBind = 0.2f;
     if (c.spellBarOpacity <= 0.0f || c.spellBarOpacity > 1.0f) c.spellBarOpacity = 1.0f;
+
+    auto Key = [](const Setting& s) { return s.uValue.i > 0 && s.uValue.i < 264 ? s.uValue.i : 0; };
+    c.tapCasts = ini::bSpellBarTapCasts.uValue.b;
+    c.showWhen = ini::iSpellBarShow.uValue.i;
+    c.slots = std::max(1, std::min(10, (int)ini::iSpellBarSlots.uValue.i));
+    c.vertical = ini::bSpellBarVertical.uValue.b;
+    c.spellBarOpacity *= std::max(0.1f, std::min(1.0f, ini::fSpellBarOpacity.uValue.f));
+    c.style.showCost &= ini::bSpellBarCosts.uValue.b;
+    c.style.showKeyNumbers &= ini::bSpellBarKeys.uValue.b;
+    c.showRowLabels &= ini::bSpellBarRowNames.uValue.b;
+    for (int r = 0; r < 3; ++r) c.rowKeys[r] = Key(ini::aRowKeys[r]);
+    for (int i = 0; i < 10; ++i) c.slotKeys[i] = Key(ini::aSlotKeys[i]);
 
     if (c.uiScale <= 0.05f) c.uiScale = 1.0f;
     if (c.referenceHeight < 100.0f) c.referenceHeight = 1080.0f;

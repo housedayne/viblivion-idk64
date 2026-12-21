@@ -1,7 +1,11 @@
 #include "OBSE/obse_prefix.h"
 #include "OBSE/HUDFramework/Overlay.h"
 
+#include "OBSE/HUDFramework/Editor.h"
+#include "OBSE/HUDFramework/Game.h"
+#include "OBSE/HUDFramework/GameHud.h"
 #include "OBSE/HUDFramework/LayoutRuntime.h"
+#include "OBSE/HUDFramework/Placement.h"
 #include "OBSE/HUDFramework/SpellBar.h"
 #include "OBSE/HUDFramework/Util.h"
 #include "OBSE/HUDFramework/WidgetManager.h"
@@ -33,9 +37,10 @@ static std::vector<int> s_wanted;           // sizes asked for that aren't there
 static std::vector<uint8_t> s_fontFile;
 static rhi::Texture* s_fontTexture;
 static std::string s_fontName;
+static float s_textScale = 1;               // the piece laid out now is resized afterwards
 
 ImFont* FontAt(float size) {
-    int px = std::max(6, std::min(128, (int)std::lround(size)));
+    int px = std::max(6, std::min(128, (int)std::lround(size * s_textScale)));
     auto it = s_fonts.find(px);
     if (it != s_fonts.end()) return it->second;
     if (std::find(s_wanted.begin(), s_wanted.end(), px) == s_wanted.end()) s_wanted.push_back(px);
@@ -228,6 +233,41 @@ static void DrawWidget(ImDrawList* dl, const Widget& w, float sw, float sh, floa
         dl->AddRect(mn, mx, Col(w.borderColor, a), 0.0f, 0, w.borderThickness * scale);
 }
 
+// ------------------------------------------------------------------ moved pieces
+
+// Lays a piece out where it was made, then takes it to where the player put it.
+template <class F>
+static void Placed(ImDrawList* dl, const std::string& id, const std::string& label, float sw, float sh, F&& layOut) {
+    const Placement* place = placement::Find(id);
+    const bool editing = editor::Editing(), hidden = place && place->hidden;
+    if (hidden && !editing) return;
+    const Transform t = place ? placement::ToPixels(*place, sw, sh) : Transform();
+    const int first = dl->VtxBuffer.Size;
+    s_textScale = t.scale;
+    layOut();
+    s_textScale = 1;
+    ImVec2 mn(FLT_MAX, FLT_MAX), mx(-FLT_MAX, -FLT_MAX);
+    for (int i = first; i < dl->VtxBuffer.Size; ++i) {
+        ImDrawVert& v = dl->VtxBuffer[i];
+        v.pos = ImVec2(v.pos.x * t.scale + t.x, v.pos.y * t.scale + t.y);
+        if (hidden) v.col = (v.col & ~IM_COL32_A_MASK) | (v.col >> IM_COL32_A_SHIFT) * 2 / 5 << IM_COL32_A_SHIFT;
+        mn = ImVec2(std::min(mn.x, v.pos.x), std::min(mn.y, v.pos.y));
+        mx = ImVec2(std::max(mx.x, v.pos.x), std::max(mx.y, v.pos.y));
+    }
+    if (editing) editor::AddPiece(id, label, mn.x, mn.y, mx.x, mx.y);
+}
+
+// A mod's widgets move together, those of HUDFramework_Layout.ini one by one.
+static void PlacedWidget(ImDrawList* dl, const Widget& w, float sw, float sh, float scale) {
+    std::string id = w.id, label;
+    if (id.compare(0, 7, "Layout.") == 0) label = id.substr(7);
+    else {
+        label = id.substr(0, id.find('.'));
+        id = "Widget." + label;
+    }
+    Placed(dl, id, label, sw, sh, [&] { DrawWidget(dl, w, sw, sh, scale); });
+}
+
 // ------------------------------------------------------------------ from main to the render thread
 
 // What HUDPrepare made for the next frame. Main writes it while the render thread is idle, so it needs no lock.
@@ -239,6 +279,7 @@ struct Vertex {
 struct Command {
     rhi::Texture* texture;
     UINT firstVertex, vertices, firstIndex, triangles;
+    RECT clip;
 };
 static std::vector<Vertex> s_vertices;
 static std::vector<UInt32> s_indices;
@@ -250,6 +291,10 @@ static void Keep(const ImDrawData* data) {
         const ImDrawList* list = data->CmdLists[n];
         for (const ImDrawCmd& cmd : list->CmdBuffer) {
             if (cmd.UserCallback || cmd.ElemCount < 3) continue;
+            RECT clip = {(LONG)std::max(0.0f, cmd.ClipRect.x), (LONG)std::max(0.0f, cmd.ClipRect.y),
+                         (LONG)std::min(data->DisplaySize.x, cmd.ClipRect.z),
+                         (LONG)std::min(data->DisplaySize.y, cmd.ClipRect.w)};
+            if (clip.right <= clip.left || clip.bottom <= clip.top) continue;
             const ImDrawIdx* idx = list->IdxBuffer.Data + cmd.IdxOffset;
             UInt32 low = ~0u, high = 0;
             for (unsigned i = 0; i < cmd.ElemCount; ++i) {
@@ -257,7 +302,7 @@ static void Keep(const ImDrawData* data) {
                 high = std::max(high, (UInt32)idx[i]);
             }
             Command c = {(rhi::Texture*)(intptr_t)cmd.GetTexID(), (UINT)s_vertices.size(), high - low + 1,
-                         (UINT)s_indices.size(), cmd.ElemCount / 3};
+                         (UINT)s_indices.size(), cmd.ElemCount / 3, clip};
             for (unsigned i = 0; i < cmd.ElemCount; ++i) s_indices.push_back(idx[i] - low);
             for (UInt32 i = low; i <= high; ++i) {
                 const ImDrawVert& v = list->VtxBuffer[(int)(cmd.VtxOffset + i)];
@@ -281,6 +326,8 @@ static void Prepare() {
     rhi::Device* device = rhi::g_pActiveDevice;
     if (!cfg.enabled || !device) {
         spellbar::Stop();
+        editor::Close();
+        gamehud::Tick(true);
         return;
     }
 
@@ -296,13 +343,15 @@ static void Prepare() {
     s_last = now;
 
     const bool menuMode = Interface::GetMenuMode() || Interface::GetLoadingMenuVisible();
+    editor::Tick(!menuMode && !mainMenu && bMenusOn && game::HasPlayer());
+    gamehud::Tick(menuMode);
     layoutrt::Tick(menuMode);
     spellbar::Tick(menuMode);
 
     WidgetManager& wm = WidgetManager::Get();
     wm.Update(dt);
-    const bool bar = spellbar::WantsDraw(menuMode);
-    if (!wm.IsGlobalVisible() || (!wm.Count() && !bar) || !bMenusOn || mainMenu || Interface::GetLoadingMenuVisible())
+    const bool visible = wm.IsGlobalVisible(), bar = visible && spellbar::WantsDraw(menuMode), editing = editor::Editing();
+    if ((!editing && !bar && !(visible && wm.Count())) || !bMenusOn || mainMenu || Interface::GetLoadingMenuVisible())
         return;
 
     if (!ImGui::GetCurrentContext()) {
@@ -325,11 +374,15 @@ static void Prepare() {
     if (sw < 1 || sh < 1) return;
     io.DisplaySize = ImVec2(sw, sh);
     io.DeltaTime = dt > 0.0f && dt < 1.0f ? dt : 1.0f / 60.0f;
+    editor::FeedMouse(sw, sh);
     ImGui::NewFrame();
     const float scale = sh / cfg.referenceHeight * cfg.uiScale;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    wm.ForEachDrawable(menuMode, [&](const Widget& w) { DrawWidget(dl, w, sw, sh, scale); });
-    if (bar) spellbar::Draw(dl, sw, sh, scale);
+    dl->PushClipRect(ImVec2(-1e6f, -1e6f), ImVec2(1e6f, 1e6f));   // text off the screen may be moved onto it
+    wm.ForEachDrawable(menuMode, [&](const Widget& w) { PlacedWidget(dl, w, sw, sh, scale); });
+    if (bar) Placed(dl, "SpellBar", "Spell bar", sw, sh, [&] { spellbar::Draw(dl, sw, sh, scale); });
+    dl->PopClipRect();
+    editor::Draw(dl, sw, sh);
     ImGui::Render();
     Keep(ImGui::GetDrawData());
     s_fresh = true;
@@ -345,7 +398,7 @@ static const State kRenderStates[] = {
     {D3DRS_SEPARATEALPHABLENDENABLE, FALSE}, {D3DRS_BLENDOP, D3DBLENDOP_ADD}, {D3DRS_SRCBLEND, D3DBLEND_SRCALPHA},
     {D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA}, {D3DRS_CULLMODE, D3DCULL_NONE}, {D3DRS_LIGHTING, FALSE},
     {D3DRS_SPECULARENABLE, FALSE}, {D3DRS_FOGENABLE, FALSE}, {D3DRS_STENCILENABLE, FALSE}, {D3DRS_CLIPPING, TRUE},
-    {D3DRS_CLIPPLANEENABLE, 0}, {D3DRS_SCISSORTESTENABLE, FALSE}, {D3DRS_SRGBWRITEENABLE, FALSE},
+    {D3DRS_CLIPPLANEENABLE, 0}, {D3DRS_SCISSORTESTENABLE, TRUE}, {D3DRS_SRGBWRITEENABLE, FALSE},
     {D3DRS_COLORWRITEENABLE, 0xF},
 };
 static const State kStageStates[] = {
@@ -421,6 +474,7 @@ static void Draw() {
         d->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
         for (const Command& c : s_commands) {
             d->SetTexture(0, c.texture);
+            d->SetScissorRect(&c.clip);
             d->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, c.vertices, c.triangles, &s_indices[c.firstIndex],
                                       D3DFMT_INDEX32, &s_vertices[c.firstVertex], sizeof(Vertex));
         }

@@ -3193,6 +3193,22 @@
 				</FileConfiguration>
 			</File>
 			<File
+				RelativePath="OBSE\HUDFramework\Editor.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Editor.h"
+				>
+			</File>
+			<File
 				RelativePath="OBSE\HUDFramework\Game.cpp"
 				>
 				<FileConfiguration
@@ -3206,6 +3222,22 @@
 			</File>
 			<File
 				RelativePath="OBSE\HUDFramework\Game.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\GameHud.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\GameHud.h"
 				>
 			</File>
 			<File
@@ -3254,6 +3286,26 @@
 			</File>
 			<File
 				RelativePath="OBSE\HUDFramework\Overlay.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Placement.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Placement.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\HUDFramework\Settings.h"
 				>
 			</File>
 			<File

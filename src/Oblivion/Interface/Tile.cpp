@@ -741,6 +741,70 @@ static void FitScissor(Tile* apTile, float& afLeft, float& afTop, float& afRight
     afTop = fCY + (afTop - fCY) * fFit;
     afBottom = fCY + (afBottom - fCY) * fFit;
 }
+
+// The same for the placements of the clip window and what holds it.
+void Tile::PlaceScissor(Tile* apWindow, float& afLeft, float& afTop, float& afRight, float& afBottom)
+{
+    float fUnitX = InterfaceManager::GetRealScreenWidth() / InterfaceManager::GetScreenWidth();
+    float fUnitY = InterfaceManager::GetRealScreenHeight() / InterfaceManager::GetScreenHeight();
+    for (Tile* p = apWindow; p; p = p->pParent)
+        if (const Placement* pPlace = p->pPlacement)
+        {
+            afLeft = afLeft * pPlace->fScale + pPlace->fX * fUnitX;
+            afRight = afRight * pPlace->fScale + pPlace->fX * fUnitX;
+            afTop = afTop * pPlace->fScale + pPlace->fY * fUnitY;
+            afBottom = afBottom * pPlace->fScale + pPlace->fY * fUnitY;
+        }
+}
+
+void Tile::SetPlacement(const Placement* apPlacement)
+{
+    if (apPlacement ? pPlacement && *pPlacement == *apPlacement : !pPlacement)
+        return;
+    if (!apPlacement)
+    {
+        delete pPlacement;
+        pPlacement = 0;
+        if (pModel)
+            pModel->SetScale(1.0f);
+    }
+    else if (pPlacement)
+        *pPlacement = *apPlacement;
+    else
+        pPlacement = new Placement(*apPlacement);
+    bfNeedsUpdate |= ebfPosition;
+    if (GetFloat(Tile::eClipWindow) == 2.0f)
+        bfNeedsUpdate |= ebfScissorWindow;
+    UpdateClipwindows();
+}
+
+void Tile::GetParentOrigin(float& afX, float& afY)
+{
+    afX = afY = 0.0f;
+    Tile* pRoot = InterfaceManager::Instance(false, true)->GetMenusRoot();
+    // As UpdateTile places the nodes: a menu and a tile with locus move all in them, others only their own shapes.
+    for (Tile* p = pParent; p && p != pRoot; p = p->pParent)
+        if (p->pParent == pRoot || p->GetFloat(Tile::eLocus) == 2.0f)
+        {
+            afX += p->GetFloat(Tile::eX);
+            afY += p->GetFloat(Tile::eY);
+        }
+}
+
+// After UpdateTile has set the node's own place. The node's frame is its parent's, with z up.
+void Tile::ApplyPlacement()
+{
+    if (!pPlacement || !pModel)
+        return;
+    float fX, fY;
+    GetParentOrigin(fX, fY);
+    float fScale = pPlacement->fScale;
+    NiPoint3 kPos = pModel->GetTranslate();
+    kPos.x = kPos.x * fScale + (fScale - 1.0f) * fX + pPlacement->fX;
+    kPos.z = kPos.z * fScale - (fScale - 1.0f) * fY - pPlacement->fY;
+    pModel->SetTranslate(kPos);
+    pModel->SetScale(fScale);
+}
 #endif
 
 // Sets the scissor rectangle of the scissored shapes of every child tile.
@@ -1149,6 +1213,8 @@ Tile::~Tile()
 #ifdef VIBLIVION
     if (InterfaceManager::spPickedTile == this)
         InterfaceManager::spPickedTile = 0;
+    delete pPlacement;
+    pPlacement = 0;
 #endif
     if (!bReleased)
     {
@@ -3661,6 +3727,9 @@ bool Tile::UpdateTile()
                         }
                         UpdateClipwindows();
                     }
+#ifdef VIBLIVION
+                    ApplyPlacement();
+#endif
                     bupdated = true;
                     if (bfNeedsUpdate & 1)
                         bfNeedsUpdate ^= 1;
@@ -3675,7 +3744,14 @@ bool Tile::UpdateTile()
                 float fScaleY = (float)((double)InterfaceManager::GetRealScreenHeight() / InterfaceManager::GetScreenHeight());
                 float fx = GetRealX();
                 float fy = GetRealY();
+#ifdef VIBLIVION
+                float fLeft = fx * fScaleX, fRight = (fx + GetFloat(Tile::eWidth)) * fScaleX;
+                float fTop = fy * fScaleY, fBottom = (fy + GetFloat(Tile::eHeight)) * fScaleY;
+                PlaceScissor(this, fLeft, fTop, fRight, fBottom);
+                ReClipChildren(fLeft, fTop, fRight, fBottom);
+#else
                 ReClipChildren(fx * fScaleX, fy * fScaleY, (fx + GetFloat(Tile::eWidth)) * fScaleX, (fy + GetFloat(Tile::eHeight)) * fScaleY);
+#endif
                 bupdated = true;
                 if (bfNeedsUpdate & 1)
                     bfNeedsUpdate ^= 0x100;
@@ -3704,6 +3780,7 @@ bool Tile::UpdateTile()
                         float fTop = fy * fScaleY;
 #ifdef VIBLIVION
                         FitScissor(this, fLeft, fTop, fRight, fBottom);
+                        PlaceScissor(pparent, fLeft, fTop, fRight, fBottom);
 #endif
                         pModel->CompactChildArray();
                         for (UInt32 a = 0; a < pModel->GetChildCount(); a++)
