@@ -44,8 +44,8 @@ game data is included.
   the keys can be changed.
 
 **Launcher (Linux)**
-- Looks like a PC utility from the early 2000s, with a little LCD that shows whether the game is ready and which mods are
-  on.
+- Looks like a PC utility from the early 2000s, with a little LCD that shows whether the game is ready and how many
+  mods are on.
 - Finds your Oblivion folder and checks that the game can start.
 - Changes picture and control settings and everything idk64 adds, and keeps a copy of your original Oblivion.ini.
 - Starts the game straight from the build folder, so nothing has to be copied into Oblivion's folder.
