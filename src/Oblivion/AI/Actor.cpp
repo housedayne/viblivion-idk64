@@ -114,6 +114,7 @@
 #include <math.h>
 #include <mbstring.h>
 #include <new>
+#include "Oblivion/AI/BodyPose.h"
 #include "Oblivion/AI/Dismember.h"
 #include "Oblivion/AI/Actor.h"
 #include "Oblivion/AI/ArrowProjectile.h"
@@ -15835,7 +15836,11 @@ void Actor::Update(float afDelta)
             }
         }
         if (!IsUnConscious() && (!IsDead(false) || eLifeState == ACTOR_LIFE_STATE_DYING) && !IsSleeping() && !b1stPerson
-            && !IsKnockedOut())
+            && !IsKnockedOut()
+#ifdef VIBLIVION  // aiming bends the spine: not on the body seen in first person
+            && !(IsPc() && BodyPose::GetFirstPersonBody())
+#endif
+            )
             ProcessTracking(appTimer.GetSeconds());
         panim->UpdateSceneGraphNoController();
         switch (GetSitSleepState())

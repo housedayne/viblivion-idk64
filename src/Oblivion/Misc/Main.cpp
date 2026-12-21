@@ -3039,7 +3039,7 @@ void Main::OnIdle()
 #ifdef VIBLIVION
     FpsUnlock::ProfMark(7);  // ui: debug text, Interface idle, loading-after-wait
     RenderThreadSync();
-    BodyPose::BeginDraw();
+    BodyPose::BeginDraw(Main::WorldRootCamera());
     // A door's autosave runs from Swap's fade-in: on main, so the save sees no frame in flight and the watchdog
     // doesn't take a slow one for a hang.
     if (!FpsUnlock::bOptRenderThread || Interface::GetMenuMode() || Interface::GetLoadingMenuVisible()

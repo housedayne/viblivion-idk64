@@ -2,6 +2,7 @@
 #include "Oblivion/AI/BodyPose.h"
 
 #ifdef VIBLIVION
+#include "Gamebryo2.0/CORELIBS/NiMain/NiCamera.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiNode.h"
 #include "Oblivion/AI/Actor.h"
 #include "Oblivion/AI/BaseProcess.h"
@@ -14,7 +15,7 @@
 #include <vector>
 
 SettingT<INISettingCollection> bFirstPersonBody("bFirstPersonBody:Camera", true);
-// Units the body is drawn behind the camera, so the chest stays out of the view.
+// Units the neck is drawn behind the camera, so the chest stays out of the view.
 SettingT<INISettingCollection> fFirstPersonBodyOffset("fFirstPersonBodyOffset:Camera", 14.0f);
 // The body's own arms, while the first person arms have nothing to hold.
 SettingT<INISettingCollection> bFirstPersonBodyArms("bFirstPersonBodyArms:Camera", false);
@@ -22,14 +23,30 @@ SettingT<INISettingCollection> bFirstPersonBodyArms("bFirstPersonBodyArms:Camera
 static std::vector<UInt32> s_kHeadless;   // form IDs
 static NiAVObject* s_pShownBody;
 static NiAVObject* s_pHiddenFace;
-static NiAVObject* s_pShiftedBody;
-static NiPoint3 s_kShiftedPos;
+// What the frame's pose changed, put back after the draw: Havok reads the bones' world transforms between frames.
+struct SavedPose
+{
+    NiPointer<NiAVObject> spObject;
+    NiTransform kWorld;
+    NiBound kBound;
+};
+static std::vector<SavedPose> s_kSaved;
 
 static NiTransform& World(NiAVObject* apObject) { return const_cast<NiTransform&>(apObject->GetWorldTransform()); }
+
+static void Save(NiAVObject* apObject)
+{
+    SavedPose kPose;
+    kPose.spObject = apObject;
+    kPose.kWorld = apObject->GetWorldTransform();
+    kPose.kBound = apObject->GetWorldBound();
+    s_kSaved.push_back(kPose);
+}
 
 // Draws a branch as a point: skinned vertices on its bones meet there and close the neck or shoulder.
 static void Collapse(NiAVObject* apObject, const NiPoint3& arPivot)
 {
+    Save(apObject);
     World(apObject).m_Translate = arPivot;
     World(apObject).m_fScale = 0.0001f;
     if (NiNode* pNode = apObject->IsNode())
@@ -53,6 +70,7 @@ static void CollapseBone(NiAVObject* apRoot, const char* apName)
 
 static void Shift(NiAVObject* apObject, const NiPoint3& arOffset)
 {
+    Save(apObject);
     World(apObject).m_Translate += arOffset;
     NiBound kBound = apObject->GetWorldBound();
     kBound.m_kCenter += arOffset;
@@ -67,29 +85,36 @@ static void Shift(NiAVObject* apObject, const NiPoint3& arOffset)
     }
 }
 
-static void ShowFirstPersonBody()
+bool BodyPose::GetFirstPersonBody()
 {
-    if (!bFirstPersonBody.uValue.b || !pPlayer || pPlayer->Is3rdPerson() || pPlayer->IsDead(false) || pPlayer->GetHorse())
-        return;
+    if (!bFirstPersonBody.uValue.b || !pPlayer || pPlayer->IsDead(false) || pPlayer->GetHorse())
+        return false;
+    // Not in vanity mode, a dialogue or the race menu, which show or hide the two themselves.
     NiAVObject* pArms = pPlayer->Get3D(true);
     NiAVObject* pBody = pPlayer->Get3D(false);
-    // Not in vanity mode, a dialogue or the race menu, which show or hide the two themselves.
-    if (!pArms || pArms->GetAppCulled() || !pBody || !pBody->GetAppCulled() || !pBody->GetParent())
-        return;
-    if (pPlayer->IsRefractive() || pPlayer->GetActorValue(ActorValue::INVISIBILITY) > 0)
-        return;
+    return pArms && !pArms->GetAppCulled() && pBody && pBody->GetAppCulled() && pBody->GetParent();
+}
 
-    // Already moved, when no scene update ran since the last frame (menus).
-    const NiPoint3& rPos = pBody->GetWorldTranslate();
-    bool bShifted = s_pShiftedBody == pBody && rPos.x == s_kShiftedPos.x && rPos.y == s_kShiftedPos.y && rPos.z == s_kShiftedPos.z;
-    if (!bShifted && fFirstPersonBodyOffset.uValue.f != 0.0f)
-    {
-        float fHeading = pPlayer->GetHeading();
-        float fBack = fFirstPersonBodyOffset.uValue.f * pPlayer->GetScale();
-        Shift(pBody, NiPoint3(-sinf(fHeading) * fBack, -cosf(fHeading) * fBack, 0.0f));
-        s_pShiftedBody = pBody;
-        s_kShiftedPos = pBody->GetWorldTranslate();
-    }
+static void ShowFirstPersonBody(NiCamera* apCamera)
+{
+    if (!BodyPose::GetFirstPersonBody() || pPlayer->IsRefractive() || pPlayer->GetActorValue(ActorValue::INVISIBILITY) > 0)
+        return;
+    NiAVObject* pBody = pPlayer->Get3D(false);
+    NiAVObject* pNeck = pBody->GetObjectByName("Bip01 Head");   // the joint on top of the neck
+    if (!pNeck)
+        return;
+    // The neck stays at one place under the camera, whatever the animation does with the body.
+    float fHeading = pPlayer->GetHeading();
+    float fScale = pPlayer->GetScale();
+    float fBack = fFirstPersonBodyOffset.uValue.f * fScale;
+    NiPoint3 kEye = apCamera->GetWorldTranslate();
+    NiPoint3 kOffset = kEye - pNeck->GetWorldTranslate();
+    kOffset.x -= sinf(fHeading) * fBack;
+    kOffset.y -= cosf(fHeading) * fBack;
+    kOffset.z -= 8.0f * fScale;
+    if (kOffset.z > 0.0f)   // lowered under the eyes, never lifted off the ground
+        kOffset.z = 0.0f;
+    Shift(pBody, kOffset);
     CollapseBone(pBody, "Bip01 Head");
     BaseProcess* pProcess = pPlayer->GetCurrentAIProcess();
     bool bArmsFree = pProcess && !pPlayer->IsWeaponDrawn() && !pProcess->GetCurrentTorch(true)
@@ -110,7 +135,7 @@ static void ShowFirstPersonBody()
     s_pShownBody = pBody;
 }
 
-void BodyPose::BeginDraw()
+void BodyPose::BeginDraw(NiCamera* apCamera)
 {
     for (size_t i = 0; i < s_kHeadless.size();)
     {
@@ -125,7 +150,7 @@ void BodyPose::BeginDraw()
             CollapseBone(p3D, "Bip01 Head");
         i++;
     }
-    ShowFirstPersonBody();
+    ShowFirstPersonBody(apCamera);
 }
 
 void BodyPose::EndDraw()
@@ -135,6 +160,12 @@ void BodyPose::EndDraw()
     if (s_pHiddenFace)
         s_pHiddenFace->SetAppCulled(false);
     s_pShownBody = s_pHiddenFace = 0;
+    for (size_t i = s_kSaved.size(); i-- > 0;)   // backwards: a node changed twice ends on its first copy
+    {
+        World(s_kSaved[i].spObject) = s_kSaved[i].kWorld;
+        s_kSaved[i].spObject->SetWorldBound(s_kSaved[i].kBound);
+    }
+    s_kSaved.clear();
 }
 
 void BodyPose::SetHeadless(Actor* apActor)

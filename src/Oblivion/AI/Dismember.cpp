@@ -1,4 +1,4 @@
-// Decapitation: a killing blow with a blade can take an NPC's head off.
+// Decapitation: a killing blow with a weapon can take an NPC's head off.
 #include "Oblivion/AI/Dismember.h"
 
 #ifdef VIBLIVION
@@ -24,7 +24,9 @@
 
 SettingT<INISettingCollection> bDecapitation("bDecapitation:Combat", true);
 SettingT<INISettingCollection> iDecapitationChance("iDecapitationChance:Combat", 25);   // percent
-SettingT<INISettingCollection> fDecapitationMinDamage("fDecapitationMinDamage:Combat", 8.0f);
+SettingT<INISettingCollection> fDecapitationMinDamage("fDecapitationMinDamage:Combat", 5.0f);
+// 0 blades, 1 every melee weapon, 2 bows too.
+SettingT<INISettingCollection> iDecapitationWeapons("iDecapitationWeapons:Combat", 2);
 SettingT<INISettingCollection> fSeveredHeadLifetime("fSeveredHeadLifetime:Combat", 120.0f);   // seconds
 
 extern ProcessLists g_processManager;
@@ -135,7 +137,8 @@ static NiNode* BuildHead(TESNPC* apNPC, NiAVObject* apBone)
 
 void Dismember::OnKill(Actor* apVictim, Actor* apAttacker, float afDamage)
 {
-    // Spells and scripts kill with no damage given.
+    // Damage comes as the negative health change. Spells and scripts kill with none given.
+    afDamage = fabsf(afDamage);
     if (!bDecapitation.uValue.b || !apAttacker || apVictim == pPlayer || !apVictim->IsNPC()
         || afDamage < fDecapitationMinDamage.uValue.f || afDamage <= 0.0f || BodyPose::GetHeadless(apVictim))
         return;
@@ -144,7 +147,10 @@ void Dismember::OnKill(Actor* apVictim, Actor* apAttacker, float afDamage)
     if (!pItem || !pItem->GetContainerObject())
         return;
     WEAPON_TYPE eType = ((TESObjectWEAP*)pItem->GetContainerObject())->GetWeaponType();
-    if (eType != WEAPON_BLADE_ONE_HAND && eType != WEAPON_BLADE_TWO_HAND)
+    bool bBlade = eType == WEAPON_BLADE_ONE_HAND || eType == WEAPON_BLADE_TWO_HAND;
+    bool bBlunt = eType == WEAPON_BLUNT_ONE_HAND || eType == WEAPON_BLUNT_TWO_HAND;
+    SInt32 iAllowed = iDecapitationWeapons.uValue.i;
+    if (!bBlade && !(bBlunt && iAllowed >= 1) && !(eType == WEAPON_MARKSMAN_BOW && iAllowed >= 2))
         return;
     if ((SInt32)RandomFloat(100.0f) >= iDecapitationChance.uValue.i)
         return;

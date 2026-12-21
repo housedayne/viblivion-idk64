@@ -95,11 +95,12 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Controls] iMenuKeySelect=18 (E), iMenuKeyBack=16 (Q), iMenuKeyPrevTab=44 (Z), iMenuKeyNextTab=46 (C): DirectInput
   codes in decimal, 0 for none
 - [Camera] bFirstPersonBody=1: see your own body in first person
-- [Camera] fFirstPersonBodyOffset=14: units the body is drawn behind the camera
+- [Camera] fFirstPersonBodyOffset=14: units the neck is drawn behind the camera
 - [Camera] bFirstPersonBodyArms=0: also draw the body's own arms while your hands are free
-- [Combat] bDecapitation=1: a killing blow with a blade can take an NPC's head off
+- [Combat] bDecapitation=1: a killing blow with a weapon can take an NPC's head off
 - [Combat] iDecapitationChance=25: chance in percent
-- [Combat] fDecapitationMinDamage=8: least damage of the killing blow
+- [Combat] fDecapitationMinDamage=5: least damage of the killing blow
+- [Combat] iDecapitationWeapons=2: 0 blades only, 1 every melee weapon, 2 bows too
 - [Combat] fSeveredHeadLifetime=120: seconds a cut head stays
 - [HAVOK] bPhysicsInterpolation=1: fixed-step physics drawn with interpolation, when iUpdateType=0
 
