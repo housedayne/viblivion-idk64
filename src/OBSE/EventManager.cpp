@@ -1,6 +1,11 @@
 #include "OBSE/obse_prefix.h"
 #include <list>
 #include <stdarg.h>
+#ifdef __linux__
+#include <errno.h>
+#include <sys/uio.h>
+#include <unistd.h>
+#endif
 #include "OBSE/EventManager.h"
 #include "OBSE/ArrayVar.h"
 #include "OBSE/PluginAPI.h"
@@ -631,25 +636,48 @@ bool RemoveHandler(const char* id, EventCallback& handler)
 	return bRemovedAtLeastOne;
 }
 
-// the game raises events on extra lists that may not belong to a reference (inventory items)
+#ifndef _WIN32
+// The form ID at an address that may be no form, or no memory at all.
+static bool ReadFormID(const TESObjectREFR* refr, UInt32& id)
+{
+	alignas(TESForm) char form[sizeof(TESForm)];	// a copy, never used as an object beyond its ID
+#ifdef __linux__
+	iovec local = { form, sizeof(form) }, remote = { (void*)refr, sizeof(form) };
+	ssize_t got = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
+	if (got != (ssize_t)sizeof(form))
+	{
+		if (got >= 0 || errno == EFAULT)
+			return false;
+		// not allowed in this sandbox: the address is just before a live extra list, so nearly always readable
+		memcpy(form, (const void*)refr, sizeof(form));
+	}
+#else
+	memcpy(form, (const void*)refr, sizeof(form));
+#endif
+	id = ((const TESForm*)form)->GetFormID();
+	return true;
+}
+#endif
+
+// GameEvent derives the ref from an extra list, which may not belong to a ref at all (inventory items)
 bool TryGetReference(TESObjectREFR* refr)
 {
-	bool bIsRefr = false;
 #ifdef _WIN32
+	bool bIsRefr = false;
 	__try
-#endif
 	{
-		// GameEvent derives the ref from an extra list, which may not belong to a ref at all
 		bIsRefr = refr && dynamic_cast<TESObjectREFR*>((TESForm*)refr) != NULL && LookupFormByID(refr->GetFormID()) == refr;
 	}
-#ifdef _WIN32
 	__except(EXCEPTION_EXECUTE_HANDLER)
 	{
 		bIsRefr = false;
 	}
-#endif
-
 	return bIsRefr;
+#else
+	// no exception handler here to catch a bad dynamic_cast: the form list must know the address first
+	UInt32 id = 0;
+	return refr && ReadFormID(refr, id) && id && LookupFormByID(id) == (TESForm*)refr && dynamic_cast<TESObjectREFR*>((TESForm*)refr) != NULL;
+#endif
 }
 
 static bool IsHighProcessActor(Actor* actor)
