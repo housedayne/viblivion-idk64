@@ -48,6 +48,9 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Camera] bFirstPersonBody=1: see your own body in first person
 - [Camera] fFirstPersonBodyOffset=14: units the neck is drawn behind the camera
 - [Camera] bFirstPersonBodyArms=0: also draw the body's own arms while your hands are free
+- [Camera] bWeaponInertia=1: in first person your arms and weapon trail behind turns and bob and tilt while you walk;
+  fWeaponInertia=1 and fWeaponSway=1 set how much (0 to 3)
+- [Combat] bBowDrawCancel=1: Ready Weapon (R) while drawing a bow puts the arrow back without shooting
 - [Movement] bDiagonalBody=1: legs turn toward diagonal movement; fDiagonalBodyAngle=45, fDiagonalBodySpeed=540,
   fDiagonalSpineCounter=0.5, bDiagonalBowFacesAhead=1
 - [Movement] bFreeCamera=1: in third person the mouse orbits the character; iFreeCameraStyle=1 faces the camera, 2 runs
@@ -79,6 +82,8 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Menus] bForgetSpell=1: a key in the magic menu removes a spell or power; iForgetSpellKey=211 (Delete, a DirectInput code
   in decimal); bForgetSpellConfirm=1: ask first
 - [Characters] bBlockhead=1: mods made for the Blockhead plugin work (docs/OBSE_PLUGINS.md)
+- [Archive] bModFilesWin=1: like Skyrim and SkyBSA, loose files always beat the archives, a plugin's .bsa beats those of
+  the plugins above it and the game's own archives come last; file dates and archive invalidation no longer matter
 - [HAVOK] bPhysicsInterpolation=1: fixed-step physics drawn with interpolation, when iUpdateType=0
 
 On Switch, bNativeResolution is 0 and bAdaptiveResolution 1, plus:

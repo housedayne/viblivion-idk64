@@ -285,6 +285,7 @@ ArchiveFile* Archive::GetFileByFileEntry(BSFileEntry* apFileEntry, UInt32 aiBuff
 
 #ifdef VIBLIVION
 int LooseFileExists(const char* apPath);  // FileFinder.cpp
+void ForEachLooseFile(void (*apFunc)(const char* apRelative, void* apData), void* apData);  // FileFinder.cpp
 #endif
 
 // Name & args & locals src: OR PDB.
@@ -766,6 +767,9 @@ bool ArchiveManager::OpenMasterArchives()
 #ifndef XENON
     SendInitFlowMessage("Finished loading master archives in %f seconds",
         static_cast<float>(elapsed) / 1000.0f);
+#endif
+#ifdef VIBLIVION
+    Archive::ApplyFilePriority();
 #endif
     return ballMasterArchivesFound;
 }
@@ -2579,3 +2583,78 @@ bool ArchiveManager::InvalidateFile(const char* apFileName)
 
 // FUNCTION PC1.2.1 0x0042BB60 XB1.2.1 0x825A9C00 PC1.2 0x0042B970 PC1.1 0x0042AEA0 PC1.0 0x0042AFE0 XB1.0 ?.
 template class NiTArray<BSHash * >;
+
+#ifdef VIBLIVION
+#include <algorithm>
+#include <unordered_set>
+#include <vector>
+
+SettingT<INISettingCollection> Archive::bModFilesWin("bModFilesWin:Archive", true);
+
+static unsigned long long FileKey(const BSHash& arDirectory, const BSHash& arFile)
+{
+    unsigned long long a, b;
+    memcpy(&a, &arDirectory, 8);
+    memcpy(&b, &arFile, 8);
+    return a * 0x9E3779B97F4A7C15ull ^ (b + 0x632BE59BD9B4E019ull + (a << 6) + (a >> 2));
+}
+
+static void AddLoose(const char* apRelative, void* apData)
+{
+    BSHash kDirectory, kFile;
+    BSHash::MakeDirAndFile(apRelative, kDirectory, kFile);
+    static_cast<std::unordered_set<unsigned long long>*>(apData)->insert(FileKey(kDirectory, kFile));
+}
+
+static bool IsGameArchive(const char* apPath)
+{
+    const char* pName = strrchr(apPath, '\\');
+    pName = pName ? pName + 1 : apPath;
+    return !_strnicmp(pName, "Oblivion - ", 11) || !_strnicmp(pName, "DLC", 3);
+}
+
+void Archive::ApplyFilePriority()
+{
+    if (!bModFilesWin.uValue.b || !ArchiveManager::pArchiveList)
+        return;
+    UInt32 iStart = GetTickCount();
+    // The list holds the ini's archives, then the plugins' in load order. Later ones win; the game's own lose to all.
+    std::vector<Archive*> kOrder;
+    for (BSSimpleList<Archive*>* p = ArchiveManager::pArchiveList; p; p = p->m_pkNext)
+        if (p->m_item && !p->m_item->GetDisabled())
+            kOrder.push_back(p->m_item);
+    std::stable_partition(kOrder.begin(), kOrder.end(), [](Archive* a) { return IsGameArchive(a->pFileName); });
+    std::reverse(kOrder.begin(), kOrder.end());
+
+    std::unordered_set<unsigned long long> kTaken;
+    ForEachLooseFile(AddLoose, &kTaken);
+    const size_t uiLoose = kTaken.size();
+    UInt32 iHidden = 0;
+    for (Archive* pArchive : kOrder)
+    {
+        std::vector<unsigned long long> kOwn;
+        for (UInt32 i = 0; i < pArchive->iDirectories; ++i)
+        {
+            BSDirectoryEntry& kDirectory = pArchive->pDirectories[i];
+            for (UInt32 j = 0; j < kDirectory.Files(); ++j)
+            {
+                BSFileEntry* pFile = kDirectory.GetAt(j);
+                if (!pFile->Offset())
+                    continue;
+                unsigned long long uiKey = FileKey(kDirectory.hash, pFile->hash);
+                if (kTaken.count(uiKey))
+                {
+                    pFile->iOffset &= 0x80000000;
+                    ++iHidden;
+                }
+                else
+                    kOwn.push_back(uiKey);
+            }
+        }
+        kTaken.insert(kOwn.begin(), kOwn.end());
+    }
+    ArchiveManager::pLastArchive = 0;
+    SendInitFlowMessage("Mod files win: %u loose files, %u archives, %u archived copies hidden in %f seconds", (UInt32)uiLoose,
+        (UInt32)kOrder.size(), iHidden, (GetTickCount() - iStart) / 1000.0f);
+}
+#endif

@@ -145,6 +145,9 @@ public:
     static Archive* Unk_821419B8(const char* apFileName);
     friend class Archive;
 #endif
+#ifdef VIBLIVION
+    friend class Archive;
+#endif
 };
 
 // Type location src: OR PDB.
@@ -251,6 +254,12 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x0042E2D0 XB1.2.1 0x821445F0 PC1.2 0x0042E030 PC1.1 0x0042C440 PC1.0 0x0042C4B0 XB1.0 ?.
     UInt32 FindNewerAndInvalidate();
+#ifdef VIBLIVION
+    // Like Skyrim: a loose file always beats the archives, a plugin's archive beats those of plugins before it and the
+    // game's own come last. Hides the losing copies so every lookup, by name or by hash, finds the winner.
+    static void ApplyFilePriority();
+    static SettingT<INISettingCollection> bModFilesWin;
+#endif
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x0042C910 XB1.2.1 0x821465F8 PC1.2 0x0042C6B0 PC1.1 0x0042BEA0 PC1.0 0x0042BF10 XB1.0 ?.
     void DecrementOpenFileCount();

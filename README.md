@@ -22,16 +22,20 @@ game data is included.
 **Movement**
 - **Diagonal movement:** legs turn toward the way you walk, while the chest keeps facing ahead.
 - **Head tracking:** your character's head follows the free camera.
+- **Weapon inertia:** in first person your arms and weapon lag behind when you turn, and bob as you walk.
 
 **Physics**
 - **Player physics (off by default):** movement with momentum. You can steer in the air and carry speed from jump to
   jump, and hard landings slow you down. Choose Responsive, Grounded or Heavy, or tune it yourself.
 
 **Combat**
+- **Bow draw cancel:** press Ready Weapon (R) while drawing a bow to put the arrow back without shooting.
 - **Decapitation:** a killing blow can take an NPC's head. Choose the chance, the weapons that can do it and how long
   heads stay.
 
 **World**
+- **Mod files win, like in Skyrim:** loose files always beat archives, and a later plugin's .bsa beats earlier ones and
+  the game's own. No file dates or archive invalidation needed, as with SkyBSA.
 - **No lines in distant land:** the seams between squares of distant terrain are gone, as with LOD Seams Be Gone.
 
 **HUD**

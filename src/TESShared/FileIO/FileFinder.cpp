@@ -138,6 +138,15 @@ int LooseFileExists(const char* apPath)
     return s_pLoose->count(ac) ? 1 : 0;
 }
 
+// Every loose file under Data, as a path relative to it ("textures\\x.dds").
+void ForEachLooseFile(void (*apFunc)(const char* apRelative, void* apData), void* apData)
+{
+    InitOnceExecuteOnce(&s_kLooseOnce, LooseBuild, 0, 0);
+    for (const std::string& k : *s_pLoose)
+        if (k.size() > 5 && k.find('.', k.rfind('\\')) != std::string::npos)
+            apFunc(k.c_str() + 5, apData);
+}
+
 static int CachedAccess(const char* apPath)
 {
     if (!strchr(apPath, '\\') || strchr(apPath, ':') || apPath[0] == '\\' || !_strnicmp(apPath, "saves", 5))

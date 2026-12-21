@@ -74,6 +74,34 @@ static const Setting kaPicture[] = {
 
 static const Setting kaCamera[] = {
     {"First person", S::TOGGLE, "Camera", "bFirstPersonBody", "See your own body", "", 1},
+    {"First person", S::TOGGLE, "Camera", "bWeaponInertia", "Weapon inertia",
+     "Your arms and weapon trail behind when you turn, and bob and tilt as you walk.", 1},
+    {"First person",
+     S::NUMBER,
+     "Camera",
+     "fWeaponInertia",
+     "Inertia strength",
+     "",
+     1.0f,
+     0.0f,
+     3.0f,
+     "%.2f",
+     nullptr,
+     {},
+     "bWeaponInertia"},
+    {"First person",
+     S::NUMBER,
+     "Camera",
+     "fWeaponSway",
+     "Walking sway",
+     "",
+     1.0f,
+     0.0f,
+     3.0f,
+     "%.2f",
+     nullptr,
+     {},
+     "bWeaponInertia"},
     {"First person",
      S::NUMBER,
      "Camera",
@@ -268,6 +296,8 @@ static const Setting kaMovement[] = {
 };
 
 static const Setting kaCombat[] = {
+    {"Archery", S::TOGGLE, "Combat", "bBowDrawCancel", "Ready Weapon lowers a drawn bow",
+     "Press it (R) while drawing to put the arrow back without shooting.", 1},
     {"Decapitation", S::TOGGLE, "Combat", "bDecapitation", "Killing blows can take the head", "", 1},
     {"Decapitation",
      S::WHOLE,
@@ -605,6 +635,13 @@ static const Setting kaHud[] = {
     {"Spell bar keys", S::KEY, "HUD", "iSpellBarKey10", "Slot 10", "", 11, 0, 0, nullptr, nullptr, {}, "bSpellBar"},
 };
 
+static const Setting kaFiles[] = {
+    {"Mod files", S::TOGGLE, "Archive", "bModFilesWin", "Mod files always win, like in Skyrim",
+     "Loose files beat every archive, and a plugin's .bsa beats the game's and those of plugins above it. No more "
+     "file dates or archive invalidation. Replaces SkyBSA.",
+     1},
+};
+
 static const Setting kaCharacters[] = {
     {"Heads, bodies and clothes", S::TOGGLE, "Characters", "bBlockhead", "Mods made for Blockhead",
      "Different heads for men and women, and other looks and animations for single characters. Oblivion Character "
@@ -781,7 +818,8 @@ const Page kaPages[] = {PAGE("Picture", kaPicture, false), PAGE("Controls", kaCo
                         PAGE("Camera", kaCamera, true),    PAGE("Movement", kaMovement, true),
                         PAGE("Combat", kaCombat, true),    PAGE("Physics", kaPhysics, true),
                         PAGE("World", kaWorld, true),      PAGE("HUD", kaHud, true),
-                        PAGE("Menus", kaMenus, true),      PAGE("Characters", kaCharacters, true)};
+                        PAGE("Menus", kaMenus, true),      PAGE("Characters", kaCharacters, true),
+                        PAGE("Files", kaFiles, true)};
 const int kiPageCount = sizeof(kaPages) / sizeof(kaPages[0]);
 
 // Keyboard positions, as DirectInput numbers them.

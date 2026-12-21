@@ -1,4 +1,5 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/PlayerCharacter.cpp).
+#include <algorithm>
 #include "OBSE/Hooks_Blockhead.h"
 #include "BSHavok/bhkBlendController.h"
 #ifdef VIBLIVION_OBSE
@@ -463,6 +464,12 @@ SettingT<INISettingCollection> bDisablePlayerCollision("bDisablePlayerCollision:
 // DEST PC1.2.1 0x00A25CE0 XB1.2.1 ? PC1.2 0x00A25A00 PC1.1 0x009FA000 PC1.0 0x009E8980 XB1.0 ?.
 // GLOBAL PC1.2.1 0x00B14F48 XB1.2.1 ? PC1.2 0x00B14F48 PC1.1 0x00AFDFBC PC1.0 0x00AE4864 XB1.0 ?. Name src: OR PDB
 SettingT<INISettingCollection> bEnableBowZoom("bEnableBowZoom:Combat", true);
+#ifdef VIBLIVION
+SettingT<INISettingCollection> bBowDrawCancel("bBowDrawCancel:Combat", true);   // Ready Weapon lowers a drawn bow
+SettingT<INISettingCollection> bWeaponInertia("bWeaponInertia:Camera", true);
+SettingT<INISettingCollection> fWeaponInertia("fWeaponInertia:Camera", 1.0f);  // how far the arms lag behind turns
+SettingT<INISettingCollection> fWeaponSway("fWeaponSway:Camera", 1.0f);        // bob and tilt while moving
+#endif
 // INIT PC1.2.1 0x009FE420 XB1.2.1 ? PC1.2 0x009FE140 PC1.1 0x009D1540 PC1.0 0x009C1370 XB1.0 ?.
 // DEST PC1.2.1 0x00A25D10 XB1.2.1 ? PC1.2 0x00A25A30 PC1.1 0x009FA010 PC1.0 0x009E8990 XB1.0 ?.
 // GLOBAL PC1.2.1 0x00B14F50 XB1.2.1 ? PC1.2 0x00B14F50 PC1.1 0x00AFDFAC PC1.0 0x00AE4854 XB1.0 ?. Name src: OR PDB
@@ -5220,6 +5227,14 @@ void PlayerCharacter::Update(float afDelta)
         }
         ModPlayerGreetTimer();
         CheckPlayerGreetFlag();
+#ifdef VIBLIVION
+        if (pControls->GetUserAction(UACTN_RDYITEM, TF_PRESSED) && IsBowDrawing())
+        {
+            StopAttack();             // puts the arrow back in the quiver
+            bReleaseTheArrow = true;  // a held attack button draws again only once released
+        }
+        else
+#endif
         if (pControls->GetUserAction(UACTN_RDYITEM, TF_PRESSED) && CanMove() && !bControlsDisabled && GetAnimAction() == ANIM_ACTION_NONE)
             SetWantWeaponDrawn(!pCurrentProcess->GetWantWeaponDrawn());
         if (pControls->GetUserAction(UACTN_TOGGLERUN, TF_PRESSED))
@@ -6884,6 +6899,82 @@ void PlayerCharacter::CalculateSkillAdvancementUses()
     }
 }
 
+#ifdef VIBLIVION
+// A bow being drawn or held, its arrow not yet loosed.
+bool PlayerCharacter::IsBowDrawing()
+{
+    Animation* panim = TESObjectREFR::GetAnimation();
+    return bBowDrawCancel.uValue.b && panim && pCurrentProcess && pCurrentProcess->IsCurrentWeaponBow() &&
+           pCurrentProcess->GetWeaponDrawn() &&
+           (GetAnimAction() == ANIM_ACTION_ATTACK_BOW || GetAnimAction() == ANIM_ACTION_ATTACK_BOW_ARROW_ATTACHED) &&
+           (SInt32)panim->GetGroupAction(AGS_RIGHT_ARM) < AGA_ATTACK_STOP;
+}
+
+// The first person arms trail behind a turn and spring back, and bob and tilt while walking.
+void PlayerCharacter::ApplyWeaponInertia(NiMatrix3& arRot, float afHeading)
+{
+    static float s_fYaw, s_fPitch, s_fYawSpeed, s_fPitchSpeed, s_fRoll, s_fPhase, s_fLastHeading, s_fLastPitch;
+    static NiPoint3 s_kLastPos;
+    static bool s_bReady;
+    const float fDt = appTimer.GetSeconds();
+    const float fPitch = GetAngleX();
+    const NiPoint3 kPos = GetLocationOnReference();
+    if (!bWeaponInertia.uValue.b || fDt <= 0.0f || fDt > 0.25f || !s_bReady)
+    {
+        s_fYaw = s_fPitch = s_fYawSpeed = s_fPitchSpeed = s_fRoll = 0.0f;
+        s_fLastHeading = afHeading;
+        s_fLastPitch = fPitch;
+        s_kLastPos = kPos;
+        s_bReady = bWeaponInertia.uValue.b && fDt > 0.0f;
+        return;
+    }
+    float fTurn = afHeading - s_fLastHeading;
+    while (fTurn > 3.1415927f)
+        fTurn -= 6.2831855f;
+    while (fTurn < -3.1415927f)
+        fTurn += 6.2831855f;
+    const float fStrength = std::max(0.0f, std::min(3.0f, fWeaponInertia.uValue.f));
+    const float fLimit = 0.12f * fStrength;  // about 7 degrees at 1
+    s_fYaw -= fTurn * 0.35f * fStrength;
+    s_fPitch -= (fPitch - s_fLastPitch) * 0.35f * fStrength;
+    // a spring that settles in about a fifth of a second without overshooting much
+    const float fStiff = 180.0f, fDamp = 2.0f * 0.8f * sqrtf(fStiff);
+    for (float fLeft = fDt; fLeft > 0.0f; fLeft -= 1.0f / 120.0f)
+    {
+        const float fStep = std::min(fLeft, 1.0f / 120.0f);
+        s_fYawSpeed += (-fStiff * s_fYaw - fDamp * s_fYawSpeed) * fStep;
+        s_fPitchSpeed += (-fStiff * s_fPitch - fDamp * s_fPitchSpeed) * fStep;
+        s_fYaw += s_fYawSpeed * fStep;
+        s_fPitch += s_fPitchSpeed * fStep;
+    }
+    s_fYaw = std::max(-fLimit, std::min(fLimit, s_fYaw));
+    s_fPitch = std::max(-fLimit, std::min(fLimit, s_fPitch));
+
+    // walking: speed along and across the view
+    const float fSway = std::max(0.0f, std::min(3.0f, fWeaponSway.uValue.f));
+    const float fDX = (kPos.x - s_kLastPos.x) / fDt, fDY = (kPos.y - s_kLastPos.y) / fDt;
+    const float fAcross = fDX * cosf(afHeading) - fDY * sinf(afHeading);
+    const float fSpeed = std::min(sqrtf(fDX * fDX + fDY * fDY), 600.0f);
+    const bool bGround = !IsSwimming() && !IsJumping();
+    const float fRollWant = bGround ? std::max(-1.0f, std::min(1.0f, fAcross / 300.0f)) * 0.05f * fSway : 0.0f;
+    s_fRoll += (fRollWant - s_fRoll) * std::min(1.0f, fDt * 8.0f);
+    s_fPhase += fDt * (bGround ? 4.0f + fSpeed / 60.0f : 0.0f);
+    if (s_fPhase > 6.2831855f)
+        s_fPhase -= 6.2831855f;
+    const float fBob = bGround ? sinf(s_fPhase * 2.0f) * std::min(1.0f, fSpeed / 250.0f) * 0.012f * fSway : 0.0f;
+    const float fBobYaw = bGround ? sinf(s_fPhase) * std::min(1.0f, fSpeed / 250.0f) * 0.008f * fSway : 0.0f;
+
+    s_fLastHeading = afHeading;
+    s_fLastPitch = fPitch;
+    s_kLastPos = kPos;
+    NiMatrix3 kYaw, kTilt, kRoll;
+    kYaw.MakeZRotation(s_fYaw + fBobYaw);
+    kTilt.MakeXRotation(s_fPitch + fBob);
+    kRoll.MakeYRotation(s_fRoll);
+    arRot = arRot * kYaw * kTilt * kRoll;
+}
+#endif
+
 // Name & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x0065E900 XB1.2.1 0x82411368 PC1.2 0x0065E3B0 PC1.1 0x0064B710 PC1.0 0x0064B9A0 XB1.0 ?.
 void PlayerCharacter::ForceBowHold()
@@ -8440,6 +8531,9 @@ void PlayerCharacter::UpdateArmRotation()
     rotMod.MakeXRotation(dot);
     NiMatrix3 rot = cameraRot;
     rot = rot * rotMod;
+#ifdef VIBLIVION
+    ApplyWeaponInertia(rot, fheading);
+#endif
     sp1stPerson3D->SetRotate(rot);
 }
 
