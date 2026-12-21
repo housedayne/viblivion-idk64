@@ -98,7 +98,8 @@ instead, and `VIBLIVION_USER_DIR` overrides all of these.
 Before its first change the launcher copies Oblivion.ini to `Oblivion.ini.before-launcher`. Ctrl and + or - make the
 launcher bigger or smaller.
 
-To show your own picture at the top of the launcher, save it as `banner.bmp` in `build/linux-dev`.
+To show your own picture at the top of the launcher, press **Change picture...** on it or drop a PNG, JPG or BMP file onto
+the window.
 
 Every setting is listed in [docs/SETTINGS.md](docs/SETTINGS.md).
 
@@ -128,7 +129,7 @@ launcher reads that profile's mods, plugins and load order.
 - MenuQue by kyoma, [EditorIDMapper](https://github.com/googlepox/EditorIDMapper) by googlepox and LOD Seams Be Gone by
   slowpard: what the built-in versions do comes from them. The code here is separate.
 - [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://www.libsdl.org): the launcher's interface. Its fonts are
-  [DejaVu](https://dejavu-fonts.github.io).
+  [DejaVu](https://dejavu-fonts.github.io), and [stb_image](https://github.com/nothings/stb) reads the pictures.
 
 This is an unofficial fan project, not connected to or endorsed by Bethesda Softworks or the viblivion team. The Elder
 Scrolls and Oblivion are trademarks of their owners.

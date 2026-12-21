@@ -7,6 +7,20 @@
 #include <cstdint>
 #include <vector>
 
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#define STBI_ONLY_BMP
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_PNG
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include <stb_image.h>
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
 namespace art
 {
 static SDL_Texture* s_pMetal;
@@ -107,15 +121,41 @@ void Create(SDL_Renderer* apRenderer)
 
 bool LoadBanner(SDL_Renderer* apRenderer, const char* apFile)
 {
-    SDL_Surface* pImage = SDL_LoadBMP(apFile);
+    int iWidth, iHeight, iKind;
+    stbi_uc* pImage = stbi_load(apFile, &iWidth, &iHeight, &iKind, 3);
     if (!pImage)
         return false;
-    s_pBanner = SDL_CreateTextureFromSurface(apRenderer, pImage);
-    SDL_FreeSurface(pImage);
-    if (s_pBanner)
-        SDL_SetTextureScaleMode(s_pBanner, SDL_ScaleModeLinear);
-    return s_pBanner != nullptr;
+    // Averaged down to about the size it is shown at, which also keeps huge pictures within what a texture can be.
+    int iStep = std::max(1, std::max(iWidth / 2048, iHeight / 4096) + (iWidth > 2048 || iHeight > 4096));
+    int iW = std::max(1, iWidth / iStep), iH = std::max(1, iHeight / iStep);
+    std::vector<uint32_t> k((size_t)iW * iH);
+    for (int y = 0; y < iH; ++y)
+        for (int x = 0; x < iW; ++x)
+        {
+            uint32_t aui[3] = {}, uiCount = 0;
+            for (int j = y * iStep; j < std::min(iHeight, (y + 1) * iStep); ++j)
+                for (int i = x * iStep; i < std::min(iWidth, (x + 1) * iStep); ++i, ++uiCount)
+                    for (int c = 0; c < 3; ++c)
+                        aui[c] += pImage[((size_t)j * iWidth + i) * 3 + c];
+            k[(size_t)y * iW + x] = 0xFF000000u | aui[0] / uiCount << 16 | aui[1] / uiCount << 8 | aui[2] / uiCount;
+        }
+    stbi_image_free(pImage);
+    SDL_Texture* p = Texture(apRenderer, k, iW, iH);
+    if (!p)
+        return false;
+    DropBanner();
+    s_pBanner = p;
+    return true;
 }
+
+void DropBanner()
+{
+    if (s_pBanner)
+        SDL_DestroyTexture(s_pBanner);
+    s_pBanner = nullptr;
+}
+
+bool HasBanner() { return s_pBanner != nullptr; }
 
 static void Glow(ImDrawList* apDraw, ImVec2 akCenter, float afRadius, ImU32 auiColor)
 {
@@ -123,7 +163,7 @@ static void Glow(ImDrawList* apDraw, ImVec2 akCenter, float afRadius, ImU32 auiC
                      {akCenter.x + afRadius, akCenter.y + afRadius}, {0, 0}, {1, 1}, auiColor);
 }
 
-    // A keep on a hill at nightfall, or the player's own picture.
+// A keep on a hill at nightfall, or the player's own picture.
 static void Picture(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
 {
     float fWidth = akMax.x - akMin.x, fHeight = akMax.y - akMin.y;
@@ -131,8 +171,8 @@ static void Picture(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScal
     {
         int iWidth, iHeight;
         SDL_QueryTexture(s_pBanner, nullptr, nullptr, &iWidth, &iHeight);
-        float fShown = fHeight / fWidth * iWidth / iHeight;         // part of the picture's height that fits
-        float fTop = std::max(0.0f, 1.0f - fShown) * 0.15f;         // 0 shows its top, 1 its bottom
+        float fShown = fHeight / fWidth * iWidth / iHeight;  // part of the picture's height that fits
+        float fTop = std::max(0.0f, 1.0f - fShown) * 0.15f;  // 0 shows its top, 1 its bottom
         float fSide = std::max(0.0f, 1.0f - 1.0f / fShown) * 0.5f;  // for one flatter than the banner
         apDraw->AddImage(Id(s_pBanner), akMin, akMax, {fSide, fTop}, {1 - fSide, fTop + std::min(1.0f, fShown)});
         return;
@@ -155,7 +195,7 @@ static void Picture(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScal
             return akMin.y + fHeight * (afBase - afSwing * (0.65f * sinf(t) + 0.25f * sinf(t * 2.3f + 1) +
                                                             0.10f * sinf(t * 6.1f)));
         };
-        ImDrawListFlags iFlags = apDraw->Flags; // smoothing would leave seams between the columns
+        ImDrawListFlags iFlags = apDraw->Flags;  // smoothing would leave seams between the columns
         for (float x = 0; x < fWidth; x += 4)
         {
             ImVec2 kLeft(akMin.x + x, Top(x)), kRight(akMin.x + x + 4, Top(x + 4));
@@ -167,7 +207,7 @@ static void Picture(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScal
     };
     Ridge(0.74f, 0.09f, 230, 0.4f, IM_COL32(74, 44, 38, 255));
 
-        // The keep, in tenths of the banner's height around its middle.
+    // The keep, in tenths of the banner's height around its middle.
     float u = fHeight / 10, cx = akMin.x + fWidth * 0.5f, cy = akMin.y + fHeight * 0.86f;
     const ImU32 kKeep = IM_COL32(26, 19, 20, 255), kLit = IM_COL32(255, 190, 96, 255);
     Glow(apDraw, {cx, cy - u}, u * 9, IM_COL32(230, 120, 50, 90));
@@ -238,7 +278,7 @@ static ImU32 Tint(ImU32 auiColor, float afWhite)  // towards white, or black bel
     return ImGui::ColorConvertFloat4ToU32({Mix(k.x, fTo, t), Mix(k.y, fTo, t), Mix(k.z, fTo, t), k.w});
 }
 
-    // A frame of one line, lit from the top left.
+// A frame of one line, lit from the top left.
 static void Edge(ImDrawList* apDraw, ImVec2 a, ImVec2 b, float s, ImU32 auiLit, ImU32 auiDark)
 {
     apDraw->AddRectFilled({a.x, a.y}, {b.x, a.y + s}, auiLit);
@@ -259,7 +299,7 @@ void Banner(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale)
     apDraw->AddRectFilled(a, b, IM_COL32(10, 12, 16, 255));
     Picture(apDraw, {a.x + s, a.y + s}, {b.x - s, b.y - s}, afScale);
 
-        // Glass over it.
+    // Glass over it.
     apDraw->PushClipRect(a, b, true);
     int iStart = apDraw->VtxBuffer.Size;
     float fHeight = b.y - a.y, fWidth = b.x - a.x;
@@ -333,7 +373,7 @@ void Tab(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale, bool abO
 void Gel(ImDrawList* apDraw, ImVec2 akMin, ImVec2 akMax, float afScale, ImU32 auiColor, bool abDown)
 {
     float s = Line(afScale), fHeight = akMax.y - akMin.y, r = fHeight * 0.5f;
-        // The hole it sits in, its rim, then the gel: dark above, glowing below, with a shine on top.
+    // The hole it sits in, its rim, then the gel: dark above, glowing below, with a shine on top.
     int iStart = apDraw->VtxBuffer.Size;
     float f = 3 * s;
     apDraw->AddRectFilled({akMin.x - f, akMin.y - f}, {akMax.x + f, akMax.y + f}, kLight, r + f);

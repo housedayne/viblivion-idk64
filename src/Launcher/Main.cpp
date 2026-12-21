@@ -90,7 +90,13 @@ struct App
     Uint32 uiNoted = 0; // when
 
     int iPage = -1; // -1 the start page, -2 mods, else kaPages
-    bool bPickMo2 = false; // what the folder picker is open for
+    enum Pick
+    {
+        GAME,
+        MO2,
+        PICTURE
+    } ePick = GAME; // what the file dialog is open for
+    SDL_Renderer* pRenderer = nullptr;
     int iSettingsPage = 0; // the one the Settings tab goes back to
     bool bAdditionsOpen = true; // in the list of settings pages
     const Setting* pBinding = nullptr;
@@ -659,17 +665,23 @@ static void DrawSettingsPage(const Page& akPage)
 // ---------------------------------------------------------------------------------------------------------------------
 // Start page
 
-static void PickFolder(bool abMo2)
+static void Pick(App::Pick aePick)
 {
     if (g.bPicking.exchange(true))
         return;
-    g.bPickMo2 = abMo2;
-    std::thread([] {
+    g.ePick = aePick;
+    std::string kKde = "--title 'Choose a folder' --getexistingdirectory \"$HOME\"";
+    std::string kGnome = "--directory --title='Choose a folder'";
+    if (aePick == App::PICTURE)
+    {
+        kKde = "--title 'Choose a picture' --getopenfilename \"$HOME\" 'image/png image/jpeg image/bmp'";
+        kGnome = "--title='Choose a picture' --file-filter='*.png *.jpg *.jpeg *.bmp *.PNG *.JPG *.JPEG *.BMP'";
+    }
+    std::string kCommand = "if command -v kdialog >/dev/null; then kdialog " + kKde +
+                           "; else zenity --file-selection " + kGnome + "; fi 2>/dev/null";
+    std::thread([kCommand] {
         std::string kResult;
-        FILE* p = popen("{ command -v kdialog >/dev/null && kdialog --title 'Oblivion folder' "
-                        "--getexistingdirectory \"$HOME\"; } 2>/dev/null || { command -v kdialog >/dev/null || "
-                        "zenity --file-selection --directory --title='Oblivion folder'; } 2>/dev/null",
-                        "r");
+        FILE* p = popen(kCommand.c_str(), "r");
         char ac[1024];
         while (p && fgets(ac, sizeof(ac), p))
             kResult += ac;
@@ -683,6 +695,51 @@ static void PickFolder(bool abMo2)
         }
         g.bPicking = false;
     }).detach();
+}
+
+// The player's picture: the one chosen here, kept with the launcher's settings, or else a banner file next to the
+// launcher.
+static void LoadPicture()
+{
+    std::string kValue;
+    if (g.kConfig.Get("Launcher", "Banner", kValue) && kValue == "drawn")
+        return;
+    std::vector<fs::path> kFiles = {game::StateFolder() / "banner"};
+    for (const char* p : {"bmp", "png", "jpg", "jpeg"})
+        kFiles.push_back(game::FindFile(game::ExeFolder(), (std::string("banner.") + p).c_str()));
+    std::error_code ec;
+    for (const fs::path& k : kFiles)
+        if (!k.empty() && fs::exists(k, ec))
+        {
+            if (art::LoadBanner(g.pRenderer, k.c_str()))
+                return;
+            Note("Can't read the picture " + k.filename().string() + ". Use a PNG, JPG or BMP.", true);
+        }
+}
+
+static void SetPicture(const fs::path& akPicked)
+{
+    if (!art::LoadBanner(g.pRenderer, akPicked.c_str()))
+    {
+        Note("Can't read " + akPicked.filename().string() + ". Use a PNG, JPG or BMP.", true);
+        return;
+    }
+    std::error_code ec;
+    fs::copy_file(akPicked, game::StateFolder() / "banner", fs::copy_options::overwrite_existing, ec);
+    g.kConfig.Set("Launcher", "Banner", "own");
+    Note(ec ? "Couldn't keep a copy of the picture, so it's only for now" : "Picture changed", (bool)ec);
+    SaveConfig();
+}
+
+static bool IsPicture(const fs::path& akFile)
+{
+    std::string k = akFile.extension().string();
+    for (char& c : k)
+        c = (char)tolower((unsigned char)c);
+    for (const char* p : {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif", ".avif"})  // the last ones to say why not
+        if (k == p)
+            return true;
+    return false;
 }
 
 static std::string Report()
@@ -734,7 +791,7 @@ static void DrawStartPage()
     ImGui::SameLine();
     ImGui::BeginDisabled(g.bPicking);
     if (Button("Choose...", ImVec2(fButton, 0)))
-        PickFolder(false);
+        Pick(App::GAME);
     ImGui::EndDisabled();
     EndGroup("Oblivion's folder");
 
@@ -868,7 +925,7 @@ static void DrawModsPage()
     ImGui::SameLine();
     ImGui::BeginDisabled(g.bPicking);
     if (Button("Choose...##mo2", ImVec2(fButton, 0)))
-        PickFolder(true);
+        Pick(App::MO2);
     ImGui::EndDisabled();
 
     if (!g.bSetup)
@@ -1213,6 +1270,32 @@ static void DrawPlayButton(ImVec2 akMin, ImVec2 akMax)
     DrawFocus({akMin.x + Px(14), akMin.y + Px(6)}, {akMax.x - Px(14), akMax.y - Px(6)});
 }
 
+// In the corner of the banner: always while it is the drawn one, else under the mouse.
+static void DrawPictureButtons(ImVec2 akMin, ImVec2 akMax)
+{
+    bool bOwn = art::HasBanner();
+    if (bOwn && !(ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+                  ImGui::IsMouseHoveringRect(akMin, akMax)))
+        return;
+    ImVec2 kChange(Px(150), ImGui::GetFrameHeight()), kRemove(Px(90), kChange.y);
+    ImVec2 k(akMax.x - Px(14) - kChange.x, akMax.y - Px(14) - kChange.y);
+    ImGui::BeginDisabled(g.bPicking);
+    if (bOwn)
+    {
+        ImGui::SetCursorPos({k.x - Px(8) - kRemove.x, k.y});
+        if (Button("Remove", kRemove))
+        {
+            art::DropBanner();
+            g.kConfig.Set("Launcher", "Banner", "drawn");
+            SaveConfig();
+        }
+    }
+    ImGui::SetCursorPos(k);
+    if (Button("Change picture...", kChange))
+        Pick(App::PICTURE);
+    ImGui::EndDisabled();
+}
+
 // The name in polished steel.
 static void DrawTitle(ImVec2 ak)
 {
@@ -1246,6 +1329,7 @@ static void DrawWindow()
     float fRight = kSize.x - fPad, fLeft = fRight - fSide;
     art::Banner(pDraw, {fPad, fPad}, {fLeft - fPad, fTop}, g.fZoom);
     DrawTitle(Whole({fPad + Px(22), fPad + Px(10)}));
+    DrawPictureButtons({fPad, fPad}, {fLeft - fPad, fTop});
     DrawLcd({fLeft, fPad}, {fRight, fPad + floorf(Px(104))});
     DrawPlayButton({fLeft + Px(4), fTop - floorf(Px(48))}, {fRight - Px(4), fTop - Px(4)});
 
@@ -1454,7 +1538,8 @@ int main(int, char**)
     ImGui_ImplSDL2_InitForSDLRenderer(pWindow, pRenderer);
     ImGui_ImplSDLRenderer2_Init(pRenderer);
     art::Create(pRenderer);
-    art::LoadBanner(pRenderer, (game::ExeFolder() / "banner.bmp").c_str());
+    g.pRenderer = pRenderer;
+    LoadPicture();
 
     g.kVulkan = game::CheckVulkan();
     if (g.kConfig.Get("Launcher", "Program", kValue))
@@ -1489,7 +1574,9 @@ int main(int, char**)
                 bQuit = true;
             if (kEvent.type == SDL_DROPFILE)
             {
-                if (g.iPage == -2)
+                if (IsPicture(kEvent.drop.file))
+                    SetPicture(kEvent.drop.file);
+                else if (g.iPage == -2)
                     SetMo2Folder(kEvent.drop.file);
                 else
                     SetGameFolder(kEvent.drop.file);
@@ -1505,7 +1592,9 @@ int main(int, char**)
             std::lock_guard<std::mutex> kGuard(g.kPickLock);
             if (!g.kPicked.empty())
             {
-                if (g.bPickMo2)
+                if (g.ePick == App::PICTURE)
+                    SetPicture(g.kPicked);
+                else if (g.ePick == App::MO2)
                     SetMo2Folder(g.kPicked);
                 else
                     SetGameFolder(g.kPicked);
