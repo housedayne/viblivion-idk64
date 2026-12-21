@@ -466,6 +466,7 @@ SettingT<INISettingCollection> bDisablePlayerCollision("bDisablePlayerCollision:
 SettingT<INISettingCollection> bEnableBowZoom("bEnableBowZoom:Combat", true);
 #ifdef VIBLIVION
 SettingT<INISettingCollection> bBowDrawCancel("bBowDrawCancel:Combat", true);   // Ready Weapon lowers a drawn bow
+extern bool g_bBowCancelHeld;
 SettingT<INISettingCollection> bWeaponInertia("bWeaponInertia:Camera", true);
 SettingT<INISettingCollection> fWeaponInertia("fWeaponInertia:Camera", 1.0f);  // how far the arms lag behind turns
 SettingT<INISettingCollection> fWeaponSway("fWeaponSway:Camera", 1.0f);        // bob and tilt while moving
@@ -5230,8 +5231,8 @@ void PlayerCharacter::Update(float afDelta)
 #ifdef VIBLIVION
         if (pControls->GetUserAction(UACTN_RDYITEM, TF_PRESSED) && IsBowDrawing())
         {
-            StopAttack();             // puts the arrow back in the quiver
-            bReleaseTheArrow = true;  // a held attack button draws again only once released
+            StopAttack();              // puts the arrow back in the quiver
+            g_bBowCancelHeld = true;   // a held attack button draws again only once released
         }
         else
 #endif
@@ -6900,6 +6901,8 @@ void PlayerCharacter::CalculateSkillAdvancementUses()
 }
 
 #ifdef VIBLIVION
+bool g_bBowCancelHeld;
+
 // A bow being drawn or held, its arrow not yet loosed.
 bool PlayerCharacter::IsBowDrawing()
 {
@@ -8566,6 +8569,14 @@ bool PlayerCharacter::CheckUserInputAttacks()
     Animation* panim1stPerson = p1stPersonAnimation;
     Controls* pcontrols = appMain->GetControls();
     bool buserDebounceBow = false;
+#ifdef VIBLIVION
+    if (g_bBowCancelHeld)
+    {
+        if (pcontrols->GetUserAction(UACTN_USE, TF_NORMAL) || pcontrols->GetUserAction(UACTN_USE, TF_PRESSED))
+            return false;
+        g_bBowCancelHeld = false;
+    }
+#endif
     if (pCurrentProcess->IsCurrentWeaponBow() && bVanityMode && GetAnimAction() != ANIM_ACTION_ATTACK_BOW_ARROW_ATTACHED)
     {
         if (!pcontrols->GetUserAction((USERACTIONS)UACTN_USE, (TOGGLE_FLAGS)TF_NORMAL) && !pcontrols->GetUserAction(UACTN_USE, TF_PRESSED))
