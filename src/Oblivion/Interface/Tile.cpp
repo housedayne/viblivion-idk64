@@ -2649,6 +2649,10 @@ Tile::BuildStorage* Tile::ParseFile(const char* apName, char* apData, UInt32 apS
                 flag = false;
                 continue;
             }
+#ifdef VIBLIVION
+            if (b >= sizeof(tag) - 1)
+                continue;   // the rest of a tag name no menu has
+#endif
             tag[b++] = data[a];
             tag[b] = 0;
             continue;
@@ -2702,6 +2706,10 @@ Tile::BuildStorage* Tile::ParseFile(const char* apName, char* apData, UInt32 apS
                 gb_Parse_Error = true;
                 return 0;
             }
+#ifdef VIBLIVION
+            if (b >= sizeof(collect) - 1)
+                continue;   // retail warns below, then writes past the end
+#endif
             collect[b++] = data[a];
             collect[b] = 0;
             if ((SInt32)b > 0x1000)
@@ -2751,6 +2759,10 @@ Tile::BuildStorage* Tile::ParseFile(const char* apName, char* apData, UInt32 apS
                     continue;
                 }
             }
+#ifdef VIBLIVION
+            if (b >= sizeof(collect) - 1)
+                continue;   // retail warns below, then writes past the end
+#endif
             collect[b++] = data[a];
             collect[b] = 0;
             if ((SInt32)b > 0x1000)
@@ -2829,6 +2841,10 @@ Tile::BuildStorage* Tile::ParseFile(const char* apName, char* apData, UInt32 apS
             }
             if ((UInt8)data[a] <= ' ' && flag != true)
                 continue;
+#ifdef VIBLIVION
+            if (b >= sizeof(collect) - 1)
+                continue;   // retail warns below, then writes past the end
+#endif
             collect[b++] = data[a];
             collect[b] = 0;
             if ((SInt32)b > 0x1000)

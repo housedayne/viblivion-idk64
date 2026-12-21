@@ -14,8 +14,50 @@ void ExitTrace(const char* apText);   // Main.cpp
 
 int WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLine, int nCmdShow);
 
+#if defined(__GLIBC__)
+#include <execinfo.h>
+#include <fcntl.h>
+#include <signal.h>
+
+// Where a crash happened, on stderr: the launcher keeps that in its log and names the functions.
+static void OnCrash(int aiSignal)
+{
+    static const char acHead[] = "\n== CRASH ==\n", acTail[] = "== END OF CRASH ==\n";
+    void* apFrames[64];
+    int n = backtrace(apFrames, 64);
+    ssize_t r = write(2, acHead, sizeof(acHead) - 1);
+    const char* pName = aiSignal == SIGABRT   ? "aborted\n"
+                        : aiSignal == SIGSEGV ? "bad memory access\n"
+                                              : "other signal\n";
+    r = write(2, pName, strlen(pName));
+    backtrace_symbols_fd(apFrames, n, 2);
+    r = write(2, acTail, sizeof(acTail) - 1);
+    (void)r;
+    raise(aiSignal);   // SA_RESETHAND: the default action now, with its core dump
+}
+
+static void CatchCrashes()
+{
+    static char s_acStack[65536];   // a stack overflow leaves none to run on
+    stack_t kStack = {};
+    kStack.ss_sp = s_acStack;
+    kStack.ss_size = sizeof(s_acStack);
+    sigaltstack(&kStack, 0);
+    void* pFrame;
+    backtrace(&pFrame, 1);   // loads libgcc now rather than in the handler
+    struct sigaction kAction = {};
+    kAction.sa_handler = OnCrash;
+    kAction.sa_flags = SA_RESETHAND | SA_ONSTACK;
+    for (int i : {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE})
+        sigaction(i, &kAction, 0);
+}
+#else
+static void CatchCrashes() {}
+#endif
+
 int main(int argc, char** argv)
 {
+    CatchCrashes();
 #ifndef __SWITCH__
     // Started from Finder or a file manager the working folder is home: use the executable's if it holds Data.
     struct stat kStat;

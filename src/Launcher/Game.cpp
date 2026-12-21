@@ -389,8 +389,36 @@ pid_t Start(const fs::path& akGameFolder, const fs::path& akProgram, const fs::p
     return iPid;
 }
 
-fs::path CollectLogs(const fs::path& akGameFolder, const fs::path& akSettingsFolder, const std::string& akReport,
-                     std::string& arError)
+// The functions behind the addresses of the game's crash report, from the build's debug information.
+static std::string NameCrash(const fs::path& akProgram)
+{
+    std::ifstream kFile(OutputLog());
+    std::string kOut, kAddresses;
+    bool bInside = false;
+    for (std::string kLine; std::getline(kFile, kLine);)
+    {
+        if (kLine == "== CRASH ==")
+            bInside = true;
+        else if (kLine == "== END OF CRASH ==")
+            bInside = false;
+        size_t i = kLine.find("(+0x"), j = i == std::string::npos ? i : kLine.find(')', i);
+        if (bInside && j != std::string::npos && !kLine.compare(0, i, akProgram.string()))
+            kAddresses += " " + kLine.substr(i + 2, j - i - 2);
+    }
+    if (kAddresses.empty() || akProgram.string().find('\'') != std::string::npos)
+        return kOut;
+    if (FILE* p = popen(("addr2line -Cfpie '" + akProgram.string() + "'" + kAddresses + " 2>/dev/null").c_str(), "r"))
+    {
+        char ac[1024];
+        while (fgets(ac, sizeof(ac), p))
+            kOut += ac;
+        pclose(p);
+    }
+    return kOut;
+}
+
+fs::path CollectLogs(const fs::path& akGameFolder, const fs::path& akProgram, const fs::path& akSettingsFolder,
+                     const std::string& akReport, std::string& arError)
 {
     char acName[64];
     time_t iNow = time(nullptr);
@@ -400,6 +428,9 @@ fs::path CollectLogs(const fs::path& akGameFolder, const fs::path& akSettingsFol
     std::error_code ec;
     fs::create_directories(kFolder, ec);
     std::ofstream(kFolder / "report.txt") << akReport;
+    std::string kCrash = NameCrash(akProgram);
+    if (!kCrash.empty())
+        std::ofstream(kFolder / "crash.txt") << kCrash;
     for (const fs::path& kSource :
          {OutputLog(), StateFolder() / "mods.txt", StateFolder() / "plugins.txt", FindFile(akGameFolder, "RHI.log"),
           FindFile(akGameFolder, "obse.log"), FindFile(akGameFolder, "exittrace.txt"),

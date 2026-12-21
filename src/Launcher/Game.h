@@ -52,7 +52,7 @@ pid_t Start(const std::filesystem::path& akGameFolder, const std::filesystem::pa
             const std::filesystem::path& akModList, std::string& arError);
 
     // Copies the logs and Oblivion.ini into one archive and returns its path.
-std::filesystem::path CollectLogs(const std::filesystem::path& akGameFolder,
+std::filesystem::path CollectLogs(const std::filesystem::path& akGameFolder, const std::filesystem::path& akProgram,
                                   const std::filesystem::path& akSettingsFolder, const std::string& akReport,
                                   std::string& arError);
 }  // namespace game

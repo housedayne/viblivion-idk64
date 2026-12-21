@@ -147,6 +147,21 @@ void SetUserFolders(const char* apPersonal, const char* apLocal)
         g_pState->kLocal = Lower(Absolute(k));
 }
 
+// Saves, or the name MO2 puts in the ini for a profile's own, which its file system would redirect.
+static bool InSaves(const std::string& akPath, const std::string& akLow, std::string& arReal)
+{
+    for (const char* pName : {"/saves", "/__mo_saves"})
+    {
+        std::string kFolder = g_pState->kPersonal + pName;
+        if (akLow.compare(0, kFolder.size(), kFolder) ||
+            (akLow.size() > kFolder.size() && akLow[kFolder.size()] != '/'))
+            continue;
+        arReal = g_pState->kSaves + akPath.substr(kFolder.size());
+        return true;
+    }
+    return false;
+}
+
 bool Redirect(const std::string& akPath, std::string& arReal)
 {
     State* p = g_pState;
@@ -157,9 +172,8 @@ bool Redirect(const std::string& akPath, std::string& arReal)
         arReal = p->kIni;
     else if (!p->kPlugins.empty() && kLow == p->kLocal + "/plugins.txt")
         arReal = p->kPlugins;
-    else if (!p->kSaves.empty() && !kLow.compare(0, p->kPersonal.size() + 6, p->kPersonal + "/saves") &&
-             (kLow.size() == p->kPersonal.size() + 6 || kLow[p->kPersonal.size() + 6] == '/'))
-        arReal = p->kSaves + kPath.substr(p->kPersonal.size() + 6);
+    else if (!p->kSaves.empty() && InSaves(kPath, kLow, arReal))
+        ;
     else
         return false;
     return true;

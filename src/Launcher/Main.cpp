@@ -531,7 +531,7 @@ static void DrawStartPage()
     if (ImGui::Button("Collect logs"))
     {
         std::string kError;
-        fs::path kArchive = game::CollectLogs(g.kGameFolder, g.kSettingsFolder, Report(), kError);
+        fs::path kArchive = game::CollectLogs(g.kGameFolder, g.kProgram, g.kSettingsFolder, Report(), kError);
         if (kArchive.empty())
             Note(kError, true);
         else

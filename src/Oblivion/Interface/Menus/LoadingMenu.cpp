@@ -505,6 +505,17 @@ void LoadingMenu::UpdateScreen(Tile* apTile)
     }
     this->pMenu->Set(Tile::eUser1, pPath);
     UInt32 istrlen = strlen(pscreen_info->GetDescription(0, (CHUNK_ID)('CSED')));
+#ifdef VIBLIVION
+    // Mods write tips longer than retail's 511 characters, which ran over the stack; and an empty one has no end to trim.
+    char pdescstring[0x2000];
+    if (istrlen >= sizeof(pdescstring))
+        istrlen = sizeof(pdescstring) - 1;
+    memcpy(pdescstring, pscreen_info->GetDescription(0, (CHUNK_ID)('CSED')), istrlen);
+    pdescstring[istrlen] = 0;
+    for (UInt32 i = 1; i <= 3 && i <= istrlen; i++)
+        if (pdescstring[istrlen - i] == '\n')
+            pdescstring[istrlen - i] = 0;
+#else
     char pdescstring[0x200];
     strcpy(pdescstring, pscreen_info->GetDescription(0, (CHUNK_ID)('CSED')));
     char* pEnd = &pdescstring[istrlen - 1];
@@ -514,6 +525,7 @@ void LoadingMenu::UpdateScreen(Tile* apTile)
         pEnd[-1] = 0;
     if (pEnd[-2] == '\n')
         pEnd[-2] = 0;
+#endif
     GetMenuTile()->Set(Tile::eUser2, pdescstring);
     float fIndex = apTile->GetFloat(Tile::eUser0) + 1.0f;
     apTile->Set(Tile::eUser0, fIndex);

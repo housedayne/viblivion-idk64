@@ -79,8 +79,8 @@ BSArchiveHeader::BSArchiveHeader()
 void BSHash::MakeDirAndFile(const char* apString, BSHash& arDirHash,
     BSHash& arFileHash)
 {
-    char pdrive[16];
-    char pext[16];
+    char pdrive[260];
+    char pext[260];   // 16 in retail: too short for a name with a dot in the middle
     char pfile[260];
     char pdir[260];
 
@@ -106,8 +106,8 @@ void BSHash::MakeDirAndFile(const char* apString, BSHash& arDirHash,
 BSHash::BSHash(const char* apString, BSHash::HASHPROCESS aeProcess)
 {
     const char* pextension = 0;
-    char pdrive[16];
-    char pext[16];
+    char pdrive[260];
+    char pext[260];   // 16 in retail: too short for a name with a dot in the middle
     char pfile[260];
     char pdir[260];
 
