@@ -44,11 +44,13 @@ game data is included.
   the keys can be changed.
 
 **Launcher (Linux)**
+- Looks like a PC utility from the early 2000s, with a little LCD that shows whether the game is ready and which mods are
+  on.
 - Finds your Oblivion folder and checks that the game can start.
-- Changes picture, control, camera, movement, combat and physics settings, and keeps a copy of your original Oblivion.ini.
+- Changes picture and control settings and everything idk64 adds, and keeps a copy of your original Oblivion.ini.
 - Starts the game straight from the build folder, so nothing has to be copied into Oblivion's folder.
 - Plays with your [Mod Organizer 2](https://github.com/ModOrganizer2/modorganizer) mods: choose the MO2 folder and a
-  profile on the Mods page. See [Mods from MO2](#mods-from-mo2).
+  profile on the Mods tab. See [Mods from MO2](#mods-from-mo2).
 - Collects the logs into one file when something goes wrong.
 
 Every addition can be turned off, in the launcher or in Oblivion.ini.
@@ -93,8 +95,8 @@ idk64 uses the original game's saves, Oblivion.ini and Plugins.txt. For a Steam 
 Proton prefix, otherwise in the game folder. If an earlier build made `~/.local/share/viblivion`, that folder is used
 instead, and `VIBLIVION_USER_DIR` overrides all of these.
 
-Before its first change the launcher copies Oblivion.ini to `Oblivion.ini.before-launcher`. Ctrl and + or - change the
-launcher's text size.
+Before its first change the launcher copies Oblivion.ini to `Oblivion.ini.before-launcher`. Ctrl and + or - make the
+launcher bigger or smaller.
 
 To show your own picture at the top of the launcher, save it as `banner.bmp` in `build/linux-dev`.
 
@@ -102,7 +104,7 @@ Every setting is listed in [docs/SETTINGS.md](docs/SETTINGS.md).
 
 ## Mods from MO2
 
-The game on Linux can load mods from their own folders, without copying them into Data. On the launcher's **Mods** page,
+The game on Linux can load mods from their own folders, without copying them into Data. On the launcher's **Mods** tab,
 choose your Mod Organizer 2 folder (the one with `mods` and `profiles`) and a profile. Each time you press Play, the
 launcher reads that profile's mods, plugins and load order.
 
@@ -110,7 +112,7 @@ launcher reads that profile's mods, plugins and load order.
   overwrite folder.
 - If the profile has its own saves or ini file, those are used. Otherwise the ones of the Proton prefix MO2 is in are used,
   or the game's usual ones when it isn't in one.
-- OBSE plugins (.dll) don't load. The Mods page names the mods that have one the game doesn't replace. You can leave
+- OBSE plugins (.dll) don't load. The Mods tab names the mods that have one the game doesn't replace. You can leave
   MenuQue, EditorIDMapper and LOD Seams Be Gone turned on; their own files are ignored.
 - Root Builder mods, which put files next to the game program, aren't supported.
 
@@ -125,7 +127,8 @@ launcher reads that profile's mods, plugins and load order.
   separate.
 - MenuQue by kyoma, [EditorIDMapper](https://github.com/googlepox/EditorIDMapper) by googlepox and LOD Seams Be Gone by
   slowpard: what the built-in versions do comes from them. The code here is separate.
-- [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://www.libsdl.org): the launcher's interface.
+- [Dear ImGui](https://github.com/ocornut/imgui) and [SDL](https://www.libsdl.org): the launcher's interface. Its fonts are
+  [DejaVu](https://dejavu-fonts.github.io).
 
 This is an unofficial fan project, not connected to or endorsed by Bethesda Softworks or the viblivion team. The Elder
 Scrolls and Oblivion are trademarks of their owners.
