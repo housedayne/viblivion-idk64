@@ -25,6 +25,8 @@
 #include "TESShared/TES.h"
 #include "TESShared/FileIO/FileFinder.h"
 #include "TESShared/FileIO/BSFile.h"
+#include "Gamebryo2.0/CORELIBS/NiSystem/NiFile.h"
+#include "Gamebryo2.0/CORELIBS/NiSystem/NiSearchPath.h"
 #include "TESShared/TESDataHandler.h"
 #include "TESShared/TESFormDef.h"
 #include "TESShared/TESObject.h"
@@ -311,22 +313,33 @@ bool DecodeDDS(const std::string& akData, int& aiWidth, int& aiHeight, std::stri
 
 NiPointer<NiTexture> s_spRibbonGlow;   // the ribbon's whitish part, laid untinted over the fill
 
-NiTexture* GreyRibbon()
+// apSource: the game's own texture of a ribbon, as the tile loaded it; its file is read again here.
+NiTexture* GreyRibbon(NiTexture* apSource)
 {
     static NiPointer<NiTexture> s_sp;
     static bool s_bTried = false;
     if (s_sp || s_bTried)
         return s_sp;
+    NiSourceTexture* pSource = apSource && NiRTTI::IsKindOf(&NiSourceTexture::ms_RTTI, apSource)
+                                   ? (NiSourceTexture*)apSource : 0;
+    const char* pcPath = pSource ? pSource->GetPlatformSpecificFilename() : 0;
+    if (!pcPath || !*pcPath)
+        pcPath = pSource ? pSource->GetFilename() : 0;
+    if (!pcPath || !*pcPath)
+        return 0;   // not loaded yet: next frame
     s_bTried = true;
     int iWidth = 0, iHeight = 0;
     std::string kFile, kRGBA;
-    // lower case, as the HUD Framework asks for its icons: loose files are looked up by name as given
-    BSFile* pFile = FileFinder::GetBSFile("Data\\textures\\menus\\hud\\hud_ribbon_fatigue_full.dds", NiFile::READ_ONLY,
-                                          0x2800, 0x80);
-    if (pFile && (bool)*pFile && pFile->GetSize())
+    // the way the texture loader reads it (NiDX9SourceTextureData::LoadTextureFile)
+    char acPath[260];
+    strncpy(acPath, pcPath, sizeof(acPath) - 1);
+    acPath[sizeof(acPath) - 1] = 0;
+    NiStandardizeFilePath(acPath);
+    NiFile* pFile = NiFile::GetFile(acPath, NiFile::READ_ONLY, 0x8000);
+    if (pFile && pFile->operator bool() && pFile->GetFileSize())
     {
-        kFile.resize(pFile->GetSize());
-        pFile->ReadBytes(&kFile[0], (UInt32)kFile.size());
+        kFile.resize(pFile->GetFileSize());
+        pFile->NiBinaryStream::Read(&kFile[0], (UInt32)kFile.size());
     }
     delete pFile;
     NiPixelData* pData = 0;
@@ -365,15 +378,15 @@ NiTexture* GreyRibbon()
         kGlowPrefs.m_eAlphaFmt = NiTexture::FormatPrefs::SMOOTH;
         kGlowPrefs.m_eMipMapped = NiTexture::FormatPrefs::NO;
         s_spRibbonGlow = NiSourceTexture::Create(pGlow, kGlowPrefs);
-        printf("Survival: bar fill from the stamina ribbon, %dx%d\n", iWidth, iHeight);
+        printf("Survival: bar fill from %s, %dx%d\n", pcPath, iWidth, iHeight);
     }
     else
     {
         UInt32 auiHead[32] = {};
         memcpy(auiHead, kFile.data(), kFile.size() < sizeof(auiHead) ? kFile.size() : sizeof(auiHead));
-        printf("Survival: can't read the stamina ribbon (%u bytes, flags %08x, fourcc %08x, bits %u); the bar fill is "
+        printf("Survival: can't read the ribbon %s (%u bytes, flags %08x, fourcc %08x, bits %u); the bar fill is "
                "plain grey\n",
-               (unsigned)kFile.size(), auiHead[20], auiHead[21], auiHead[22]);
+               pcPath, (unsigned)kFile.size(), auiHead[20], auiHead[21], auiHead[22]);
         const int kiWidth = 8, kiHeight = 16;
         pData = new NiPixelData(kiWidth, kiHeight, NiPixelFormat::RGBA32);
         UInt8* pPixel = pData->GetPixels();
@@ -419,7 +432,10 @@ void UseTexture(Tile* apTile, NiTexture* apTexture)
 
 void UseGreyRibbon(Tile* apFull, Tile* apGlow)
 {
-    UseTexture(apFull, GreyRibbon());
+    NiNode* pNode = apFull->GetModel();
+    NiAVObject* pShape = pNode && pNode->GetChildCount() ? pNode->GetAt(0) : 0;
+    NiTexturingProperty* pTex = pShape ? (NiTexturingProperty*)pShape->GetProperty(NiProperty::TEXTURING) : 0;
+    UseTexture(apFull, GreyRibbon(pTex ? pTex->GetBaseTexture() : 0));
     if (apGlow)
     {
         apGlow->Set(Tile::eVisible, s_spRibbonGlow ? 2.0f : 1.0f);
@@ -456,7 +472,7 @@ const char* GameBarXML()
     if (!s_k.empty())
         return s_k.c_str();
     struct Look { const char* pcRibbon; int iRed, iGreen, iBlue; };
-    static const Look kaLook[NEED_COUNT] = {{"health", 255, 205, 140}, {"magic", 150, 230, 255}, {"magic", 215, 165, 255}};
+    static const Look kaLook[NEED_COUNT] = {{"fatigue", 255, 205, 140}, {"fatigue", 150, 230, 255}, {"fatigue", 215, 165, 255}};
     char acBuf[2048];
     s_k = "<rect name=\"idk64_survival\"><locus>2</locus><x>0</x><y>0</y>";
     for (int n = 0; n < NEED_COUNT; ++n)
