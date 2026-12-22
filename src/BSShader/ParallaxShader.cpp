@@ -112,6 +112,9 @@ bool LandFusePointUsable();
 #include "TESShared/IOManager.h"
 #include "TESShared/TESObjectREFR.h"
 #include "TESShared/TESObjectTREE.h"
+#ifdef VIBLIVION
+#include "RHI/Vulkan/DxsoTranslator.h"
+#endif
 #include <windows.h>
 
 // FUNCTION PC1.2.1 0x008091B0 XB1.2.1 0x82722B10 PC1.2 0x008184C0 PC1.1 0x008A6D20 PC1.0 0x008A61E0 XB1.0 ?.
@@ -2730,9 +2733,89 @@ rhi::PixelShader* LandFuseShaderFor(rhi::Device* apDevice, UInt32 auiLayers, boo
     return pShader;
 }
 
+// Terrain parallax groundwork: the land passes' shaders, disassembled into the log once, with their constant names.
+template <class T>
+std::vector<UInt32> ShaderCode(T* apShader)
+{
+    UINT uiSize = 0;
+    std::vector<UInt32> kCode;
+    if (apShader && SUCCEEDED(apShader->GetFunction(0, &uiSize)) && uiSize >= 8)
+    {
+        kCode.resize(uiSize / 4);
+        if (FAILED(apShader->GetFunction(kCode.data(), &uiSize)))
+            kCode.clear();
+    }
+    return kCode;
+}
+
+void DumpConstantNames(const std::vector<UInt32>& akCode)
+{
+    if (akCode.size() < 3 || (akCode[1] & 0xFFFF) != 0xFFFE || akCode[2] != 0x42415443)   // comment, "CTAB"
+        return;
+    const UInt32 kuiBytes = (akCode[1] >> 16) * 4 - 4;
+    const UInt8* p = (const UInt8*)&akCode[3];
+    if (kuiBytes < 28 || (size_t)3 * 4 + kuiBytes > akCode.size() * 4)
+        return;
+    UInt32 uiCount, uiInfo;
+    memcpy(&uiCount, p + 12, 4);
+    memcpy(&uiInfo, p + 16, 4);
+    for (UInt32 i = 0; i < uiCount && uiInfo + i * 20 + 20 <= kuiBytes; ++i)
+    {
+        UInt32 uiName;
+        UInt16 usSet, usIndex, usCount;
+        memcpy(&uiName, p + uiInfo + i * 20, 4);
+        memcpy(&usSet, p + uiInfo + i * 20 + 4, 2);
+        memcpy(&usIndex, p + uiInfo + i * 20 + 6, 2);
+        memcpy(&usCount, p + uiInfo + i * 20 + 8, 2);
+        if (uiName < kuiBytes)
+            fprintf(stderr, "LandDump:   %c%u x%u %.*s\n", usSet == 3 ? 's' : 'c', usIndex, usCount,
+                    (int)strnlen((const char*)p + uiName, kuiBytes - uiName), (const char*)p + uiName);
+    }
+}
+
+void DumpLandShaders()
+{
+    static bool s_bDone = false;
+    if (s_bDone)
+        return;
+    s_bDone = true;
+    const struct { UInt32 uiPass; const char* pcName; } kaPass[] = {
+        {BSSM_LANDAD, "LANDAD"}, {BSSM_LANDAD_A, "LANDAD_A"}, {BSSM_LAND2xDIFF_A, "LAND2xDIFF_A"},
+        {BSSM_LANDDIFF, "LANDDIFF"}, {BSSM_LANDDIFF_A, "LANDDIFF_A"}};
+    for (const auto& k : kaPass)
+    {
+        NiD3DPass* pPass = ShadowLightShader::spPass[k.uiPass];
+        if (!pPass)
+            continue;
+        for (int iStage = 0; iStage < 2; ++iStage)
+        {
+            std::vector<UInt32> kCode =
+                iStage == 0 ? ShaderCode(pPass->m_spVertexShader ? pPass->m_spVertexShader->GetShaderHandle() : 0)
+                            : ShaderCode(pPass->m_spPixelShader ? pPass->m_spPixelShader->GetShaderHandle() : 0);
+            if (kCode.empty())
+                continue;
+            std::string kText, kError;
+            rhi::vk::DxsoDisassemble(kCode.data(), kCode.size(), kText, kError);
+            fprintf(stderr, "LandDump: %s %s (%u words)\n", k.pcName, iStage ? "pixel" : "vertex", (unsigned)kCode.size());
+            DumpConstantNames(kCode);
+            size_t uiStart = 0;
+            while (uiStart < kText.size())
+            {
+                size_t uiEnd = kText.find('\n', uiStart);
+                if (uiEnd == std::string::npos)
+                    uiEnd = kText.size();
+                fprintf(stderr, "LandDump:   %.*s\n", (int)(uiEnd - uiStart), kText.c_str() + uiStart);
+                uiStart = uiEnd + 1;
+            }
+        }
+    }
+    fflush(stderr);
+}
+
 // Fusion needs the layer pass's shader to be the one LandFuseShader copies; checked once per shader object.
 bool LandFuseUsable()
 {
+    DumpLandShaders();
     NiD3DPass* pPass = ShadowLightShader::spPass[BSSM_LANDAD_A];
     NiD3DPixelShaderHandle hShader = pPass && pPass->m_spPixelShader ? pPass->m_spPixelShader->GetShaderHandle() : 0;
     if (!hShader)
