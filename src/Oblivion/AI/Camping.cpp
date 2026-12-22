@@ -110,7 +110,8 @@ bool IsTentModel(const std::string& akModel)
     const std::string kFile = FileOf(akModel);
     if (kFile.find("tent") == std::string::npos)
         return false;
-    static const char* const kaNot[] = {"tentacle", "content", "potent", "extent", "portent", "intent", "attent", 0};
+    static const char* const kaNot[] = {"tentacle", "content", "potent", "extent", "portent", "intent", "attent",
+                                       "rotten",   "tentative", 0};
     for (const char* const* p = kaNot; *p; ++p)
         if (kFile.find(*p) != std::string::npos)
             return false;
@@ -124,11 +125,20 @@ bool IsBedrollModel(const std::string& akModel)
            kFile.find("bed_roll") != std::string::npos;
 }
 
+// A pile of logs for a campfire, without flames of its own; the flames are a light set on it.
+bool IsFireLogsModel(const std::string& akModel)
+{
+    const std::string kFile = FileOf(akModel);
+    return (kFile.find("firelogs") != std::string::npos || kFile.find("campfire") != std::string::npos ||
+            kFile.find("logpile") != std::string::npos) &&
+           kFile.find("frame") == std::string::npos;
+}
+
 bool IsCampfireModel(const std::string& akModel)
 {
     const std::string kFile = FileOf(akModel);
-    return kFile.find("campfire") != std::string::npos || kFile.find("firepit") != std::string::npos ||
-           kFile.find("fire_pit") != std::string::npos;
+    return IsFireLogsModel(akModel) || kFile.find("fireopensmall") != std::string::npos ||
+           kFile.find("firepit") != std::string::npos;
 }
 
 // Kept for the firewood and sack looks: the file name starts with the word.
@@ -139,14 +149,19 @@ bool FileStartsWith(const std::string& akModel, const char* apWord)
 
 // The game's own objects to put up: a tent, a bedroll to sleep on, and a campfire (a light, so it glows).
 TESBoundObject* s_apWorld[3];
+TESBoundObject* s_pFireLogs = 0;   // under the campfire's flames
 bool s_bWorldFound = false;
+
+bool HasWord(const char* apText, const char* apWord)
+{
+    return Lower(apText).find(apWord) != std::string::npos;
+}
 
 void FindWorldObjects()
 {
     if (s_bWorldFound)
         return;
     s_bWorldFound = true;
-    TESBoundObject* pFireStatic = 0;
     for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p; p = p->GetNext())
     {
         if (!IsGameForm(p))
@@ -157,40 +172,45 @@ void FindWorldObjects()
         const std::string kModel = ModelOf(p);
         if (kModel.empty())
             continue;
-        if (!s_apWorld[PLACED_TENT] && eType == STAT_ID && IsTentModel(kModel))
+        const char* pcID = GetEditorID(p);
+        if (!s_apWorld[PLACED_TENT] && eType == STAT_ID && (IsTentModel(kModel) || (HasWord(pcID, "tent") &&
+                                                                                    IsTentModel(Lower(pcID)))))
             s_apWorld[PLACED_TENT] = (TESBoundObject*)p;
-        else if (!s_apWorld[PLACED_BEDROLL] && eType == FURN_ID && IsBedrollModel(kModel))
+        else if (!s_apWorld[PLACED_BEDROLL] && eType == FURN_ID && (IsBedrollModel(kModel) || HasWord(pcID, "bedroll")))
             s_apWorld[PLACED_BEDROLL] = (TESBoundObject*)p;
-        else if (IsCampfireModel(kModel))
-        {
-            if (eType == LIGH_ID && !s_apWorld[PLACED_FIRE])
-                s_apWorld[PLACED_FIRE] = (TESBoundObject*)p;
-            else if (eType == STAT_ID && !pFireStatic)
-                pFireStatic = (TESBoundObject*)p;
-        }
+        else if (!s_pFireLogs && eType == STAT_ID && IsFireLogsModel(kModel))
+            s_pFireLogs = (TESBoundObject*)p;
+        // flames that light up: the smallest open fire light the game has
+        else if (eType == LIGH_ID && FileOf(kModel) == "fireopensmall.nif" &&
+                 (!s_apWorld[PLACED_FIRE] || Lower(pcID).compare(0, 13, "fireopensmall") == 0))
+            s_apWorld[PLACED_FIRE] = (TESBoundObject*)p;
     }
-    if (!s_apWorld[PLACED_FIRE])
-        s_apWorld[PLACED_FIRE] = pFireStatic;
     // in the game's output, to find the right ones when a game or mod names them otherwise
-    static const char* const kaKind[3] = {"tent", "bedroll", "campfire"};
-    for (int i = 0; i < 3; ++i)
-        printf("Camping: %s: %s\n", kaKind[i], s_apWorld[i] ? ModelOf(s_apWorld[i]).c_str() : "none found");
-    if (!s_apWorld[PLACED_TENT] || !s_apWorld[PLACED_BEDROLL] || !s_apWorld[PLACED_FIRE])
+    printf("Camping: tent: %s\n", s_apWorld[PLACED_TENT] ? ModelOf(s_apWorld[PLACED_TENT]).c_str() : "none found");
+    printf("Camping: bedroll: %s\n", s_apWorld[PLACED_BEDROLL] ? ModelOf(s_apWorld[PLACED_BEDROLL]).c_str() : "none found");
+    printf("Camping: campfire: %s on %s\n", s_apWorld[PLACED_FIRE] ? GetEditorID(s_apWorld[PLACED_FIRE]) : "no flames",
+           s_pFireLogs ? ModelOf(s_pFireLogs).c_str() : "no logs");
+    if (!s_apWorld[PLACED_TENT] || !s_apWorld[PLACED_BEDROLL])
     {
         int iShown = 0;
-        for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p && iShown < 60; p = p->GetNext())
+        static const char* const kaWords[] = {"tent", "bed", "roll", "sleep", "camp", "cot", "hammock", 0};
+        for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p && iShown < 200; p = p->GetNext())
         {
             const UInt8 eType = p->GetFormType();
-            if (!IsGameForm(p) || (eType != STAT_ID && eType != FURN_ID && eType != LIGH_ID))
+            if (!IsGameForm(p) || (eType != STAT_ID && eType != FURN_ID && eType != ACTI_ID))
                 continue;
-            const std::string kFile = FileOf(ModelOf(p));
-            if (kFile.find("tent") != std::string::npos || kFile.find("camp") != std::string::npos ||
-                kFile.find("bed") != std::string::npos || kFile.find("fire") != std::string::npos)
-            {
-                printf("Camping:   candidate %s %s (%s)\n", eType == STAT_ID ? "static" : eType == FURN_ID ? "furniture" : "light",
-                       ModelOf(p).c_str(), GetEditorID(p));
-                ++iShown;
-            }
+            const std::string kModel = ModelOf(p), kID = Lower(GetEditorID(p));
+            if (kModel.compare(0, 5, "fire\\") == 0 || kModel.find("firefly") != std::string::npos)
+                continue;
+            bool bMatch = false;
+            for (const char* const* w = kaWords; *w && !bMatch; ++w)
+                bMatch = FileOf(kModel).find(*w) != std::string::npos || kID.find(*w) != std::string::npos;
+            if (!bMatch)
+                continue;
+            printf("Camping:   candidate %s %s (%s)\n",
+                   eType == STAT_ID ? "static" : eType == FURN_ID ? "furniture" : "activator", kModel.c_str(),
+                   GetEditorID(p));
+            ++iShown;
         }
     }
     fflush(stdout);
@@ -310,11 +330,9 @@ void TakePelts(int aiCount)
 }
 
 // A spot on the ground in front of the player, facing back at them.
-TESObjectREFR* PutUp(int aiKind, float afDistance, float afTurn)
+TESObjectREFR* PutUpBase(TESBoundObject* apBase, int aiKind, float afDistance, float afTurn, float afRaise)
 {
-    FindWorldObjects();
-    TESBoundObject* pBase = s_apWorld[aiKind];
-    if (!pBase)
+    if (!apBase)
         return 0;
     const NiPoint3& rFeet = pPlayer->GetLocationOnReference();
     const float fHeading = pPlayer->GetAngleOnReference().z;
@@ -322,12 +340,19 @@ TESObjectREFR* PutUp(int aiKind, float afDistance, float afTurn)
     float fLand = kPos.z;
     if (tes && tes->GetLandHeight(kPos, fLand) && fabsf(fLand - kPos.z) < 150.0f)
         kPos.z = fLand;
+    kPos.z += afRaise;
     NiPoint3 kAngle(0.0f, 0.0f, fHeading + afTurn);
-    TESObjectREFR* pRef = pDataHandler->CreateReferenceAtLocation(pBase, kPos, kAngle, pPlayer->GetParentCell(),
+    TESObjectREFR* pRef = pDataHandler->CreateReferenceAtLocation(apBase, kPos, kAngle, pPlayer->GetParentCell(),
                                                                   pPlayer->GetWorldSpace(), 0);
     if (pRef)
         s_kState.kPlaced.push_back({pRef->GetFormID(), (UInt32)aiKind});
     return pRef;
+}
+
+TESObjectREFR* PutUp(int aiKind, float afDistance, float afTurn)
+{
+    FindWorldObjects();
+    return PutUpBase(s_apWorld[aiKind], aiKind, afDistance, afTurn, 0.0f);
 }
 
 TESObjectREFR* RefOf(const PlacedRef& arPlaced)
@@ -455,6 +480,8 @@ void HandleChoice(int aiChoice)
             Say("You need more firewood.");
         else if (PutUp(PLACED_FIRE, 120.0f, 0.0f))
         {
+            if (s_pFireLogs)
+                PutUpBase(s_pFireLogs, PLACED_FIRE, 120.0f, 0.0f, -4.0f);
             Take(FIREWOOD, kWoodForFire);
             Say("You build a campfire.");
         }
