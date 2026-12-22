@@ -104,18 +104,20 @@ std::string FileOf(const std::string& akModel)
     return i == std::string::npos ? akModel : akModel.substr(i + 1);
 }
 
-// A tent's model: "tent" in its file name, as in "camptent01.nif", not in "tentacle" or "content".
+// A tent's model: one in the game's tents folder ("architecture\\tents\\") with "tent" in its file name, or elsewhere a
+// file name that starts with "tent" or "camptent". Words like "rotten" and "cryptentrance" hide "tent" too.
+bool InTentsFolder(const std::string& akModel)
+{
+    return akModel.find("\\tents\\") != std::string::npos;
+}
+
 bool IsTentModel(const std::string& akModel)
 {
     const std::string kFile = FileOf(akModel);
-    if (kFile.find("tent") == std::string::npos)
-        return false;
-    static const char* const kaNot[] = {"tentacle", "content", "potent", "extent", "portent", "intent", "attent",
-                                       "rotten",   "tentative", 0};
-    for (const char* const* p = kaNot; *p; ++p)
-        if (kFile.find(*p) != std::string::npos)
-            return false;
-    return true;
+    if (InTentsFolder(akModel))
+        return kFile.find("tent") != std::string::npos;
+    return (kFile.compare(0, 4, "tent") == 0 && kFile.compare(0, 8, "tentacle") != 0) ||
+           kFile.compare(0, 8, "camptent") == 0;
 }
 
 bool IsBedrollModel(const std::string& akModel)
@@ -173,8 +175,7 @@ void FindWorldObjects()
         if (kModel.empty())
             continue;
         const char* pcID = GetEditorID(p);
-        if (!s_apWorld[PLACED_TENT] && eType == STAT_ID && (IsTentModel(kModel) || (HasWord(pcID, "tent") &&
-                                                                                    IsTentModel(Lower(pcID)))))
+        if (!s_apWorld[PLACED_TENT] && eType == STAT_ID && IsTentModel(kModel))
             s_apWorld[PLACED_TENT] = (TESBoundObject*)p;
         else if (!s_apWorld[PLACED_BEDROLL] && eType == FURN_ID && (IsBedrollModel(kModel) || HasWord(pcID, "bedroll")))
             s_apWorld[PLACED_BEDROLL] = (TESBoundObject*)p;
@@ -190,6 +191,9 @@ void FindWorldObjects()
     printf("Camping: bedroll: %s\n", s_apWorld[PLACED_BEDROLL] ? ModelOf(s_apWorld[PLACED_BEDROLL]).c_str() : "none found");
     printf("Camping: campfire: %s on %s\n", s_apWorld[PLACED_FIRE] ? GetEditorID(s_apWorld[PLACED_FIRE]) : "no flames",
            s_pFireLogs ? ModelOf(s_pFireLogs).c_str() : "no logs");
+    for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p; p = p->GetNext())
+        if (IsGameForm(p) && InTentsFolder(ModelOf(p)))
+            printf("Camping:   in the tents folder: %s (%s)\n", ModelOf(p).c_str(), GetEditorID(p));
     if (!s_apWorld[PLACED_TENT] || !s_apWorld[PLACED_BEDROLL])
     {
         int iShown = 0;
