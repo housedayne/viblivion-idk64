@@ -118,3 +118,6 @@ Environment variables the port reads, apart from developer-only ones:
   Strength and Endurance, thirst Intelligence and Willpower, tiredness Agility and Speed. Food ingredients restore hunger
   by weight, drinks (food potions with a drink's name) thirst, other potions a little thirst; fFood=1 scales them.
   iBars=0 shows the bars always (1 below half, 2 never), bMessages=1 says when a need changes. Kept in the co-save.
+- [Survival] bWater=1: drink from water you stand in or look at within reach, with iDrinkKey=18 (E) when nothing is under
+  the crosshair; not thirsty with empty bottles, or with Shift, fills them as Bottles of Water instead. bBottles=1:
+  bottled drinks leave an Empty Bottle. Both items are made in the save the first time they're needed.

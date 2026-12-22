@@ -8,7 +8,18 @@
 #include "TESShared/ActorValue.h"
 #include "TESShared/Magic/AlchemyItem.h"
 #include "TESShared/Settings/XINISetting.h"
+#include "TESShared/Magic/EffectItem.h"
+#include "TESShared/Magic/EffectSettingCollection.h"
+#include "OBSE/HUDFramework/Game.h"
+#include "TESShared/InventoryChanges.h"
+#include "TESShared/ExtraDataList.h"
+#include "TESShared/TES.h"
+#include "TESShared/TESDataHandler.h"
 #include "TESShared/TESFormDef.h"
+#include "TESShared/TESObject.h"
+#include "TESShared/TESObjectCELL.h"
+#include "TESShared/TESObjectMISC.h"
+#include "TESShared/TESSaveLoadGame.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -26,6 +37,9 @@ SettingT<INISettingCollection> fSurvivalPenalty("fPenalty:Survival", 1.0f);
 SettingT<INISettingCollection> fSurvivalFood("fFood:Survival", 1.0f);
 SettingT<INISettingCollection> iSurvivalBars("iBars:Survival", 0);   // 0 always, 1 when below half, 2 never
 SettingT<INISettingCollection> bSurvivalMessages("bMessages:Survival", true);
+SettingT<INISettingCollection> bSurvivalWater("bWater:Survival", true);
+SettingT<INISettingCollection> iSurvivalDrinkKey("iDrinkKey:Survival", 18);   // E
+SettingT<INISettingCollection> bSurvivalBottles("bBottles:Survival", true);
 
 namespace
 {
@@ -44,6 +58,8 @@ struct State
     SInt32 aiTaken[8] = {};
     double dLastHours = -1.0;
     int aiStage[NEED_COUNT] = {};
+    UInt32 uiEmptyBottle = 0, uiWaterBottle = 0;   // the items made for bottles, kept in the save as created forms
+    int iBottlesToGive = 0;
 };
 State s_kState;
 
@@ -183,6 +199,184 @@ void Restore(int aiNeed, float afAmount)
     if (r > 100.0f)
         r = 100.0f;
 }
+
+// ---- Water and bottles
+
+std::string LowerName(TESForm* apForm)
+{
+    TESFullName* pName = dynamic_cast<TESFullName*>(apForm);
+    return Lower(pName ? pName->GetFullName() : "");
+}
+
+bool IsDrinkName(const std::string& akName)
+{
+    static const char* const kaDrinks[] = {"water", "wine", "ale", "mead", "beer", "milk", "brandy", "tea",
+                                           "juice", "flin", "shein", "sujamma", "surilie", "tamika", "cider",
+                                           "rum", "grog", "drink", 0};
+    for (const char* const* p = kaDrinks; *p; ++p)
+        if (akName.find(*p) != std::string::npos)
+            return true;
+    return false;
+}
+
+// A drink of the game's own to take the bottle from: one named water first, else wine, ale or mead.
+AlchemyItem* SourceDrink()
+{
+    AlchemyItem* apFound[2] = {0, 0};
+    for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p; p = p->GetNext())
+    {
+        if (p->GetFormType() != ALCH_ID || p->GetDelete() || (p->GetFormID() >> 24) == 0xFF)
+            continue;
+        AlchemyItem* pPotion = (AlchemyItem*)p;
+        if (!pPotion->IsFood() || !*pPotion->GetModel())
+            continue;
+        const std::string kName = Lower(pPotion->GetFullName());
+        if (!apFound[0] && kName.find("water") != std::string::npos)
+            apFound[0] = pPotion;
+        else if (!apFound[1] && IsDrinkName(kName))
+            apFound[1] = pPotion;
+    }
+    return apFound[0] ? apFound[0] : apFound[1];
+}
+
+TESForm* MadeForm(UInt32 auiID, UInt8 aeType)
+{
+    TESForm* pForm = auiID ? TESForm::GetFormByNumericID(auiID) : 0;
+    return pForm && pForm->GetFormType() == aeType ? pForm : 0;
+}
+
+TESForm* CloneOf(TESForm* apSource)
+{
+    TESForm* pClone = TESDataHandler::CreateFormOfType(apSource->GetFormType());
+    if (!pClone)
+        return 0;
+    pClone->Copy(apSource);
+    pDataHandler->AddFormToDataHandler(pClone);
+    pSaveLoadGame->AddCreatedBaseObject(pClone);
+    return pClone;
+}
+
+// "Empty Bottle": a misc item without a script, made to look like the source drink's bottle.
+TESObjectMISC* EmptyBottle()
+{
+    if (TESForm* pMade = MadeForm(s_kState.uiEmptyBottle, MISC_ID))
+        return (TESObjectMISC*)pMade;
+    AlchemyItem* pDrink = SourceDrink();
+    TESObjectMISC* pBase = 0;
+    for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p && pDrink && !pBase; p = p->GetNext())
+        if (p->GetFormType() == MISC_ID && !p->GetDelete() && (p->GetFormID() >> 24) != 0xFF &&
+            !((TESObjectMISC*)p)->GetFormScript() && !(p->GetFormFlags() & TESForm::kFormFlags_QuestItem))
+            pBase = (TESObjectMISC*)p;
+    TESObjectMISC* pBottle = pBase ? (TESObjectMISC*)CloneOf(pBase) : 0;
+    if (!pBottle)
+        return 0;
+    pBottle->SetFullName("Empty Bottle");
+    pBottle->SetModel(pDrink->GetModel());
+    pBottle->SetTextureName(pDrink->GetTextureName());
+    pBottle->SetFormWeight(pDrink->GetFormWeight());
+    pBottle->SetFormValue(1);
+    pBottle->SetFormFlags(pBottle->GetFormFlags() & ~TESForm::kFormFlags_QuestItem);
+    s_kState.uiEmptyBottle = pBottle->GetFormID();
+    return pBottle;
+}
+
+// "Bottle of Water": the source drink with one small effect, restoring 5 points of fatigue.
+AlchemyItem* WaterBottle()
+{
+    if (TESForm* pMade = MadeForm(s_kState.uiWaterBottle, ALCH_ID))
+        return (AlchemyItem*)pMade;
+    AlchemyItem* pDrink = SourceDrink();
+    AlchemyItem* pWater = pDrink ? (AlchemyItem*)CloneOf(pDrink) : 0;
+    if (!pWater)
+        return 0;
+    pWater->SetFullName("Bottle of Water");
+    pWater->SetFormScript(0);
+    if (EffectSetting* pRestore = EffectSettingCollection::GetEffectSetting(MagicSystem::RESTORE_FATIGUE))
+    {
+        ((EffectItemList*)pWater)->RemoveAll();
+        EffectItem* pEffect = new EffectItem(pRestore);
+        pEffect->SetMagnitude(5);
+        pEffect->SetDuration(0);
+        pEffect->SetRange(MagicSystem::SELF);
+        ((EffectItemList*)pWater)->AddTail(pEffect);
+    }
+    s_kState.uiWaterBottle = pWater->GetFormID();
+    return pWater;
+}
+
+// Whether the player stands in water or looks at it close by: the cell's water surface, where the land is below it.
+bool AtWater()
+{
+    TESObjectCELL* pCell = pPlayer->GetParentCell();
+    if (!pCell || !pCell->HasWater())
+        return false;
+    const float fWater = pCell->GetWaterHeight();
+    const NiPoint3& rFeet = pPlayer->GetLocationOnReference();
+    if (rFeet.z < fWater && rFeet.z > fWater - 200.0f)
+        return true;
+    const NiPoint3& rAngle = pPlayer->GetAngleOnReference();   // x: pitch, down is positive; z: heading
+    const NiPoint3 kEye(rFeet.x, rFeet.y, rFeet.z + 110.0f);
+    const float fDown = sinf(rAngle.x);
+    if (fDown <= 0.05f || kEye.z <= fWater)
+        return false;
+    const float fAlong = (kEye.z - fWater) / fDown;   // distance along the look to the surface
+    if (fAlong > 260.0f)
+        return false;
+    const float fFlat = fAlong * cosf(rAngle.x);
+    NiPoint3 kHit(kEye.x + sinf(rAngle.z) * fFlat, kEye.y + cosf(rAngle.z) * fFlat, fWater);
+    float fLand = 0.0f;
+    return !pCell->GetInterior() && tes && tes->GetLandHeight(kHit, fLand) ? fLand < fWater - 5.0f : true;
+}
+
+void DrinkOrFill(bool abFill)
+{
+    InventoryChanges* pInventory = pPlayer->GetExtra()->GetContainerChanges();
+    TESObjectMISC* pEmpty = (TESObjectMISC*)MadeForm(s_kState.uiEmptyBottle, MISC_ID);
+    const SInt32 iEmpty = pEmpty && pInventory ? pInventory->GetObjectCount(pEmpty) : 0;
+    if ((abFill || s_kState.afNeed[THIRST] >= 90.0f) && iEmpty > 0)
+    {
+        if (AlchemyItem* pWater = WaterBottle())
+        {
+            pPlayer->RemoveItem(pEmpty, 0, iEmpty, false, false, 0, 0, 0, true, false);
+            pPlayer->AddBoundObjectItem(pWater, 0, iEmpty);
+            char sz[96];
+            snprintf(sz, sizeof(sz), iEmpty == 1 ? "You fill a bottle with water." : "You fill %d bottles with water.",
+                     (int)iEmpty);
+            Interface::ShowText(sz, 0, 1, -1.0f);
+        }
+        return;
+    }
+    if (s_kState.afNeed[THIRST] >= 100.0f)
+    {
+        Interface::ShowText("You aren't thirsty.", 0, 1, -1.0f);
+        return;
+    }
+    Restore(THIRST, 25.0f);
+    Interface::ShowText("You drink some water.", 0, 1, -1.0f);
+    if (AlchemyItem* pWater = (AlchemyItem*)MadeForm(s_kState.uiWaterBottle, ALCH_ID))
+        pPlayer->PlayPickUpSound(pWater, true, true);
+}
+
+void UpdateWater()
+{
+    if (s_kState.iBottlesToGive > 0)
+    {
+        if (TESObjectMISC* pEmpty = EmptyBottle())
+            pPlayer->AddBoundObjectItem(pEmpty, 0, s_kState.iBottlesToGive);
+        s_kState.iBottlesToGive = 0;
+    }
+    static bool s_bWasDown = false;
+    const bool bDown = bSurvivalWater.uValue.b && iSurvivalDrinkKey.uValue.i > 0 &&
+                       hfw::game::IsKeyDown((uint16_t)iSurvivalDrinkKey.uValue.i);
+    const bool bPressed = bDown && !s_bWasDown;
+    s_bWasDown = bDown;
+    if (!bPressed || Interface::GetMenuMode() || Interface::GetActivateREFR() || !AtWater())
+        return;
+    const bool bShift = hfw::game::IsKeyDown(0x2A) || hfw::game::IsKeyDown(0x36);
+    DrinkOrFill(bShift);
+    UpdateStages(true);
+    ApplyPenalties();
+}
 }   // namespace
 
 void survival::Update()
@@ -217,6 +411,8 @@ void survival::Update()
     UpdateStages(true);
     ApplyPenalties();
     UpdateBars();
+    if (bSurvival.uValue.b)
+        UpdateWater();
 }
 
 void survival::OnConsumed(TESForm* apItem)
@@ -241,17 +437,13 @@ void survival::OnConsumed(TESForm* apItem)
         }
         else
         {
-            static const char* const kaDrinks[] = {"water", "wine",    "ale",    "mead", "beer",   "milk",
-                                                   "brandy", "tea",    "juice",  "flin", "shein",  "sujamma",
-                                                   "surilie", "tamika", "cider",  "rum",  "grog",   "drink", 0};
-            const std::string kName = Lower(pPotion->GetFullName());
-            bool bDrink = false;
-            for (const char* const* p = kaDrinks; *p && !bDrink; ++p)
-                bDrink = kName.find(*p) != std::string::npos;
+            const bool bDrink = IsDrinkName(Lower(pPotion->GetFullName()));
             if (bDrink)
             {
                 Restore(THIRST, 35.0f);
                 Restore(HUNGER, 3.0f);
+                if (bSurvivalBottles.uValue.b && pPotion->GetFormID() != s_kState.uiEmptyBottle)
+                    ++s_kState.iBottlesToGive;   // given next frame, outside the game's own handling of the drink
             }
             else
                 Restore(HUNGER, 15.0f);
@@ -263,10 +455,12 @@ void survival::OnConsumed(TESForm* apItem)
 
 void survival::Save(OBSESerializationInterface* apIntfc)
 {
-    apIntfc->OpenRecord('IDKS', 1);
+    apIntfc->OpenRecord('IDKS', 2);
     apIntfc->WriteRecordData(s_kState.afNeed, sizeof(s_kState.afNeed));
     apIntfc->WriteRecordData(s_kState.aiTaken, sizeof(s_kState.aiTaken));
     apIntfc->WriteRecordData(&s_kState.dLastHours, sizeof(s_kState.dLastHours));
+    apIntfc->WriteRecordData(&s_kState.uiEmptyBottle, sizeof(UInt32));   // version 2
+    apIntfc->WriteRecordData(&s_kState.uiWaterBottle, sizeof(UInt32));
 }
 
 void survival::Load(OBSESerializationInterface* apIntfc, UInt32 auiLength)
@@ -285,6 +479,18 @@ void survival::Load(OBSESerializationInterface* apIntfc, UInt32 auiLength)
         s_kState.aiStage[n] = StageOf(s_kState.afNeed[n]);
     }
     memcpy(s_kState.aiTaken, kRead.aiTaken, sizeof(kRead.aiTaken));   // already in the save's attributes
+    const UInt32 uiBase = sizeof(kRead.afNeed) + sizeof(kRead.aiTaken) + sizeof(kRead.dLastHours);
+    if (auiLength >= uiBase + 2 * sizeof(UInt32))
+    {
+        // created forms get new ids when a save loads; ResolveRefID maps the saved ones
+        UInt32 auiIDs[2] = {};
+        apIntfc->ReadRecordData(auiIDs, sizeof(auiIDs));
+        for (int i = 0; i < 2; ++i)
+            if (auiIDs[i] && !apIntfc->ResolveRefID(auiIDs[i], &auiIDs[i]))
+                auiIDs[i] = 0;
+        s_kState.uiEmptyBottle = auiIDs[0];
+        s_kState.uiWaterBottle = auiIDs[1];
+    }
     s_kState.dLastHours = -1.0;   // counted again from the loaded game's time
 }
 

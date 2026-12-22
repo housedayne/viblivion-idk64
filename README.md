@@ -56,6 +56,7 @@ Every feature can be turned off or tuned on the launcher's **Settings** tab, or 
 | | |
 |---|---|
 | **Hunger, thirst and tiredness** | Optional. Eat, drink and sleep, or your attributes drop, and with them your fatigue and magicka regeneration. It never kills you. Vanilla food and drinks count, and every rate and penalty can be changed. |
+| **Water and bottles** | Drink from lakes and rivers with a key, and fill the empty bottles your drinks leave behind. |
 
 ### 🎥 Camera and movement
 
