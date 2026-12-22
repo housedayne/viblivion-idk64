@@ -36,8 +36,9 @@ game data is included.
 **World**
 - **Mod files win, like in Skyrim:** loose files always beat archives, and a later plugin's .bsa beats earlier ones and
   the game's own. No file dates or archive invalidation needed, as with SkyBSA.
-- **Visible weapons:** weapons on your quick keys that you aren't using show on your body (one-handed on the hip,
-  two-handed, staves and bows on the back); NPCs carry their best other weapons the same way.
+- **Visible weapons:** weapons and a shield on your quick keys that you aren't using show on your body: both hips,
+  two spots on the back and a shield on the back, each one optional and adjustable. NPCs carry their best other weapons
+  the same way.
 - **Parallax everywhere:** parallax texture packs work without patched meshes. An object gets parallax when the alpha of
   its texture holds a height map; masks, glow maps, skin and hair are left alone.
 - **Distant grass:** grass goes on past the game's own, out to 8 squares of land, from the author's GrassLOD mod. Make

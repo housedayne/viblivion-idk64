@@ -12,7 +12,11 @@
 #include "TESShared/ModelLoader.h"
 #include "TESShared/Renderer.h"
 #include "TESShared/Settings/XINISetting.h"
+#include "TESShared/TESActorBase.h"
+#include "TESShared/TESObjectARMO.h"
+#include "TESShared/TESObjectREFR.h"
 #include "TESShared/TESObjectWEAP.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <unordered_map>
@@ -20,46 +24,134 @@
 SettingT<INISettingCollection> bVisibleWeapons("bVisibleWeapons:Combat", true);
 SettingT<INISettingCollection> bVisibleWeaponsNPC("bVisibleWeaponsNPC:Combat", true);
 
+// Per spot: on or off, and a shift (game units) and turn (degrees) from where the game would put it.
+#define VW_SPOT_SETTINGS(N)                                                                                            \
+    SettingT<INISettingCollection> bShow##N("bShow" #N ":VisibleWeapons", true);                                       \
+    SettingT<INISettingCollection> fX##N("fX" #N ":VisibleWeapons", 0.0f);                                             \
+    SettingT<INISettingCollection> fY##N("fY" #N ":VisibleWeapons", 0.0f);                                             \
+    SettingT<INISettingCollection> fZ##N("fZ" #N ":VisibleWeapons", 0.0f);                                             \
+    SettingT<INISettingCollection> fTurnX##N("fTurnX" #N ":VisibleWeapons", 0.0f);                                     \
+    SettingT<INISettingCollection> fTurnY##N("fTurnY" #N ":VisibleWeapons", 0.0f);                                     \
+    SettingT<INISettingCollection> fTurnZ##N("fTurnZ" #N ":VisibleWeapons", 0.0f);
+VW_SPOT_SETTINGS(LeftHip)
+VW_SPOT_SETTINGS(RightHip)
+VW_SPOT_SETTINGS(Back)
+VW_SPOT_SETTINGS(Back2)
+VW_SPOT_SETTINGS(Shield)
+
 namespace
 {
-// Our nodes sit next to the game's sheath nodes, with the same place, so that the game emptying its own nodes
-// (it does, whenever the weapon in use is taken off) leaves ours alone.
-const char* const kaHolder[2] = {"VisibleWeapons Side", "VisibleWeapons Back"};
-const BIPED_BONE kaBone[2] = {BIPED_BONE_SIDE_WEAPON, BIPED_BONE_BACK_WEAPON};
+enum Spot
+{
+    LEFT_HIP,
+    RIGHT_HIP,
+    BACK,
+    BACK2,
+    SHIELD,
+    SPOT_COUNT
+};
+
+struct SpotInfo
+{
+    const char* pcHolder;
+    BIPED_BONE eBone;   // the game's sheath node it is placed from
+    bool bMirrored;     // on the other side of the body from that node
+    SettingT<INISettingCollection>* apSettings[7];
+};
+
+// Our nodes sit next to the game's sheath nodes, so that the game emptying its own nodes (it does, whenever the
+// weapon in use is taken off) leaves ours alone.
+SpotInfo kaSpots[SPOT_COUNT] = {
+    {"VisibleWeapons LeftHip", BIPED_BONE_SIDE_WEAPON, false,
+     {&bShowLeftHip, &fXLeftHip, &fYLeftHip, &fZLeftHip, &fTurnXLeftHip, &fTurnYLeftHip, &fTurnZLeftHip}},
+    {"VisibleWeapons RightHip", BIPED_BONE_SIDE_WEAPON, true,
+     {&bShowRightHip, &fXRightHip, &fYRightHip, &fZRightHip, &fTurnXRightHip, &fTurnYRightHip, &fTurnZRightHip}},
+    {"VisibleWeapons Back", BIPED_BONE_BACK_WEAPON, false,
+     {&bShowBack, &fXBack, &fYBack, &fZBack, &fTurnXBack, &fTurnYBack, &fTurnZBack}},
+    {"VisibleWeapons Back2", BIPED_BONE_BACK_WEAPON, true,
+     {&bShowBack2, &fXBack2, &fYBack2, &fZBack2, &fTurnXBack2, &fTurnYBack2, &fTurnZBack2}},
+    {"VisibleWeapons Shield", BIPED_BONE_BACK_WEAPON, false,
+     {&bShowShield, &fXShield, &fYShield, &fZShield, &fTurnXShield, &fTurnYShield, &fTurnZShield}},
+};
+
+bool SpotOn(int aiSpot)
+{
+    return kaSpots[aiSpot].apSettings[0]->uValue.b;
+}
+
+float SpotValue(int aiSpot, int aiIndex)
+{
+    return kaSpots[aiSpot].apSettings[aiIndex]->uValue.f;
+}
 
 struct Wanted
 {
-    TESObjectWEAP* ap[2] = {0, 0};
+    TESForm* ap[SPOT_COUNT] = {};
+};
+
+struct Candidates
+{
+    TESForm* apOne[2] = {};    // one-handed, in order of preference
+    TESForm* apBack[2] = {};   // two-handed, staves and bows
+    TESForm* pShield = 0;
     UInt32 uiFrame = 0;
 };
 
 UInt32 s_uiFrame = 0;
-std::unordered_map<UInt32, Wanted> s_kNPCs;
+std::unordered_map<UInt32, Candidates> s_kNPCs;
 
 TESObjectWEAP* AsWeapon(TESForm* apForm)
 {
     return apForm && apForm->GetFormType() == WEAP_ID ? (TESObjectWEAP*)apForm : 0;
 }
 
-int SlotOf(TESObjectWEAP* apWeapon)
+TESObjectARMO* AsShield(TESForm* apForm)
 {
-    return apWeapon->IsTwoHandedWeapon() ? 1 : 0;   // two-handed, staves and bows go on the back
+    if (!apForm || apForm->GetFormType() != ARMO_ID)
+        return 0;
+    TESObjectARMO* pArmor = (TESObjectARMO*)apForm;
+    return static_cast<TESBipedModelForm*>(pArmor)->FillsBipedSlot(BO_SHIELD, false) ? pArmor : 0;
 }
 
-bool HasChild(NiNode* apNode)
+const char* ModelOf(Actor* apActor, TESForm* apForm)
 {
-    for (UInt32 i = 0; i < apNode->GetArrayCount(); ++i)
-        if (apNode->GetAt(i))
-            return true;
-    return false;
+    if (TESObjectWEAP* pWeapon = AsWeapon(apForm))
+        return pWeapon->GetModel();
+    if (TESObjectARMO* pShield = AsShield(apForm))
+    {
+        TESActorBase* pBase = (TESActorBase*)apActor->GetObjectReference();
+        TESModel* pModel = static_cast<TESBipedModelForm*>(pShield)->GetBipedTESModel(pBase ? pBase->GetSex() : SEX_MALE);
+        return pModel ? pModel->GetModel() : 0;
+    }
+    return 0;
 }
 
-NiNode* FindHolder(NiNode* apParent, int aiSlot)
+void AddCandidate(Candidates& arCandidates, TESForm* apForm)
+{
+    if (TESObjectWEAP* pWeapon = AsWeapon(apForm))
+    {
+        TESForm** ap = pWeapon->IsTwoHandedWeapon() ? arCandidates.apBack : arCandidates.apOne;
+        for (int i = 0; i < 2; ++i)
+        {
+            if (ap[i] == apForm)
+                return;
+            if (!ap[i])
+            {
+                ap[i] = apForm;
+                return;
+            }
+        }
+    }
+    else if (AsShield(apForm) && !arCandidates.pShield)
+        arCandidates.pShield = apForm;
+}
+
+NiNode* FindChildNode(NiNode* apParent, const char* apcName)
 {
     for (UInt32 i = 0; i < apParent->GetArrayCount(); ++i)
     {
         NiAVObject* pChild = apParent->GetAt(i);
-        if (pChild && pChild->GetName() && !strcmp(pChild->GetName(), kaHolder[aiSlot]) && pChild->IsNode())
+        if (pChild && pChild->IsNode() && pChild->GetName() && !strcmp(pChild->GetName(), apcName))
             return (NiNode*)pChild;
     }
     return 0;
@@ -77,7 +169,7 @@ UInt32 ShownForm(NiNode* apHolder)
     return 0;
 }
 
-void RemoveShown(NiNode* apHolder)
+void RemoveShown(Actor* apActor, NiNode* apHolder)
 {
     for (UInt32 i = 0; i < apHolder->GetArrayCount(); ++i)
     {
@@ -90,14 +182,15 @@ void RemoveShown(NiNode* apHolder)
         SetDeviceThreadMode(3);
         apHolder->DetachChild(spChild);
         SetDeviceThreadMode(2);
-        if (TESObjectWEAP* pWeapon = bOurs ? AsWeapon(TESForm::GetFormByNumericID(uiID)) : 0)
-            pModelLoader->ReleaseFile(pWeapon->GetModel());
+        const char* pcModel = bOurs ? ModelOf(apActor, TESForm::GetFormByNumericID(uiID)) : 0;
+        if (pcModel && *pcModel)
+            pModelLoader->ReleaseFile(pcModel);
     }
 }
 
-void Show(Actor* apActor, NiNode* apHolder, TESObjectWEAP* apWeapon)
+void Show(Actor* apActor, NiNode* apHolder, TESForm* apForm)
 {
-    const char* pcModel = apWeapon->GetModel();
+    const char* pcModel = ModelOf(apActor, apForm);
     if (!pcModel || !*pcModel)
         return;
     NiAVObject* pClone = BipedAnim::LoadAndAttachAddOn(pcModel, BO_NONE, apActor, apHolder);
@@ -113,96 +206,180 @@ void Show(Actor* apActor, NiNode* apHolder, TESObjectWEAP* apWeapon)
         apHolder->AttachChild(pClone, true);
     }
     char szName[64];
-    snprintf(szName, sizeof(szName), "VisibleWeapon %08X", (unsigned)apWeapon->GetFormID());
+    snprintf(szName, sizeof(szName), "VisibleWeapon %08X", (unsigned)apForm->GetFormID());
     pClone->SetName(szName);
     // as the game places a sheathed weapon of the kind
     NiMatrix3 kRot = NiMatrix3::IDENTITY;
     NiPoint3 kPos = NiPoint3::ZERO;
-    if ((UInt8)apWeapon->GetWeaponType() == WEAPON_STAFF)
-        kRot.MakeXRotation(3.1415927f);
-    else if ((UInt8)apWeapon->GetWeaponType() == WEAPON_MARKSMAN_BOW)
+    if (TESObjectWEAP* pWeapon = AsWeapon(apForm))
     {
-        kRot.MakeXRotation(0.1164658219f);
-        kPos.y = 26.726f;
+        if ((UInt8)pWeapon->GetWeaponType() == WEAPON_STAFF)
+            kRot.MakeXRotation(3.1415927f);
+        else if ((UInt8)pWeapon->GetWeaponType() == WEAPON_MARKSMAN_BOW)
+        {
+            kRot.MakeXRotation(0.1164658219f);
+            kPos.y = 26.726f;
+        }
     }
     pClone->SetRotate(kRot);
     pClone->SetTranslate(kPos);
 }
 
-void UpdateActor(Actor* apActor, BipedAnim* apBiped, const Wanted& arWanted)
+NiNode* FindAncestor(NiNode* apNode, const char* apcName)
 {
-    TESForm* pInUse = apBiped->GetParent(BO_WEAPON);
-    for (int i = 0; i < 2; ++i)
+    for (; apNode; apNode = apNode->GetParent())
+        if (apNode->GetName() && !strcmp(apNode->GetName(), apcName))
+            return apNode;
+    return 0;
+}
+
+// The body's left-to-right direction in a node's own frame, from where the thighs are.
+bool SideAxis(NiNode* apParent, NiPoint3& arAxis)
+{
+    NiNode* pRoot = FindAncestor(apParent, "Bip01");
+    NiAVObject* pLeft = pRoot ? BSUtilities::GetObjectByName(pRoot, "Bip01 L Thigh") : 0;
+    NiAVObject* pRight = pRoot ? BSUtilities::GetObjectByName(pRoot, "Bip01 R Thigh") : 0;
+    if (!pLeft || !pRight)
+        return false;
+    NiPoint3 kWorld = pRight->GetWorldTranslate() - pLeft->GetWorldTranslate();
+    NiPoint3 kLocal = apParent->GetWorldRotate().Transpose() * kWorld;
+    const float fLength = sqrtf(kLocal.x * kLocal.x + kLocal.y * kLocal.y + kLocal.z * kLocal.z);
+    if (fLength < 0.001f)
+        return false;
+    arAxis = NiPoint3(kLocal.x / fLength, kLocal.y / fLength, kLocal.z / fLength);
+    return true;
+}
+
+void PlaceHolder(NiNode* apHolder, NiNode* apBone, int aiSpot)
+{
+    NiPoint3 kPos = apBone->GetTranslate();
+    NiMatrix3 kRot = apBone->GetRotate();
+    NiPoint3 n;
+    if (kaSpots[aiSpot].bMirrored && SideAxis(apBone->GetParent(), n))
     {
-        NiNode* pBone = apBiped->GetParentBone(kaBone[i]);
+        // reflect across the body's middle: H = I - 2nn'; a reflection on both sides keeps it a rotation
+        NiMatrix3 kH;
+        const float a[3] = {n.x, n.y, n.z};
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c)
+                kH.SetEntry(r, c, (r == c ? 1.0f : 0.0f) - 2.0f * a[r] * a[c]);
+        kPos = kH * kPos;
+        kRot = kH * kRot * kH;
+    }
+    const float fDeg = 3.1415927f / 180.0f;
+    NiMatrix3 kTurn;
+    kTurn.FromEulerAnglesXYZ(SpotValue(aiSpot, 4) * fDeg, SpotValue(aiSpot, 5) * fDeg, SpotValue(aiSpot, 6) * fDeg);
+    apHolder->SetTranslate(kPos + kRot * NiPoint3(SpotValue(aiSpot, 1), SpotValue(aiSpot, 2), SpotValue(aiSpot, 3)));
+    apHolder->SetRotate(kRot * kTurn);
+    apHolder->SetScale(apBone->GetScale());
+}
+
+// Fills the spots that are on: the weapon in use keeps its own sheath spot, the others take the rest in order.
+Wanted Assign(const Candidates& arCandidates, TESForm* apWeaponInUse, TESForm* apShieldInUse)
+{
+    Wanted kWanted;
+    TESObjectWEAP* pInUse = AsWeapon(apWeaponInUse);
+    const int aaSpots[2][2] = {{LEFT_HIP, RIGHT_HIP}, {BACK, BACK2}};
+    for (int k = 0; k < 2; ++k)
+    {
+        TESForm* const* ap = k ? arCandidates.apBack : arCandidates.apOne;
+        const bool bHomeTaken = pInUse && (pInUse->IsTwoHandedWeapon() ? 1 : 0) == k;
+        int iNext = 0;
+        for (int s = 0; s < 2; ++s)
+        {
+            const int iSpot = aaSpots[k][s];
+            if (!SpotOn(iSpot) || (s == 0 && bHomeTaken))
+                continue;
+            while (iNext < 2 && (!ap[iNext] || ap[iNext] == apWeaponInUse))
+                ++iNext;
+            if (iNext < 2)
+                kWanted.ap[iSpot] = ap[iNext++];
+        }
+    }
+    if (SpotOn(SHIELD) && arCandidates.pShield != apShieldInUse)
+        kWanted.ap[SHIELD] = arCandidates.pShield;
+    return kWanted;
+}
+
+void UpdateActor(Actor* apActor, BipedAnim* apBiped, const Candidates& arCandidates)
+{
+    const Wanted kWanted = Assign(arCandidates, apBiped->GetParent(BO_WEAPON), apBiped->GetParent(BO_SHIELD));
+    for (int i = 0; i < SPOT_COUNT; ++i)
+    {
+        NiNode* pBone = apBiped->GetParentBone(kaSpots[i].eBone);
         NiNode* pParent = pBone ? pBone->GetParent() : 0;
         if (!pParent)
             continue;
-        NiNode* pHolder = FindHolder(pParent, i);
-        TESObjectWEAP* pWant = arWanted.ap[i] != pInUse ? arWanted.ap[i] : 0;
+        NiNode* pHolder = FindChildNode(pParent, kaSpots[i].pcHolder);
+        TESForm* pWant = kWanted.ap[i];
         if (!pWant)
         {
             if (pHolder)
-                RemoveShown(pHolder);
+                RemoveShown(apActor, pHolder);
             continue;
         }
         if (!pHolder)
         {
             pHolder = new NiNode;
-            pHolder->SetName(kaHolder[i]);
+            pHolder->SetName(kaSpots[i].pcHolder);
             pParent->AttachChild(pHolder, true);
         }
-        pHolder->SetTranslate(pBone->GetTranslate());
-        pHolder->SetRotate(pBone->GetRotate());
-        pHolder->SetScale(pBone->GetScale());
+        PlaceHolder(pHolder, pBone, i);
         if (ShownForm(pHolder) != pWant->GetFormID())
         {
-            RemoveShown(pHolder);
+            RemoveShown(apActor, pHolder);
             Show(apActor, pHolder, pWant);
         }
-        // hidden while the weapon in use is sheathed in the same place
-        pHolder->SetAppCulled(HasChild(pBone));
     }
 }
 
-Wanted PlayerWanted()
+Candidates PlayerCandidates()
 {
-    Wanted kWanted;
+    Candidates kCandidates;
     for (int k = 0; k < 8; ++k)
     {
         NiTPointerList<TESForm*>& rList = QuickKeyList[k];
         for (NiTListIterator pPos = rList.GetHeadPos(); pPos;)
-        {
-            TESObjectWEAP* pWeapon = AsWeapon(rList.GetNext(pPos));
-            if (pWeapon && !kWanted.ap[SlotOf(pWeapon)])
-                kWanted.ap[SlotOf(pWeapon)] = pWeapon;
-        }
+            AddCandidate(kCandidates, rList.GetNext(pPos));
     }
-    return kWanted;
+    return kCandidates;
 }
 
-Wanted NPCWanted(Actor* apActor, TESForm* apInUse)
+// An NPC's best weapon of each kind, the better ones first.
+Candidates NPCCandidates(Actor* apActor, TESForm* apInUse)
 {
-    Wanted kWanted;
+    Candidates kCandidates;
     InventoryChanges* pInventory = apActor->GetExtra()->GetContainerChanges();
     if (!pInventory)
-        return kWanted;
-    float afBest[2] = {0.0f, 0.0f};
+        return kCandidates;
+    struct Found
+    {
+        TESForm* pForm;
+        float fValue;
+    } aFound[6];
+    int iFound = 0;
     for (int t = WEAPON_BLADE_ONE_HAND; t <= WEAPON_MARKSMAN_BOW; ++t)
     {
         float fValue = 0.0f;
         ItemChange* pItem = pInventory->GetBestWeapon(apActor->GetActorBase(false), fValue, (WEAPON_TYPE)t, false);
         TESObjectWEAP* pWeapon = pItem ? AsWeapon(pItem->GetContainerObject()) : 0;
-        if (!pWeapon || pWeapon == apInUse)
-            continue;
-        const int iSlot = SlotOf(pWeapon);
-        if (!kWanted.ap[iSlot] || fValue > afBest[iSlot])
+        if (pWeapon && pWeapon != apInUse)
         {
-            kWanted.ap[iSlot] = pWeapon;
-            afBest[iSlot] = fValue;
+            aFound[iFound].pForm = pWeapon;
+            aFound[iFound].fValue = fValue;
+            ++iFound;
         }
     }
-    return kWanted;
+    for (int i = 1; i < iFound; ++i)
+        for (int j = i; j > 0 && aFound[j].fValue > aFound[j - 1].fValue; --j)
+        {
+            Found k = aFound[j];
+            aFound[j] = aFound[j - 1];
+            aFound[j - 1] = k;
+        }
+    for (int i = 0; i < iFound; ++i)
+        AddCandidate(kCandidates, aFound[i].pForm);
+    return kCandidates;
 }
 }   // namespace
 
@@ -212,7 +389,7 @@ void visibleweapons::Update()
     if (!pPlayer || !bVisibleWeapons.uValue.b)
         return;
     if (BipedAnim* pBiped = pPlayer->GetBiped(false))
-        UpdateActor(pPlayer, pBiped, PlayerWanted());
+        UpdateActor(pPlayer, pBiped, PlayerCandidates());
     if (!bVisibleWeaponsNPC.uValue.b)
         return;
     for (BSSimpleList<MobileObject*>* pNode = g_processManager.HighReferenceProcessList.GetMobList(); pNode;
@@ -228,13 +405,13 @@ void visibleweapons::Update()
         if (!pBiped)
             continue;
         // what an NPC carries changes rarely: looked at about twice a second
-        Wanted& rWanted = s_kNPCs[pActor->GetFormID()];
-        if (!rWanted.uiFrame || s_uiFrame - rWanted.uiFrame > 30)
+        Candidates& rCandidates = s_kNPCs[pActor->GetFormID()];
+        if (!rCandidates.uiFrame || s_uiFrame - rCandidates.uiFrame > 30)
         {
-            rWanted = NPCWanted(pActor, pBiped->GetParent(BO_WEAPON));
-            rWanted.uiFrame = s_uiFrame;
+            rCandidates = NPCCandidates(pActor, pBiped->GetParent(BO_WEAPON));
+            rCandidates.uiFrame = s_uiFrame;
         }
-        UpdateActor(pActor, pBiped, rWanted);
+        UpdateActor(pActor, pBiped, rCandidates);
     }
     if (s_kNPCs.size() > 512)
         s_kNPCs.clear();
