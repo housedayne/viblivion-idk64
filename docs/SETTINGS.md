@@ -82,6 +82,9 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Menus] bForgetSpell=1: a key in the magic menu removes a spell or power; iForgetSpellKey=211 (Delete, a DirectInput code
   in decimal); bForgetSpellConfirm=1: ask first
 - [Characters] bBlockhead=1: mods made for the Blockhead plugin work (docs/OBSE_PLUGINS.md)
+- [Combat] bVisibleWeapons=1: weapons on the quick keys, other than the one in use, show on the body (one-handed on
+  the hip, two-handed, staves and bows on the back), each while the weapon in use isn't sheathed in that place
+- [Combat] bVisibleWeaponsNPC=1: NPCs nearby show their best other weapons the same way
 - [Display] bAutoParallax=1 (each texture checked is listed in AutoParallax.log): objects get parallax when their diffuse texture's alpha looks like a height map (mostly
   mid greys), not only when the mesh asks for it; not with alpha blending or testing, glow maps, skinning, skin or hair
 - [Grass] bGrassLOD=1: distant grass (docs/GRASS_LOD.md); its other settings are in Data\OBSE\Plugins\GrassLOD.ini

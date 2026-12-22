@@ -1,6 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Misc/Main.cpp).
 #ifdef VIBLIVION
 #include "GrassLOD/GrassLod.h"
+#include "Oblivion/AI/VisibleWeapons.h"
 #endif
 #include "BSShared/BSAssert.h"
 #include "BSHavok/bhkAvoidBox.h"
@@ -3050,6 +3051,7 @@ void Main::OnIdle()
     OBSEHooks::HUDPrepare();
 #ifdef VIBLIVION
     grasslod::Prepare();
+    visibleweapons::Update();
 #endif
 #endif
     BodyPose::BeginDraw(Main::WorldRootCamera());

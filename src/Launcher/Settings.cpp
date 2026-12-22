@@ -298,6 +298,12 @@ static const Setting kaMovement[] = {
 static const Setting kaCombat[] = {
     {"Archery", S::TOGGLE, "Combat", "bBowDrawCancel", "Ready Weapon lowers a drawn bow",
      "Press it (R) while drawing to put the arrow back without shooting.", 1},
+    {"Visible weapons", S::TOGGLE, "Combat", "bVisibleWeapons", "Show hotkeyed weapons on your body",
+     "Weapons on your quick keys that you aren't using show on your body: one-handed on the hip, two-handed, staves "
+     "and bows on the back. Each shows only while the weapon in use isn't sheathed in the same place.",
+     1},
+    {"Visible weapons", S::TOGGLE, "Combat", "bVisibleWeaponsNPC", "Show NPCs' other weapons too",
+     "People nearby carry their best other weapons the same way, such as a sword at the hip next to a bow.", 1},
     {"Decapitation", S::TOGGLE, "Combat", "bDecapitation", "Killing blows can take the head", "", 1},
     {"Decapitation",
      S::WHOLE,

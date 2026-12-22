@@ -2081,6 +2081,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Oblivion\AI\VisibleWeapons.cpp"
+				>
+			</File>
+			<File
 				RelativePath="Oblivion\AI\Procedure.cpp"
 				>
 			</File>
