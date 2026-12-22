@@ -23,6 +23,8 @@
 #include "TESShared/InventoryChanges.h"
 #include "TESShared/ExtraDataList.h"
 #include "TESShared/TES.h"
+#include "TESShared/FileIO/FileFinder.h"
+#include "TESShared/FileIO/BSFile.h"
 #include "TESShared/TESDataHandler.h"
 #include "TESShared/TESFormDef.h"
 #include "TESShared/TESObject.h"
@@ -174,29 +176,186 @@ UInt32 BarColor(int aiNeed)
     return (UInt32)kapColor[aiNeed]->uValue.i & 0xFFFFFF;
 }
 
-// The game's ribbons are red, green and blue, and a tint can't turn one into another colour. So the fill is drawn with
-// a grey ribbon made here (rounded shading and a highlight, like the game's) and the tint is its colour.
+// The game's ribbons are red, green and blue, and a tint can't turn one into another colour. So the fill is the
+// game's own stamina ribbon made grey (its brightness kept, its colour dropped, the ends' glow and fade included), and
+// the tint gives it the colour. If that file can't be read, a plain grey ribbon made here stands in.
+UInt32 Color565(UInt16 auc, int aiChannel)
+{
+    if (aiChannel == 0)
+        return ((auc >> 11) & 31) * 255 / 31;
+    if (aiChannel == 1)
+        return ((auc >> 5) & 63) * 255 / 63;
+    return (auc & 31) * 255 / 31;
+}
+
+// The top level of a DDS (DXT1, DXT3, DXT5 or 32-bit) as RGBA, or false.
+bool DecodeDDS(const std::string& akData, int& aiWidth, int& aiHeight, std::string& akRGBA)
+{
+    const UInt8* p = (const UInt8*)akData.data();
+    if (akData.size() < 128 || memcmp(p, "DDS ", 4))
+        return false;
+    UInt32 auiHeader[31];
+    memcpy(auiHeader, p + 4, sizeof(auiHeader));
+    aiHeight = (int)auiHeader[2];
+    aiWidth = (int)auiHeader[3];
+    const UInt32 kuiFlags = auiHeader[19], kuiFourCC = auiHeader[20], kuiBits = auiHeader[21];
+    if (aiWidth <= 0 || aiHeight <= 0 || aiWidth > 4096 || aiHeight > 4096)
+        return false;
+    akRGBA.assign((size_t)aiWidth * aiHeight * 4, '\0');
+    UInt8* pOut = (UInt8*)&akRGBA[0];
+    const UInt8* pIn = p + 128;
+    const UInt8* pEnd = p + akData.size();
+    if (!(kuiFlags & 4) && kuiBits == 32)
+    {
+        const UInt32 kuiR = auiHeader[22], kuiG = auiHeader[23], kuiB = auiHeader[24], kuiA = auiHeader[25];
+        if (pIn + (size_t)aiWidth * aiHeight * 4 > pEnd)
+            return false;
+        auto Channel = [](UInt32 v, UInt32 m) -> UInt8 {
+            if (!m)
+                return 255;
+            int iShift = 0;
+            while (!((m >> iShift) & 1))
+                ++iShift;
+            return (UInt8)(((v & m) >> iShift) * 255 / (m >> iShift));
+        };
+        for (int i = 0; i < aiWidth * aiHeight; ++i, pIn += 4, pOut += 4)
+        {
+            UInt32 v;
+            memcpy(&v, pIn, 4);
+            pOut[0] = Channel(v, kuiR);
+            pOut[1] = Channel(v, kuiG);
+            pOut[2] = Channel(v, kuiB);
+            pOut[3] = kuiA ? Channel(v, kuiA) : 255;
+        }
+        return true;
+    }
+    const bool kbDXT1 = kuiFourCC == 0x31545844, kbDXT3 = kuiFourCC == 0x33545844, kbDXT5 = kuiFourCC == 0x35545844;
+    if (!(kuiFlags & 4) || !(kbDXT1 || kbDXT3 || kbDXT5))
+        return false;
+    const int kiBlock = kbDXT1 ? 8 : 16;
+    for (int by = 0; by < (aiHeight + 3) / 4; ++by)
+        for (int bx = 0; bx < (aiWidth + 3) / 4; ++bx, pIn += kiBlock)
+        {
+            if (pIn + kiBlock > pEnd)
+                return false;
+            UInt8 aucAlpha[16];
+            for (int i = 0; i < 16; ++i)
+                aucAlpha[i] = 255;
+            const UInt8* pColor = pIn + (kbDXT1 ? 0 : 8);
+            if (kbDXT3)
+                for (int i = 0; i < 16; ++i)
+                    aucAlpha[i] = (UInt8)(((pIn[i / 2] >> ((i & 1) * 4)) & 15) * 17);
+            else if (kbDXT5)
+            {
+                UInt32 auiA[8] = {pIn[0], pIn[1]};
+                for (int i = 2; i < 8; ++i)
+                    auiA[i] = auiA[0] > auiA[1] ? ((8 - i) * auiA[0] + (i - 1) * auiA[1]) / 7
+                              : i < 6           ? ((6 - i) * auiA[0] + (i - 1) * auiA[1]) / 5
+                              : i == 6          ? 0
+                                                : 255;
+                UInt64 ullBits = 0;
+                for (int i = 0; i < 6; ++i)
+                    ullBits |= (UInt64)pIn[2 + i] << (8 * i);
+                for (int i = 0; i < 16; ++i)
+                    aucAlpha[i] = (UInt8)auiA[(ullBits >> (3 * i)) & 7];
+            }
+            const UInt16 kuc0 = (UInt16)(pColor[0] | (pColor[1] << 8)), kuc1 = (UInt16)(pColor[2] | (pColor[3] << 8));
+            UInt8 aac[4][4];
+            for (int c = 0; c < 3; ++c)
+            {
+                const UInt32 a = Color565(kuc0, c), b = Color565(kuc1, c);
+                aac[0][c] = (UInt8)a;
+                aac[1][c] = (UInt8)b;
+                if (kuc0 > kuc1 || !kbDXT1)
+                {
+                    aac[2][c] = (UInt8)((2 * a + b) / 3);
+                    aac[3][c] = (UInt8)((a + 2 * b) / 3);
+                }
+                else
+                {
+                    aac[2][c] = (UInt8)((a + b) / 2);
+                    aac[3][c] = 0;
+                }
+            }
+            for (int k = 0; k < 4; ++k)
+                aac[k][3] = 255;
+            if (kbDXT1 && kuc0 <= kuc1)
+                aac[3][3] = 0;
+            const UInt32 kuiIdx = pColor[4] | (pColor[5] << 8) | (pColor[6] << 16) | ((UInt32)pColor[7] << 24);
+            for (int i = 0; i < 16; ++i)
+            {
+                const int x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
+                if (x >= aiWidth || y >= aiHeight)
+                    continue;
+                UInt8* q = pOut + ((size_t)y * aiWidth + x) * 4;
+                const UInt8* c = aac[(kuiIdx >> (2 * i)) & 3];
+                q[0] = c[0];
+                q[1] = c[1];
+                q[2] = c[2];
+                q[3] = (UInt8)(c[3] * aucAlpha[i] / 255);
+            }
+        }
+    return true;
+}
+
 NiTexture* GreyRibbon()
 {
     static NiPointer<NiTexture> s_sp;
-    if (s_sp)
+    static bool s_bTried = false;
+    if (s_sp || s_bTried)
         return s_sp;
-    const int kiWidth = 8, kiHeight = 16;
-    NiPixelData* pData = new NiPixelData(kiWidth, kiHeight, NiPixelFormat::RGBA32);
-    UInt8* pPixel = pData->GetPixels();
-    for (int y = 0; y < kiHeight; ++y)
+    s_bTried = true;
+    int iWidth = 0, iHeight = 0;
+    std::string kFile, kRGBA;
+    BSFile* pFile = FileFinder::GetBSFile("Data\\Textures\\Menus\\HUD\\hud_ribbon_fatigue_full.dds", NiFile::READ_ONLY,
+                                          0x2800, 0x80);
+    if (pFile && (bool)*pFile && pFile->GetSize())
     {
-        const float t = (y + 0.5f) / kiHeight;
-        float f = 0.92f - 0.42f * t + 0.22f * expf(-((t - 0.22f) / 0.12f) * ((t - 0.22f) / 0.12f));
-        if (t < 0.1f || t > 0.9f)
-            f *= 0.6f;
-        const UInt8 kuc = (UInt8)(255.0f * (f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f)));
-        for (int x = 0; x < kiWidth; ++x, pPixel += 4)
+        kFile.resize(pFile->GetSize());
+        pFile->ReadBytes(&kFile[0], (UInt32)kFile.size());
+    }
+    delete pFile;
+    NiPixelData* pData = 0;
+    if (DecodeDDS(kFile, iWidth, iHeight, kRGBA))
+    {
+        // brightness as the brightest channel, stretched so the brightest pixel is white
+        int iTop = 1;
+        for (size_t i = 0; i < kRGBA.size(); i += 4)
+            for (int c = 0; c < 3; ++c)
+                iTop = (UInt8)kRGBA[i + c] > iTop ? (UInt8)kRGBA[i + c] : iTop;
+        pData = new NiPixelData(iWidth, iHeight, NiPixelFormat::RGBA32);
+        UInt8* pPixel = pData->GetPixels();
+        for (size_t i = 0; i < kRGBA.size(); i += 4, pPixel += 4)
         {
-            pPixel[0] = pPixel[1] = pPixel[2] = kuc;
-            pPixel[3] = 255;
+            int iL = 0;
+            for (int c = 0; c < 3; ++c)
+                iL = (UInt8)kRGBA[i + c] > iL ? (UInt8)kRGBA[i + c] : iL;
+            pPixel[0] = pPixel[1] = pPixel[2] = (UInt8)(iL * 255 / iTop);
+            pPixel[3] = (UInt8)kRGBA[i + 3];
+        }
+        printf("Survival: bar fill from the stamina ribbon, %dx%d\n", iWidth, iHeight);
+    }
+    else
+    {
+        printf("Survival: can't read the stamina ribbon; the bar fill is plain grey\n");
+        const int kiWidth = 8, kiHeight = 16;
+        pData = new NiPixelData(kiWidth, kiHeight, NiPixelFormat::RGBA32);
+        UInt8* pPixel = pData->GetPixels();
+        for (int y = 0; y < kiHeight; ++y)
+        {
+            const float t = (y + 0.5f) / kiHeight;
+            float f = 0.92f - 0.42f * t + 0.22f * expf(-((t - 0.22f) / 0.12f) * ((t - 0.22f) / 0.12f));
+            if (t < 0.1f || t > 0.9f)
+                f *= 0.6f;
+            const UInt8 kuc = (UInt8)(255.0f * (f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f)));
+            for (int x = 0; x < kiWidth; ++x, pPixel += 4)
+            {
+                pPixel[0] = pPixel[1] = pPixel[2] = kuc;
+                pPixel[3] = 255;
+            }
         }
     }
+    fflush(stdout);
     pData->MarkAsChanged();
     NiTexture::FormatPrefs kPrefs;
     kPrefs.m_ePixelLayout = NiTexture::FormatPrefs::TRUE_COLOR_32;
