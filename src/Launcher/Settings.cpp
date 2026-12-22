@@ -186,7 +186,7 @@ static const Setting kaGraphics[] = {
      "that already use parallax. Every texture checked is listed in AutoParallax.log in the game folder.",
      1},
     {"Sun shadows", S::TOGGLE, "Display", "bSunShadows", "Shadows from the sun",
-     "Buildings, rocks, walls and hills cast shadows on the ground and on each other. Trees and see-through things "
+     "Buildings, rocks, walls, hills, fences and bushes cast shadows on the ground and on each other. Tree leaves "
      "don't yet.",
      1},
     {"Sun shadows",
@@ -227,6 +227,19 @@ static const Setting kaGraphics[] = {
      nullptr,
      "Low|Medium|High|Very high",
      {1024, 2048, 4096, 8192},
+     "bSunShadows"},
+    {"Sun shadows",
+     S::CHOICE,
+     "Display",
+     "iSunShadowInterval",
+     "Redraw",
+     "Redrawing less often is faster; things that move may lag their shadows a little.",
+     2,
+     0,
+     0,
+     nullptr,
+     "Every frame|Every second frame|Every third frame",
+     {1, 2, 3},
      "bSunShadows"},
 
     {"Ambient occlusion and contact shadows", S::TOGGLE, "Display", "bScreenAO", "Ambient occlusion",

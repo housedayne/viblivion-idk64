@@ -1,7 +1,13 @@
 #include "Oblivion/Misc/SunShadows.h"
 
+#include "BSShader/BSShaderManager.h"
 #include "BSShader/LandFuseShader.h"
+#include "BSShader/SpeedTreeLeafShader.h"
+#include "RHI/Vulkan/DxsoTranslator.h"
+#include "Gamebryo2.0/CORELIBS/NiDX9Renderer/NiDX9Renderer.h"
+#include "Gamebryo2.0/CORELIBS/NiDX9Renderer/NiDX9TextureManager.h"
 #include "Gamebryo2.0/CORELIBS/NiDX9Renderer/NiGeometryBufferData.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTexturingProperty.h"
 #include "Gamebryo2.0/CORELIBS/NiDX9Renderer/NiVBChip.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiAlphaProperty.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiCamera.h"
@@ -24,6 +30,8 @@ SettingT<INISettingCollection> fSunShadowDistance("fSunShadowDistance:Display", 
 SettingT<INISettingCollection> iSunShadowResolution("iSunShadowResolution:Display", 4096);
 // smaller things are left to the contact shadows: each caster is a draw
 SettingT<INISettingCollection> fSunShadowMinSize("fSunShadowMinSize:Display", 40.0f);
+// the map is drawn every this many frames (the world doesn't move much in between); 1 is every frame
+SettingT<INISettingCollection> iSunShadowInterval("iSunShadowInterval:Display", 2);
 
 void RtHoldUntilMainWaits(NiRefObject* apObject);   // Main.cpp
 
@@ -44,10 +52,23 @@ Frame s_kFrame;
 NiAVObject* s_pSkip = 0;
 NiAVObject* s_pSkipSun = 0;
 float s_afCam[3];
-std::vector<NiGeometry*> s_kCasters;   // held by RtHoldUntilMainWaits until main's next wait, after this frame
+struct Caster
+{
+    NiGeometry* pGeom;
+    NiTexture* pAlphaTex;   // cut out by this texture's alpha (leaves, fences), or 0: solid
+    float fAlphaRef;
+};
+std::vector<Caster> s_kCasters;   // held by RtHoldUntilMainWaits until main's next wait, after this frame
+bool s_bRedraw = false;    // this frame draws the map (else the last one is used)
+bool s_bHaveMap = false;
+float s_afL[3][4];         // world -> light clip space of the map as drawn
+float s_afLastF[3] = {0, 0, 0};
+UInt32 s_uiFrame = 0;
 
 rhi::VertexShader* s_pVS = 0;
 rhi::PixelShader* s_pPS = 0;
+rhi::VertexShader* s_pVSAlpha = 0;
+rhi::PixelShader* s_pPSAlpha = 0;
 rhi::Texture* s_pMap = 0;
 rhi::Surface* s_pMapSurface = 0;
 rhi::Surface* s_pDepth = 0;
@@ -93,15 +114,25 @@ void Walk(NiAVObject* apObject)
         fR < fSunShadowMinSize.uValue.f)
         return;   // characters have the game's own shadows; small things the contact shadows
     NiAlphaProperty* pAlpha = (NiAlphaProperty*)pGeom->GetProperty(NiProperty::ALPHA);
-    if (pAlpha && (pAlpha->GetAlphaBlending() || pAlpha->GetAlphaTesting()))
-        return;   // glass, water, leaves cut out by alpha: not solid
+    if (pAlpha && pAlpha->GetAlphaBlending() && !pAlpha->GetAlphaTesting())
+        return;   // glass, water, smoke: see-through, no shadow
+    NiTexture* pAlphaTex = 0;
+    if (pAlpha && (pAlpha->GetAlphaTesting() || pAlpha->GetAlphaBlending()))
+    {
+        // leaves, fences, banners: cut out by the diffuse texture's alpha
+        NiTexturingProperty* pTex = (NiTexturingProperty*)pGeom->GetProperty(NiProperty::TEXTURING);
+        pAlphaTex = pTex ? pTex->GetBaseTexture() : 0;
+        if (!pAlphaTex)
+            return;
+    }
     NiGeometryData* pData = pGeom->GetModelData();
     NiGeometryBufferData* pBuff = pData ? (NiGeometryBufferData*)pData->GetRendererData() : 0;
     if (!pBuff || !pBuff->GetVertexDeclaration() || !pBuff->GetStreamCount() || !pData->GetActiveVertexCount())
         return;   // not drawn yet anywhere
     SnapGeometry(pGeom);
     RtHoldUntilMainWaits(pGeom);
-    s_kCasters.push_back(pGeom);
+    float fRef = pAlpha && pAlpha->GetAlphaTesting() ? pAlpha->GetTestRef() / 255.0f : 0.5f;
+    s_kCasters.push_back({pGeom, pAlphaTex, fRef < 0.1f ? 0.1f : fRef});
 }
 
 // vs_2_0: oPos = c0-c3 * position, oT0.x = depth. ps_2_0: the depth.
@@ -123,8 +154,28 @@ bool MakeShaders(rhi::Device* d)
     op(p, 31, {0x80000000u, Dst(kTex, 0, 1)});   // dcl t0.x
     op(p, 1, {Dst(kColorOutReg, 0, 15), Src(kTex, 0, Rep(0))});
     p.push_back(0x0000FFFF);
+    // the cut-out pair: oT1 = the texture coordinates; the pixel is dropped where alpha < c0.x
+    std::vector<UInt32> va = {0xFFFE0200};
+    op(va, 31, {0x80000000u, Dst(kInput, 0, 15)});   // dcl_position v0
+    op(va, 31, {0x80000005u, Dst(kInput, 1, 15)});   // dcl_texcoord v1
+    for (UInt32 i = 0; i < 4; ++i)
+        op(va, 9, {Reg(kRastOut, 0) | ((1u << i) << 16), Src(kInput, 0), Src(kConst, i)});
+    op(va, 9, {Dst(kTexCrdOut, 0, 1), Src(kInput, 0), Src(kConst, 2)});
+    op(va, 1, {Dst(kTexCrdOut, 1, 3), Src(kInput, 1)});
+    va.push_back(0x0000FFFF);
+    std::vector<UInt32> pa = {0xFFFF0200};
+    op(pa, 31, {0x80000000u, Dst(kTex, 0, 1)});    // dcl t0.x
+    op(pa, 31, {0x80000000u, Dst(kTex, 1, 3)});    // dcl t1.xy
+    op(pa, 31, {0x90000000u, Dst(kSampler, 0, 15)});   // dcl_2d s0
+    op(pa, 66, {Dst(kTemp, 0, 15), Src(kTex, 1), Src(kSampler, 0)});   // texld r0, t1, s0
+    op(pa, 2, {Dst(kTemp, 0, 8), Src(kTemp, 0, Rep(3)), Src(kConst, 0, Rep(0), 1)});   // add r0.w, r0.w, -c0.x
+    op(pa, 65, {Dst(kTemp, 0, 8)});   // texkill r0.w
+    op(pa, 1, {Dst(kColorOutReg, 0, 15), Src(kTex, 0, Rep(0))});
+    pa.push_back(0x0000FFFF);
     return SUCCEEDED(d->CreateVertexShader((const DWORD*)v.data(), &s_pVS)) && s_pVS &&
-           SUCCEEDED(d->CreatePixelShader((const DWORD*)p.data(), &s_pPS)) && s_pPS;
+           SUCCEEDED(d->CreatePixelShader((const DWORD*)p.data(), &s_pPS)) && s_pPS &&
+           SUCCEEDED(d->CreateVertexShader((const DWORD*)va.data(), &s_pVSAlpha)) && s_pVSAlpha &&
+           SUCCEEDED(d->CreatePixelShader((const DWORD*)pa.data(), &s_pPSAlpha)) && s_pPSAlpha;
 }
 
 bool MakeTargets(rhi::Device* d, UInt32 auiSize)
@@ -146,93 +197,11 @@ bool MakeTargets(rhi::Device* d, UInt32 auiSize)
         return false;
     return true;
 }
-}  // namespace
-
-void sunshadows::Collect(NiCamera* apCamera, NiNode* apScene, Sun* apSun)
-{
-    Release();
-    Frame& f = s_kFrame;
-    f.bOn = false;
-    if (!bSunShadows.uValue.b || fSunShadowStrength.uValue.f <= 0.0f || !apCamera || !apScene || !apSun || s_bFailed)
-        return;
-    NiAVObject* pNode = (NiAVObject*)apSun->GetSunBaseNode();
-    NiDirectionalLight* pLight = apSun->GetSunLight();
-    if (!pNode || !pLight)
-        return;
-    const NiPoint3 kCam = apCamera->GetWorldLocation();
-    NiPoint3 kTo = pNode->GetWorldTranslate() - kCam;
-    float fLen = sqrtf(kTo.x * kTo.x + kTo.y * kTo.y + kTo.z * kTo.z);
-    if (fLen < 1e-3f)
-        return;
-    kTo = kTo * (1.0f / fLen);
-    // by day only, fading in as the sun clears the horizon
-    const NiColor& kC = pLight->GetDiffuseColor();
-    const float fLight = 0.3f * kC.r + 0.6f * kC.g + 0.1f * kC.b;
-    const float fUp = kTo.z <= 0.05f ? 0.0f : (kTo.z >= 0.2f ? 1.0f : (kTo.z - 0.05f) / 0.15f);
-    f.fStrength = fSunShadowStrength.uValue.f * (fLight > 1.0f ? 1.0f : fLight) * fUp;
-    if (f.fStrength <= 0.01f)
-        return;
-    // light space: F along the light (away from the sun), X and Y across
-    f.afF[0] = -kTo.x, f.afF[1] = -kTo.y, f.afF[2] = -kTo.z;
-    const float afUp[3] = {0.0f, 0.0f, 1.0f};
-    float afX[3] = {f.afF[1] * afUp[2] - f.afF[2] * afUp[1], f.afF[2] * afUp[0] - f.afF[0] * afUp[2],
-                    f.afF[0] * afUp[1] - f.afF[1] * afUp[0]};
-    float fX = sqrtf(Dot(afX, afX));
-    if (fX < 1e-3f)
-        afX[0] = 1.0f, afX[1] = afX[2] = 0.0f, fX = 1.0f;
-    for (int i = 0; i < 3; ++i)
-        f.afX[i] = afX[i] / fX;
-    f.afY[0] = f.afF[1] * f.afX[2] - f.afF[2] * f.afX[1];
-    f.afY[1] = f.afF[2] * f.afX[0] - f.afF[0] * f.afX[2];
-    f.afY[2] = f.afF[0] * f.afX[1] - f.afF[1] * f.afX[0];
-    f.fRadius = fSunShadowDistance.uValue.f < 500.0f ? 500.0f : fSunShadowDistance.uValue.f;
-    // the centre moves in whole texels across the map, so the shadows' edges don't crawl as the camera moves
-    const UInt32 kuiRes = iSunShadowResolution.uValue.i < 512 ? 512 : (iSunShadowResolution.uValue.i > 8192 ? 8192 : iSunShadowResolution.uValue.i);
-    const float fTexel = 2.0f * f.fRadius / kuiRes;
-    const float afCam[3] = {kCam.x, kCam.y, kCam.z};
-    const float fCx = floorf(Dot(afCam, f.afX) / fTexel) * fTexel, fCy = floorf(Dot(afCam, f.afY) / fTexel) * fTexel;
-    const float fCf = Dot(afCam, f.afF);
-    for (int i = 0; i < 3; ++i)
-        f.afCenter[i] = f.afX[i] * fCx + f.afY[i] * fCy + f.afF[i] * fCf;
-    s_pSkip = tes && tes->GetSky() ? (NiAVObject*)tes->GetSky()->GetRoot() : 0;
-    s_pSkipSun = pNode;
-    s_afCam[0] = kCam.x, s_afCam[1] = kCam.y, s_afCam[2] = kCam.z;
-    for (UInt32 i = 0; i < apScene->GetArrayCount(); ++i)
-        Walk(apScene->GetAt(i));
-    f.bOn = !s_kCasters.empty();
-}
-
-rhi::Surface* sunshadows::Draw(NiCamera* apCamera, rhi::Device::ScreenShadowParams& k)
+void DrawMap(rhi::Device* d, UInt32 kuiRes)
 {
     const Frame& f = s_kFrame;
-    rhi::Device* d = rhi::g_pActiveDevice;
-    if (!f.bOn || !d || !apCamera)
-        return 0;
-    if (!s_pVS && !MakeShaders(d))
-    {
-        s_bFailed = true;
-        fprintf(stderr, "SunShadows: shaders could not be made\n");
-        return 0;
-    }
-    const UInt32 kuiRes = iSunShadowResolution.uValue.i < 512 ? 512 : (iSunShadowResolution.uValue.i > 8192 ? 8192 : iSunShadowResolution.uValue.i);
-    if (!MakeTargets(d, kuiRes))
-    {
-        s_bFailed = true;
-        fprintf(stderr, "SunShadows: the %ux%u shadow map could not be made\n", kuiRes, kuiRes);
-        return 0;
-    }
+    const float(&L)[3][4] = s_afL;
     rhi::ScopedEvent kEvent("Sun shadow map");
-    // light clip space: x, y across the box (-1..1), z along it (0..1)
-    float L[3][4];
-    for (int i = 0; i < 3; ++i)
-    {
-        const float* a = i == 0 ? f.afX : (i == 1 ? f.afY : f.afF);
-        const float s = i < 2 ? 1.0f / f.fRadius : 0.5f / kDepthHalf;
-        for (int j = 0; j < 3; ++j)
-            L[i][j] = a[j] * s;
-        L[i][3] = -Dot(a, f.afCenter) * s + (i == 2 ? 0.5f : 0.0f);
-    }
-
     // save
     static const D3DRENDERSTATETYPE kaStates[] = {D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC, D3DRS_CULLMODE,
                                                   D3DRS_FILLMODE, D3DRS_ALPHABLENDENABLE, D3DRS_ALPHATESTENABLE,
@@ -265,6 +234,18 @@ rhi::Surface* sunshadows::Draw(NiCamera* apCamera, rhi::Device::ScreenShadowPara
     for (UINT s = 0; s < 4; ++s)
         d->GetStreamSource(s, &apOldVB[s], &auiOldOffset[s], &auiOldStride[s]);
     d->GetVertexShaderConstantF(0, &afOldC[0][0], 4);
+    float afOldPC[4];
+    d->GetPixelShaderConstantF(0, afOldPC, 1);
+    rhi::BaseTexture* pOldTex = 0;
+    d->GetTexture(0, &pOldTex);
+    static const D3DSAMPLERSTATETYPE kaSamp[] = {D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV, D3DSAMP_MINFILTER,
+                                                 D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_SRGBTEXTURE};
+    const UInt32 kuiSamp = sizeof(kaSamp) / sizeof(kaSamp[0]);
+    DWORD adwSamp[kuiSamp];
+    for (UInt32 i = 0; i < kuiSamp; ++i)
+        d->GetSamplerState(0, kaSamp[i], &adwSamp[i]);
+    NiDX9Renderer* pRenderer = (NiDX9Renderer*)NiRenderer::GetRenderer();
+    NiDX9TextureManager* pTexMan = pRenderer ? pRenderer->GetTextureManager() : 0;
 
     // draw
     d->SetRenderTarget(0, s_pMapSurface);
@@ -289,9 +270,41 @@ rhi::Surface* sunshadows::Draw(NiCamera* apCamera, rhi::Device::ScreenShadowPara
     d->SetRenderState(D3DRS_FOGENABLE, FALSE);
     d->SetRenderState(D3DRS_DEPTHBIAS, 0);
     d->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, 0);
-    UInt32 uiDrawn = 0;
-    for (NiGeometry* pGeom : s_kCasters)
+    d->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+    d->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+    d->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+    d->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+    d->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+    d->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, FALSE);
+    UInt32 uiDrawn = 0, uiCut = 0;
+    bool bCutBound = false;
+    for (const Caster& kC : s_kCasters)
     {
+        NiGeometry* pGeom = kC.pGeom;
+        // cut-out casters read their texture's alpha; the rest draw solid
+        rhi::BaseTexture* pTex = 0;
+        if (kC.pAlphaTex)
+        {
+            bool bChanged, bMip, bNonPow2;
+            pTex = pTexMan ? (rhi::BaseTexture*)pTexMan->PrepareTextureForRendering(kC.pAlphaTex, &bChanged, &bMip,
+                                                                                     &bNonPow2)
+                           : 0;
+            if (!pTex)
+                continue;
+        }
+        if (!!pTex != bCutBound)
+        {
+            bCutBound = !!pTex;
+            d->SetVertexShader(bCutBound ? s_pVSAlpha : s_pVS);
+            d->SetPixelShader(bCutBound ? s_pPSAlpha : s_pPS);
+        }
+        if (pTex)
+        {
+            d->SetTexture(0, pTex);
+            const float afRef[4] = {kC.fAlphaRef, 0, 0, 0};
+            d->SetPixelShaderConstantF(0, afRef, 1);
+            ++uiCut;
+        }
         NiGeometryData* pData = pGeom->GetModelData();
         NiGeometryBufferData* b = pData ? (NiGeometryBufferData*)pData->GetRendererData() : 0;
         if (!b || !b->GetVertexDeclaration() || !b->GetStreamCount())
@@ -329,6 +342,12 @@ rhi::Surface* sunshadows::Draw(NiCamera* apCamera, rhi::Device::ScreenShadowPara
     }
 
     // put back
+    d->SetTexture(0, pOldTex);
+    for (UInt32 i = 0; i < kuiSamp; ++i)
+        d->SetSamplerState(0, kaSamp[i], adwSamp[i]);
+    d->SetPixelShaderConstantF(0, afOldPC, 1);
+    if (pOldTex)
+        pOldTex->Release();
     d->SetRenderTarget(0, pOldRT);
     d->SetDepthStencilSurface(pOldDS);
     d->SetViewport(&kOldVp);
@@ -348,12 +367,160 @@ rhi::Surface* sunshadows::Draw(NiCamera* apCamera, rhi::Device::ScreenShadowPara
                                                                  apOldVB[0], apOldVB[1], apOldVB[2], apOldVB[3]})
         if (p)
             p->Release();
-    static UInt32 s_uiFrame = 0;
-    if (s_uiFrame++ % 1000 == 0)   // now and then, to see what a scene costs
+    static UInt32 s_uiLog = 0;
+    if (s_uiLog++ % 500 == 0)   // now and then, to see what a scene costs
     {
-        fprintf(stderr, "SunShadows: %u casters drawn into a %ux%u map over %.0f units\n", uiDrawn, kuiRes, kuiRes,
-                2.0f * f.fRadius);
+        fprintf(stderr, "SunShadows: %u casters (%u cut out) drawn into a %ux%u map over %.0f units\n", uiDrawn, uiCut,
+                kuiRes, kuiRes, 2.0f * f.fRadius);
     }
+
+}
+// Groundwork for tree leaf shadows: the game's leaf shaders, disassembled into the log once.
+void DumpLeafShaders()
+{
+    static bool s_bDone = false;
+    if (s_bDone)
+        return;
+    s_bDone = true;
+    BSShaderManager::SDInfo* pInfo = BSShaderManager::GetSDInfo(6);
+    SpeedTreeLeafShader* pLeaf = pInfo ? (SpeedTreeLeafShader*)(NiD3DShader*)pInfo->spShader : 0;
+    if (!pLeaf)
+        return;
+    auto Dump = [](const char* apName, auto* apShader) {
+        UINT uiSize = 0;
+        if (!apShader || FAILED(apShader->GetFunction(0, &uiSize)) || uiSize < 8)
+            return;
+        std::vector<UInt32> kCode(uiSize / 4);
+        if (FAILED(apShader->GetFunction(kCode.data(), &uiSize)))
+            return;
+        std::string kText, kError;
+        rhi::vk::DxsoDisassemble(kCode.data(), kCode.size(), kText, kError);
+        fprintf(stderr, "LeafDump: %s\n", apName);
+        size_t uiStart = 0;
+        while (uiStart < kText.size())
+        {
+            size_t uiEnd = kText.find('\n', uiStart);
+            if (uiEnd == std::string::npos)
+                uiEnd = kText.size();
+            fprintf(stderr, "LeafDump:   %.*s\n", (int)(uiEnd - uiStart), kText.c_str() + uiStart);
+            uiStart = uiEnd + 1;
+        }
+    };
+    char acName[32];
+    for (int i = 0; i < 4; ++i)
+    {
+        snprintf(acName, sizeof(acName), "vertex %d", i);
+        Dump(acName, pLeaf->pVertexShader[i] ? pLeaf->pVertexShader[i]->GetShaderHandle() : (rhi::VertexShader*)0);
+    }
+    for (int i = 0; i < 2; ++i)
+    {
+        snprintf(acName, sizeof(acName), "pixel %d", i);
+        Dump(acName, pLeaf->pPixelShader[i] ? pLeaf->pPixelShader[i]->GetShaderHandle() : (rhi::PixelShader*)0);
+    }
+    fflush(stderr);
+}
+}  // namespace
+
+void sunshadows::Collect(NiCamera* apCamera, NiNode* apScene, Sun* apSun)
+{
+    Release();
+    Frame& f = s_kFrame;
+    f.bOn = false;
+    s_bRedraw = false;
+    if (!bSunShadows.uValue.b || fSunShadowStrength.uValue.f <= 0.0f || !apCamera || !apScene || !apSun || s_bFailed)
+        return;
+    NiAVObject* pNode = (NiAVObject*)apSun->GetSunBaseNode();
+    NiDirectionalLight* pLight = apSun->GetSunLight();
+    if (!pNode || !pLight)
+        return;
+    const NiPoint3 kCam = apCamera->GetWorldLocation();
+    NiPoint3 kTo = pNode->GetWorldTranslate() - kCam;
+    float fLen = sqrtf(kTo.x * kTo.x + kTo.y * kTo.y + kTo.z * kTo.z);
+    if (fLen < 1e-3f)
+        return;
+    kTo = kTo * (1.0f / fLen);
+    // by day only, fading in as the sun clears the horizon
+    const NiColor& kC = pLight->GetDiffuseColor();
+    const float fLight = 0.3f * kC.r + 0.6f * kC.g + 0.1f * kC.b;
+    const float fUp = kTo.z <= 0.05f ? 0.0f : (kTo.z >= 0.2f ? 1.0f : (kTo.z - 0.05f) / 0.15f);
+    f.fStrength = fSunShadowStrength.uValue.f * (fLight > 1.0f ? 1.0f : fLight) * fUp;
+    if (f.fStrength <= 0.01f)
+    {
+        s_bHaveMap = false;
+        return;
+    }
+    // light space: F along the light (away from the sun), X and Y across
+    f.afF[0] = -kTo.x, f.afF[1] = -kTo.y, f.afF[2] = -kTo.z;
+    const float afUp[3] = {0.0f, 0.0f, 1.0f};
+    float afX[3] = {f.afF[1] * afUp[2] - f.afF[2] * afUp[1], f.afF[2] * afUp[0] - f.afF[0] * afUp[2],
+                    f.afF[0] * afUp[1] - f.afF[1] * afUp[0]};
+    float fX = sqrtf(Dot(afX, afX));
+    if (fX < 1e-3f)
+        afX[0] = 1.0f, afX[1] = afX[2] = 0.0f, fX = 1.0f;
+    for (int i = 0; i < 3; ++i)
+        f.afX[i] = afX[i] / fX;
+    f.afY[0] = f.afF[1] * f.afX[2] - f.afF[2] * f.afX[1];
+    f.afY[1] = f.afF[2] * f.afX[0] - f.afF[0] * f.afX[2];
+    f.afY[2] = f.afF[0] * f.afX[1] - f.afF[1] * f.afX[0];
+    f.fRadius = fSunShadowDistance.uValue.f < 500.0f ? 500.0f : fSunShadowDistance.uValue.f;
+    // the centre moves in whole texels across the map, so the shadows' edges don't crawl as the camera moves
+    const UInt32 kuiRes = iSunShadowResolution.uValue.i < 512 ? 512 : (iSunShadowResolution.uValue.i > 8192 ? 8192 : iSunShadowResolution.uValue.i);
+    const float fTexel = 2.0f * f.fRadius / kuiRes;
+    const float afCam[3] = {kCam.x, kCam.y, kCam.z};
+    const float fCx = floorf(Dot(afCam, f.afX) / fTexel) * fTexel, fCy = floorf(Dot(afCam, f.afY) / fTexel) * fTexel;
+    const float fCf = Dot(afCam, f.afF);
+    for (int i = 0; i < 3; ++i)
+        f.afCenter[i] = f.afX[i] * fCx + f.afY[i] * fCy + f.afF[i] * fCf;
+    // redrawn every iSunShadowInterval frames, and at once when the sun has moved
+    const UInt32 kuiInterval = iSunShadowInterval.uValue.i < 1 ? 1 : (iSunShadowInterval.uValue.i > 8 ? 8 : iSunShadowInterval.uValue.i);
+    s_bRedraw = !s_bHaveMap || ++s_uiFrame % kuiInterval == 0 || Dot(f.afF, s_afLastF) < 0.99995f;
+    f.bOn = true;
+    if (!s_bRedraw)
+        return;
+    s_pSkip = tes && tes->GetSky() ? (NiAVObject*)tes->GetSky()->GetRoot() : 0;
+    s_pSkipSun = pNode;
+    s_afCam[0] = kCam.x, s_afCam[1] = kCam.y, s_afCam[2] = kCam.z;
+    for (UInt32 i = 0; i < apScene->GetArrayCount(); ++i)
+        Walk(apScene->GetAt(i));
+}
+
+rhi::Surface* sunshadows::Draw(NiCamera* apCamera, rhi::Device::ScreenShadowParams& k)
+{
+    const Frame& f = s_kFrame;
+    rhi::Device* d = rhi::g_pActiveDevice;
+    if (!f.bOn || !d || !apCamera)
+        return 0;
+    if (!s_pVS && !MakeShaders(d))
+    {
+        s_bFailed = true;
+        fprintf(stderr, "SunShadows: shaders could not be made\n");
+        return 0;
+    }
+    const UInt32 kuiRes = iSunShadowResolution.uValue.i < 512 ? 512 : (iSunShadowResolution.uValue.i > 8192 ? 8192 : iSunShadowResolution.uValue.i);
+    if (!MakeTargets(d, kuiRes))
+    {
+        s_bFailed = true;
+        fprintf(stderr, "SunShadows: the %ux%u shadow map could not be made\n", kuiRes, kuiRes);
+        return 0;
+    }
+    DumpLeafShaders();
+    if (s_bRedraw)
+    {
+        // light clip space: x, y across the box (-1..1), z along it (0..1)
+        for (int i = 0; i < 3; ++i)
+        {
+            const float* a = i == 0 ? f.afX : (i == 1 ? f.afY : f.afF);
+            const float s = i < 2 ? 1.0f / f.fRadius : 0.5f / kDepthHalf;
+            for (int j = 0; j < 3; ++j)
+                s_afL[i][j] = a[j] * s;
+            s_afL[i][3] = -Dot(a, f.afCenter) * s + (i == 2 ? 0.5f : 0.0f);
+        }
+        DrawMap(d, kuiRes);
+        s_bHaveMap = true;
+        for (int i = 0; i < 3; ++i)
+            s_afLastF[i] = f.afF[i];
+    }
+    const float(&L)[3][4] = s_afL;
 
     // view space -> light clip space, for the screen pass
     const NiPoint3 kR = apCamera->GetWorldRightVector(), kU = apCamera->GetWorldUpVector(),
