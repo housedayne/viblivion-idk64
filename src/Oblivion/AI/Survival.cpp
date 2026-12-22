@@ -44,6 +44,10 @@ SettingT<INISettingCollection> iSurvivalBars("iBars:Survival", 0);   // 0 always
 SettingT<INISettingCollection> iSurvivalBarStyle("iBarStyle:Survival", 0); // 0 with the game's own bars, 1 movable (F10)
 SettingT<INISettingCollection> fSurvivalBarX("fBarX:Survival", 0.0f);      // nudge for the game-style bars, for HUD mods
 SettingT<INISettingCollection> fSurvivalBarY("fBarY:Survival", 0.0f);
+// bar colours as 0xRRGGBB
+SettingT<INISettingCollection> iSurvivalHungerColor("iHungerColor:Survival", 0xFFCD8C);
+SettingT<INISettingCollection> iSurvivalThirstColor("iThirstColor:Survival", 0x96E6FF);
+SettingT<INISettingCollection> iSurvivalSleepColor("iSleepColor:Survival", 0xD7A5FF);
 SettingT<INISettingCollection> bSurvivalMessages("bMessages:Survival", true);
 SettingT<INISettingCollection> bSurvivalWater("bWater:Survival", true);
 SettingT<INISettingCollection> iSurvivalDrinkKey("iDrinkKey:Survival", 18);   // E
@@ -158,6 +162,29 @@ void UpdateStages(bool abAnnounce)
     }
 }
 
+UInt32 BarColor(int aiNeed)
+{
+    const SettingT<INISettingCollection>* kapColor[NEED_COUNT] = {&iSurvivalHungerColor, &iSurvivalThirstColor,
+                                                                  &iSurvivalSleepColor};
+    return (UInt32)kapColor[aiNeed]->uValue.i & 0xFFFFFF;
+}
+
+// The game has a red, a green and a blue ribbon: the one nearest the colour, tinted with it. A tint only darkens, so
+// a colour far from all three (yellow, say) comes out as a darker shade of the nearest.
+void ApplyBarColor(Tile* apEmpty, Tile* apFull, UInt32 auiColor)
+{
+    const int iRed = (auiColor >> 16) & 0xFF, iGreen = (auiColor >> 8) & 0xFF, iBlue = auiColor & 0xFF;
+    const char* pcRibbon = iRed >= iGreen && iRed >= iBlue ? "health" : (iGreen >= iBlue ? "fatigue" : "magic");
+    char acPath[96];
+    snprintf(acPath, sizeof(acPath), "Menus\\HUD\\hud_ribbon_%s_empty.dds", pcRibbon);
+    apEmpty->Set(Tile::eFilename, acPath);
+    snprintf(acPath, sizeof(acPath), "Menus\\HUD\\hud_ribbon_%s_full.dds", pcRibbon);
+    apFull->Set(Tile::eFilename, acPath);
+    apFull->Set(Tile::eRed, (float)iRed);
+    apFull->Set(Tile::eGreen, (float)iGreen);
+    apFull->Set(Tile::eBlue, (float)iBlue);
+}
+
 bool ShowBar(int aiNeed)
 {
     return bSurvival.uValue.b && NeedOn(aiNeed) && iSurvivalBars.uValue.i != 2 &&
@@ -268,6 +295,14 @@ bool UpdateGameBars(bool abUse)
         if (!bShow)
             continue;
         pNeed->Set(Tile::eY, -18.0f * (float)++iRow);
+        static UInt32 s_auiColor[NEED_COUNT] = {};
+        static Tile* s_apColored[NEED_COUNT] = {};
+        if (s_apColored[n] != pFull || s_auiColor[n] != BarColor(n))
+        {
+            s_apColored[n] = pFull;
+            s_auiColor[n] = BarColor(n);
+            ApplyBarColor(pNeed, pFull, s_auiColor[n]);
+        }
         pFull->Set(Tile::eUser0, s_kState.afNeed[n] / 100.0f);
     }
     return true;
@@ -280,7 +315,6 @@ void UpdateBars()
     if (!bGameStyle)
         UpdateGameBars(false);
     hfw::WidgetManager& rWidgets = hfw::WidgetManager::Get();
-    static const hfw::Color kaColor[NEED_COUNT] = {{205, 145, 60, 230}, {70, 145, 225, 230}, {160, 115, 210, 230}};
     for (int n = 0; n < NEED_COUNT; ++n)
     {
         const std::string kId = std::string("Survival.") + kaName[n];
@@ -293,7 +327,6 @@ void UpdateBars()
         if (!rWidgets.Exists(kId) && rWidgets.Create(kId, hfw::WidgetType::Bar, 26.0f, -108.0f + 12.0f * n, 150.0f, 7.0f))
             rWidgets.Modify(kId, [&](hfw::Widget& w) {
                 w.anchor = hfw::Anchor::BottomLeft;
-                w.color = kaColor[n];
                 w.bgColor = {0, 0, 0, 150};
                 w.borderColor = {0, 0, 0, 200};
                 w.borderThickness = 1.0f;
@@ -301,7 +334,9 @@ void UpdateBars()
                 w.hideInMenus = true;
             });
         const float fValue = s_kState.afNeed[n] / 100.0f;
+        const UInt32 kuiColor = BarColor(n);
         rWidgets.Modify(kId, [&](hfw::Widget& w) {
+            w.color = {(uint8_t)(kuiColor >> 16), (uint8_t)(kuiColor >> 8), (uint8_t)kuiColor, 230};
             w.value = fValue;
             w.current = s_kState.afNeed[n];
             w.maximum = 100.0f;

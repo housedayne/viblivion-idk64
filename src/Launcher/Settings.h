@@ -10,7 +10,8 @@ struct Setting
         NUMBER, // slider with decimals
         CHOICE, // apChoices, separated by '|'; stores aiValues[index]
         PIXELS, // typed in
-        KEY     // a DirectInput key code
+        KEY,    // a DirectInput key code
+        COLOR   // 0xRRGGBB
     };
     const char* pGroup; // heading shown above the first setting of the group
     Type eType;

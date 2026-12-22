@@ -609,6 +609,18 @@ static void DrawSetting(const Page& akPage, const Setting& akSetting)
             }
             break;
         }
+        case Setting::COLOR:
+        {
+            const unsigned kui = (unsigned)fValue;
+            float af[3] = {((kui >> 16) & 0xFF) / 255.0f, ((kui >> 8) & 0xFF) / 255.0f, (kui & 0xFF) / 255.0f};
+            if (ImGui::ColorEdit3("##v", af, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel))
+            {
+                const unsigned kuiNew = ((unsigned)lroundf(af[0] * 255.0f) << 16) |
+                                        ((unsigned)lroundf(af[1] * 255.0f) << 8) | (unsigned)lroundf(af[2] * 255.0f);
+                Store(akSetting, (float)kuiNew);
+            }
+            break;
+        }
         case Setting::KEY:
         {
             bool bBinding = g.pBinding == &akSetting;
