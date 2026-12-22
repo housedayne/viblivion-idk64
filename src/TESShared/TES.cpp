@@ -4981,6 +4981,10 @@ TES::~TES()
 	BSTreeManager::ClearModelCache(0);
 	CleanupTemporaryParticleCache();
 	UnloadTemporaryParticleEffects();
+#ifdef VIBLIVION
+	extern bool g_bRefsShuttingDown;
+	g_bRefsShuttingDown = true;
+#endif
 	pDataHandler->ClearData();
 	pDataHandler->SetClearingData(true);
 	delete pModelLoader;

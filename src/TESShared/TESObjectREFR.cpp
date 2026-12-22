@@ -370,6 +370,10 @@
 #include "OBSE/Hooks.h"
 #endif
 
+#ifdef VIBLIVION
+bool g_bRefsShuttingDown = false;   // set by TES on quit
+#endif
+
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
 inline bool TESObjectREFR::GetTargeted()
@@ -3215,9 +3219,20 @@ TESObjectREFR::~TESObjectREFR()
         BSDoorHavokController::ReleaseDoor(this);
         pSaveLoadGame->RemoveFormFromInitFormArray(this);
         TESObjectREFR* pparent = GetEnableStateParent();
+#ifdef VIBLIVION
+        // On quit every form goes, in no set order: the enable parent or a child may be gone already, so don't
+        // unlink from them (the crash on quitting in RemoveEnableStateChild).
+        if (g_bRefsShuttingDown)
+            pparent = 0;
+        BSSimpleList<TESObjectREFR*>* plist = g_bRefsShuttingDown ? 0 : GetEnableStateChildList();
+#else
+        BSSimpleList<TESObjectREFR*>* plist = 0;
+#endif
         if (pparent)
             pparent->m_Extra.RemoveEnableStateChild(this);
-        BSSimpleList<TESObjectREFR*>* plist = GetEnableStateChildList();
+#ifndef VIBLIVION
+        plist = GetEnableStateChildList();
+#endif
         while (plist && !plist->IsEmpty())
         {
             TESObjectREFR* pchildref = plist->m_item;

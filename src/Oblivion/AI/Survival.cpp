@@ -200,7 +200,9 @@ const char* GameBarXML()
 // False if the bars can't go into this HUD, so the movable ones stand in.
 bool UpdateGameBars(bool abUse)
 {
-    HUDMainMenu* pHud = (HUDMainMenu*)Tile::GetMenuByClass(Interface::eHUDMainMenu);
+    // the lookup gives the menu's tile; the menu hangs off it
+    Tile* pHudTile = Tile::GetMenuByClass(Interface::eHUDMainMenu);
+    HUDMainMenu* pHud = pHudTile && !pHudTile->IsMenuDeleting() ? dynamic_cast<HUDMainMenu*>(pHudTile->GetMenu()) : 0;
     Tile* pHealth = pHud ? pHud->GetHealthBar() : 0;
     Tile* pBar = pHealth ? pHealth->GetParent() : 0;
     Tile* pBars = pBar ? pBar->GetParent() : 0;
