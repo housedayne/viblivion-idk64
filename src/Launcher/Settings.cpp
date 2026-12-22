@@ -186,9 +186,7 @@ static const Setting kaGraphics[] = {
      "that already use parallax. Every texture checked is listed in AutoParallax.log in the game folder.",
      1},
     {"Sun shadows", S::TOGGLE, "Display", "bSunShadows", "Shadows from the sun",
-     "Buildings, rocks, walls, hills, fences and bushes cast shadows on the ground and on each other. Tree leaves "
-     "don't yet.",
-     1},
+     "Buildings, rocks, walls, hills, trees, fences and bushes cast shadows on the ground and on each other.", 1},
     {"Sun shadows",
      S::NUMBER,
      "Display",

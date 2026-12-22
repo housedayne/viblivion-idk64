@@ -1,9 +1,11 @@
 #include "Oblivion/Misc/SunShadows.h"
 
 #include "BSShader/BSShaderManager.h"
+#include "BSShader/BSShaderProperty.h"
+#include "BSShader/SpeedTreeBranchShader.h"
+#include "BSShader/SpeedTreeLeafShaderProperty.h"
 #include "BSShader/LandFuseShader.h"
 #include "BSShader/SpeedTreeLeafShader.h"
-#include "RHI/Vulkan/DxsoTranslator.h"
 #include "Gamebryo2.0/CORELIBS/NiDX9Renderer/NiDX9Renderer.h"
 #include "Gamebryo2.0/CORELIBS/NiDX9Renderer/NiDX9TextureManager.h"
 #include "Gamebryo2.0/CORELIBS/NiDX9Renderer/NiGeometryBufferData.h"
@@ -32,8 +34,12 @@ SettingT<INISettingCollection> iSunShadowResolution("iSunShadowResolution:Displa
 SettingT<INISettingCollection> fSunShadowMinSize("fSunShadowMinSize:Display", 40.0f);
 // the map is drawn every this many frames (the world doesn't move much in between); 1 is every frame
 SettingT<INISettingCollection> iSunShadowInterval("iSunShadowInterval:Display", 2);
+// casters further than this from the camera are left out: distant buildings are crude stand-ins whose shadows stretch
+// across the land at sunset
+SettingT<INISettingCollection> fSunShadowReach("fSunShadowReach:Display", 12000.0f);
 
 void RtHoldUntilMainWaits(NiRefObject* apObject);   // Main.cpp
+extern D3DXMATRIX g_akShaderSlotMatrices[4];          // SpeedTreeBranchShader.cpp: the trees' wind
 
 namespace
 {
@@ -57,6 +63,7 @@ struct Caster
     NiGeometry* pGeom;
     NiTexture* pAlphaTex;   // cut out by this texture's alpha (leaves, fences), or 0: solid
     float fAlphaRef;
+    SpeedTreeLeafShaderProperty* pLeaf;   // tree leaves: drawn with the game's own leaf vertex shader
 };
 std::vector<Caster> s_kCasters;   // held by RtHoldUntilMainWaits until main's next wait, after this frame
 bool s_bRedraw = false;    // this frame draws the map (else the last one is used)
@@ -69,6 +76,7 @@ rhi::VertexShader* s_pVS = 0;
 rhi::PixelShader* s_pPS = 0;
 rhi::VertexShader* s_pVSAlpha = 0;
 rhi::PixelShader* s_pPSAlpha = 0;
+rhi::PixelShader* s_pPSLeaf = 0;   // the cut-out pixel shader with the coordinates in t0, as the leaf shader puts them
 rhi::Texture* s_pMap = 0;
 rhi::Surface* s_pMapSurface = 0;
 rhi::Surface* s_pDepth = 0;
@@ -113,6 +121,27 @@ void Walk(NiAVObject* apObject)
     if (pGeom->GetSkinInstance() || pGeom->GetConsistency() == NiGeometryData::VOLATILE ||
         fR < fSunShadowMinSize.uValue.f)
         return;   // characters have the game's own shadows; small things the contact shadows
+    {
+        const float dx = c.x - s_afCam[0], dy = c.y - s_afCam[1], dz = c.z - s_afCam[2];
+        const float fReach = fSunShadowReach.uValue.f + fR;
+        if (dx * dx + dy * dy + dz * dz > fReach * fReach)
+            return;
+    }
+    BSShaderProperty* pShade = (BSShaderProperty*)pGeom->GetProperty(NiProperty::SHADE);
+    if (pShade && pShade->GetShaderPropertyType() == 9)
+    {
+        // tree leaves: cards the leaf shader turns about their cluster's centre; it is used here too, turned to the sun
+        SpeedTreeLeafShaderProperty* pLeaf = (SpeedTreeLeafShaderProperty*)pShade;
+        NiGeometryData* pData = pGeom->GetModelData();
+        NiGeometryBufferData* pBuff = pData ? (NiGeometryBufferData*)pData->GetRendererData() : 0;
+        if (!pBuff || !pBuff->GetVertexDeclaration() || !pLeaf->GetBaseTexture() || !pLeaf->GetLeafMaps() ||
+            !pLeaf->GetLeafData())
+            return;
+        SnapGeometry(pGeom);
+        RtHoldUntilMainWaits(pGeom);
+        s_kCasters.push_back({pGeom, pLeaf->GetBaseTexture(), 0.5f, pLeaf});
+        return;
+    }
     NiAlphaProperty* pAlpha = (NiAlphaProperty*)pGeom->GetProperty(NiProperty::ALPHA);
     if (pAlpha && pAlpha->GetAlphaBlending() && !pAlpha->GetAlphaTesting())
         return;   // glass, water, smoke: see-through, no shadow
@@ -132,7 +161,7 @@ void Walk(NiAVObject* apObject)
     SnapGeometry(pGeom);
     RtHoldUntilMainWaits(pGeom);
     float fRef = pAlpha && pAlpha->GetAlphaTesting() ? pAlpha->GetTestRef() / 255.0f : 0.5f;
-    s_kCasters.push_back({pGeom, pAlphaTex, fRef < 0.1f ? 0.1f : fRef});
+    s_kCasters.push_back({pGeom, pAlphaTex, fRef < 0.1f ? 0.1f : fRef, 0});
 }
 
 // vs_2_0: oPos = c0-c3 * position, oT0.x = depth. ps_2_0: the depth.
@@ -172,7 +201,16 @@ bool MakeShaders(rhi::Device* d)
     op(pa, 65, {Dst(kTemp, 0, 8)});   // texkill r0.w
     op(pa, 1, {Dst(kColorOutReg, 0, 15), Src(kTex, 0, Rep(0))});
     pa.push_back(0x0000FFFF);
-    return SUCCEEDED(d->CreateVertexShader((const DWORD*)v.data(), &s_pVS)) && s_pVS &&
+    std::vector<UInt32> pl = {0xFFFF0200};
+    op(pl, 31, {0x80000000u, Dst(kTex, 0, 3)});    // dcl t0.xy
+    op(pl, 31, {0x90000000u, Dst(kSampler, 0, 15)});   // dcl_2d s0
+    op(pl, 66, {Dst(kTemp, 0, 15), Src(kTex, 0), Src(kSampler, 0)});
+    op(pl, 2, {Dst(kTemp, 0, 8), Src(kTemp, 0, Rep(3)), Src(kConst, 0, Rep(0), 1)});
+    op(pl, 65, {Dst(kTemp, 0, 8)});
+    op(pl, 1, {Dst(kColorOutReg, 0, 15), Src(kTemp, 0)});
+    pl.push_back(0x0000FFFF);
+    return SUCCEEDED(d->CreatePixelShader((const DWORD*)pl.data(), &s_pPSLeaf)) && s_pPSLeaf &&
+           SUCCEEDED(d->CreateVertexShader((const DWORD*)v.data(), &s_pVS)) && s_pVS &&
            SUCCEEDED(d->CreatePixelShader((const DWORD*)p.data(), &s_pPS)) && s_pPS &&
            SUCCEEDED(d->CreateVertexShader((const DWORD*)va.data(), &s_pVSAlpha)) && s_pVSAlpha &&
            SUCCEEDED(d->CreatePixelShader((const DWORD*)pa.data(), &s_pPSAlpha)) && s_pPSAlpha;
@@ -222,7 +260,7 @@ void DrawMap(rhi::Device* d, UInt32 kuiRes)
     UINT auiOldOffset[4] = {}, auiOldStride[4] = {};
     DWORD dwOldFVF = 0;
     D3DVIEWPORT9 kOldVp;
-    float afOldC[4][4];
+    float afOldC[82][4];   // up to the leaf shader's leaf tables
     d->GetRenderTarget(0, &pOldRT);
     d->GetDepthStencilSurface(&pOldDS);
     d->GetViewport(&kOldVp);
@@ -233,7 +271,7 @@ void DrawMap(rhi::Device* d, UInt32 kuiRes)
     d->GetIndices(&pOldIB);
     for (UINT s = 0; s < 4; ++s)
         d->GetStreamSource(s, &apOldVB[s], &auiOldOffset[s], &auiOldStride[s]);
-    d->GetVertexShaderConstantF(0, &afOldC[0][0], 4);
+    d->GetVertexShaderConstantF(0, &afOldC[0][0], 82);
     float afOldPC[4];
     d->GetPixelShaderConstantF(0, afOldPC, 1);
     rhi::BaseTexture* pOldTex = 0;
@@ -264,7 +302,7 @@ void DrawMap(rhi::Device* d, UInt32 kuiRes)
     d->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
     d->SetRenderState(D3DRS_STENCILENABLE, FALSE);
     d->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
-    d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
+    d->SetRenderState(D3DRS_COLORWRITEENABLE, 0);   // the depth buffer is the map
     d->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
     d->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
     d->SetRenderState(D3DRS_FOGENABLE, FALSE);
@@ -276,8 +314,23 @@ void DrawMap(rhi::Device* d, UInt32 kuiRes)
     d->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
     d->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
     d->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, FALSE);
-    UInt32 uiDrawn = 0, uiCut = 0;
-    bool bCutBound = false;
+    UInt32 uiDrawn = 0, uiCut = 0, uiLeaves = 0;
+    int iBound = 0;   // 0 solid, 1 cut out, 2 leaves
+    BSShaderManager::SDInfo* pLeafInfo = BSShaderManager::GetSDInfo(6);
+    SpeedTreeLeafShader* pLeafShader = pLeafInfo ? (SpeedTreeLeafShader*)(NiD3DShader*)pLeafInfo->spShader : 0;
+    rhi::VertexShader* pLeafVS = pLeafShader && pLeafShader->pVertexShader[0]
+                                     ? pLeafShader->pVertexShader[0]->GetShaderHandle()
+                                     : 0;
+    if (pLeafVS)
+    {
+        // turned to the sun, still (no rock or rustle), in the trees' current wind
+        const float afAxes[2][4] = {{f.afX[0], f.afX[1], f.afX[2], 0.0f}, {f.afY[0], f.afY[1], f.afY[2], 0.0f}};
+        d->SetVertexShaderConstantF(13, &afAxes[0][0], 2);
+        NiColorA akWind[2] = {SpeedTreeLeafShader::pGroupedVertexConstants[4], SpeedTreeLeafShader::pGroupedVertexConstants[5]};
+        akWind[0].b = akWind[1].b = 0.0f;
+        d->SetVertexShaderConstantF(15, &akWind[0].r, 2);
+        d->SetVertexShaderConstantF(18, (const float*)g_akShaderSlotMatrices, 16);
+    }
     for (const Caster& kC : s_kCasters)
     {
         NiGeometry* pGeom = kC.pGeom;
@@ -292,11 +345,21 @@ void DrawMap(rhi::Device* d, UInt32 kuiRes)
             if (!pTex)
                 continue;
         }
-        if (!!pTex != bCutBound)
+        if (kC.pLeaf && !pLeafVS)
+            continue;
+        const int iWant = kC.pLeaf ? 2 : (pTex ? 1 : 0);
+        if (iWant != iBound)
         {
-            bCutBound = !!pTex;
-            d->SetVertexShader(bCutBound ? s_pVSAlpha : s_pVS);
-            d->SetPixelShader(bCutBound ? s_pPSAlpha : s_pPS);
+            iBound = iWant;
+            d->SetVertexShader(iBound == 2 ? pLeafVS : (iBound == 1 ? s_pVSAlpha : s_pVS));
+            d->SetPixelShader(iBound == 2 ? s_pPSLeaf : (iBound == 1 ? s_pPSAlpha : s_pPS));
+        }
+        if (kC.pLeaf)
+        {
+            const float afTree[4] = {0.0f, kC.pLeaf->GetLeafData()->fCurveScalar, 0.0f, 0.0f};
+            d->SetVertexShaderConstantF(17, afTree, 1);
+            d->SetVertexShaderConstantF(34, (const float*)kC.pLeaf->GetLeafMaps(), 48);
+            ++uiLeaves;
         }
         if (pTex)
         {
@@ -353,7 +416,7 @@ void DrawMap(rhi::Device* d, UInt32 kuiRes)
     d->SetViewport(&kOldVp);
     for (UInt32 i = 0; i < kuiStates; ++i)
         d->SetRenderState(kaStates[i], adwStates[i]);
-    d->SetVertexShaderConstantF(0, &afOldC[0][0], 4);
+    d->SetVertexShaderConstantF(0, &afOldC[0][0], 82);
     for (UINT s = 0; s < 4; ++s)
         d->SetStreamSource(s, apOldVB[s], auiOldOffset[s], auiOldStride[s]);
     d->SetIndices(pOldIB);
@@ -370,54 +433,10 @@ void DrawMap(rhi::Device* d, UInt32 kuiRes)
     static UInt32 s_uiLog = 0;
     if (s_uiLog++ % 500 == 0)   // now and then, to see what a scene costs
     {
-        fprintf(stderr, "SunShadows: %u casters (%u cut out) drawn into a %ux%u map over %.0f units\n", uiDrawn, uiCut,
-                kuiRes, kuiRes, 2.0f * f.fRadius);
+        fprintf(stderr, "SunShadows: %u casters (%u cut out, %u of them tree leaves) drawn into a %ux%u map over %.0f units\n",
+                uiDrawn, uiCut, uiLeaves, kuiRes, kuiRes, 2.0f * f.fRadius);
     }
 
-}
-// Groundwork for tree leaf shadows: the game's leaf shaders, disassembled into the log once.
-void DumpLeafShaders()
-{
-    static bool s_bDone = false;
-    if (s_bDone)
-        return;
-    s_bDone = true;
-    BSShaderManager::SDInfo* pInfo = BSShaderManager::GetSDInfo(6);
-    SpeedTreeLeafShader* pLeaf = pInfo ? (SpeedTreeLeafShader*)(NiD3DShader*)pInfo->spShader : 0;
-    if (!pLeaf)
-        return;
-    auto Dump = [](const char* apName, auto* apShader) {
-        UINT uiSize = 0;
-        if (!apShader || FAILED(apShader->GetFunction(0, &uiSize)) || uiSize < 8)
-            return;
-        std::vector<UInt32> kCode(uiSize / 4);
-        if (FAILED(apShader->GetFunction(kCode.data(), &uiSize)))
-            return;
-        std::string kText, kError;
-        rhi::vk::DxsoDisassemble(kCode.data(), kCode.size(), kText, kError);
-        fprintf(stderr, "LeafDump: %s\n", apName);
-        size_t uiStart = 0;
-        while (uiStart < kText.size())
-        {
-            size_t uiEnd = kText.find('\n', uiStart);
-            if (uiEnd == std::string::npos)
-                uiEnd = kText.size();
-            fprintf(stderr, "LeafDump:   %.*s\n", (int)(uiEnd - uiStart), kText.c_str() + uiStart);
-            uiStart = uiEnd + 1;
-        }
-    };
-    char acName[32];
-    for (int i = 0; i < 4; ++i)
-    {
-        snprintf(acName, sizeof(acName), "vertex %d", i);
-        Dump(acName, pLeaf->pVertexShader[i] ? pLeaf->pVertexShader[i]->GetShaderHandle() : (rhi::VertexShader*)0);
-    }
-    for (int i = 0; i < 2; ++i)
-    {
-        snprintf(acName, sizeof(acName), "pixel %d", i);
-        Dump(acName, pLeaf->pPixelShader[i] ? pLeaf->pPixelShader[i]->GetShaderHandle() : (rhi::PixelShader*)0);
-    }
-    fflush(stderr);
 }
 }  // namespace
 
@@ -503,7 +522,6 @@ rhi::Surface* sunshadows::Draw(NiCamera* apCamera, rhi::Device::ScreenShadowPara
         fprintf(stderr, "SunShadows: the %ux%u shadow map could not be made\n", kuiRes, kuiRes);
         return 0;
     }
-    DumpLeafShaders();
     if (s_bRedraw)
     {
         // light clip space: x, y across the box (-1..1), z along it (0..1)
@@ -540,5 +558,5 @@ rhi::Surface* sunshadows::Draw(NiCamera* apCamera, rhi::Device::ScreenShadowPara
     k.afSunView[0] = afTo[0] * kR.x + afTo[1] * kR.y + afTo[2] * kR.z;
     k.afSunView[1] = afTo[0] * kU.x + afTo[1] * kU.y + afTo[2] * kU.z;
     k.afSunView[2] = afTo[0] * kD.x + afTo[1] * kD.y + afTo[2] * kD.z;
-    return s_pMapSurface;
+    return s_pDepth;   // the light-space depth, read by the screen pass
 }
