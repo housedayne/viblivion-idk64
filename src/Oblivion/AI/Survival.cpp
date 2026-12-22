@@ -197,14 +197,24 @@ const char* GameBarXML()
     return s_k.c_str();
 }
 
-void UpdateGameBars(bool abUse)
+// False if the bars can't go into this HUD, so the movable ones stand in.
+bool UpdateGameBars(bool abUse)
 {
     HUDMainMenu* pHud = (HUDMainMenu*)Tile::GetMenuByClass(Interface::eHUDMainMenu);
     Tile* pHealth = pHud ? pHud->GetHealthBar() : 0;
     Tile* pBar = pHealth ? pHealth->GetParent() : 0;
     Tile* pBars = pBar ? pBar->GetParent() : 0;
+    static Tile* s_pLogged = 0;
+    if (pBars != s_pLogged)
+    {
+        s_pLogged = pBars;
+        printf("SurvivalHUD: hud %p health %s bar %s holder %s\n", (void*)pHud,
+               pHealth && pHealth->GetName() ? pHealth->GetName() : "-", pBar && pBar->GetName() ? pBar->GetName() : "-",
+               pBars && pBars->GetName() ? pBars->GetName() : "-");
+        fflush(stdout);
+    }
     if (!pBars)
-        return;
+        return false;
     Tile* pRoot = pBars->GetChildByName("idk64_survival");
     bool bAny = false;
     for (int n = 0; n < NEED_COUNT && !bAny; ++n)
@@ -213,20 +223,30 @@ void UpdateGameBars(bool abUse)
     {
         if (pRoot)
             pRoot->Set(Tile::eVisible, 1.0f);
-        return;
+        return true;
     }
     if (!pRoot)
     {
         static bool s_bFailed = false;
         if (s_bFailed)
-            return;
+            return false;
         pRoot = pBars->ReadXMLText("idk64_survival.xml", GameBarXML());
         if (!pRoot)
         {
             s_bFailed = true;
-            printf("Survival: can't make the HUD bars; using the movable ones\n");
-            return;
+            printf("SurvivalHUD: can't read the bar XML\n");
+            return false;
         }
+        int iCount = 0;
+        for (int n = 0; n < NEED_COUNT; ++n)
+        {
+            char acName[32];
+            snprintf(acName, sizeof(acName), "idk64_need%d", n);
+            iCount += pRoot->GetChildByName(acName) ? 1 : 0;
+        }
+        printf("SurvivalHUD: made bars under %s (%d of %d found), parent %s\n", pBars->GetName() ? pBars->GetName() : "-",
+               iCount, NEED_COUNT, pRoot->GetParent() && pRoot->GetParent()->GetName() ? pRoot->GetParent()->GetName() : "-");
+        fflush(stdout);
     }
     pRoot->Set(Tile::eVisible, 2.0f);
     pRoot->Set(Tile::eX, fSurvivalBarX.uValue.f);
@@ -248,13 +268,15 @@ void UpdateGameBars(bool abUse)
         pNeed->Set(Tile::eY, -18.0f * (float)++iRow);
         pFull->Set(Tile::eUser0, s_kState.afNeed[n] / 100.0f);
     }
+    return true;
 }
 
 // Three thin bars above the game's own, which the HUD editor (F10) can move; or, by default, bars in the game's style.
 void UpdateBars()
 {
-    const bool bGameStyle = iSurvivalBarStyle.uValue.i == 0;
-    UpdateGameBars(bGameStyle);
+    const bool bGameStyle = iSurvivalBarStyle.uValue.i == 0 && UpdateGameBars(true);
+    if (!bGameStyle)
+        UpdateGameBars(false);
     hfw::WidgetManager& rWidgets = hfw::WidgetManager::Get();
     static const hfw::Color kaColor[NEED_COUNT] = {{205, 145, 60, 230}, {70, 145, 225, 230}, {160, 115, 210, 230}};
     for (int n = 0; n < NEED_COUNT; ++n)
