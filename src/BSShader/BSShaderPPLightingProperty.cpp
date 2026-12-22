@@ -1536,7 +1536,7 @@ extern void (*g_pfnShaderLog)(const char*, ...);
 
 // Parallax for meshes their NIF doesn't ask it of, when the diffuse texture's alpha holds a height map: parallax
 // texture packs then work without patched meshes (TES4AutoParallaxer and the like).
-SettingT<INISettingCollection> bAutoParallax("bAutoParallax:Display", true);
+SettingT<INISettingCollection> bAutoParallax("bAutoParallax:Display", false);
 
 // The alpha of one small mip level of a DDS: a height map has mostly mid greys; a transparency mask, a flat or an
 // empty alpha hasn't.
@@ -1632,6 +1632,13 @@ static bool HeightCached(const char* apFile)
     const bool bHeight = LooksLikeHeight(apFile);
     std::lock_guard<std::mutex> kGuard(s_kLock);
     s_kSeen[k] = bHeight;
+    // one line per texture, so a wrong-looking object can be traced to its texture
+    static FILE* s_pLog = fopen("AutoParallax.log", "w");
+    if (s_pLog)
+    {
+        fprintf(s_pLog, "%s %s\n", bHeight ? "parallax" : "no      ", k.c_str());
+        fflush(s_pLog);
+    }
     return bHeight;
 }
 

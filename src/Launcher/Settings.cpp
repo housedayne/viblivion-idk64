@@ -639,8 +639,9 @@ static const Setting kaVisuals[] = {
     {"Parallax", S::TOGGLE, "Display", "bAutoParallax", "Parallax wherever a texture has a height map",
      "Parallax texture packs work without patched meshes: an object gets parallax when its texture's alpha holds "
      "height. Transparent, glowing, skinned and hair textures are left alone, as are the meshes that set it "
-     "themselves.",
-     1},
+     "themselves. Testing: it can make some places look hazy or washed out. Each texture it checks is listed in "
+     "AutoParallax.log in the game folder.",
+     0},
 };
 
 static const Setting kaGrass[] = {

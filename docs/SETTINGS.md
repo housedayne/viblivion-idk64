@@ -82,7 +82,7 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Menus] bForgetSpell=1: a key in the magic menu removes a spell or power; iForgetSpellKey=211 (Delete, a DirectInput code
   in decimal); bForgetSpellConfirm=1: ask first
 - [Characters] bBlockhead=1: mods made for the Blockhead plugin work (docs/OBSE_PLUGINS.md)
-- [Display] bAutoParallax=1: objects get parallax when their diffuse texture's alpha looks like a height map (mostly
+- [Display] bAutoParallax=0 (testing, off by default; each texture checked is listed in AutoParallax.log): objects get parallax when their diffuse texture's alpha looks like a height map (mostly
   mid greys), not only when the mesh asks for it; not with alpha blending or testing, glow maps, skinning, skin or hair
 - [Grass] bGrassLOD=1: distant grass (docs/GRASS_LOD.md); its other settings are in Data\OBSE\Plugins\GrassLOD.ini
 - [Archive] bModFilesWin=1: like Skyrim and SkyBSA, loose files always beat the archives, a plugin's .bsa beats those of
