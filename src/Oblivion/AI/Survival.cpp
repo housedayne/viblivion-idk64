@@ -8,6 +8,8 @@
 #include "Oblivion/Interface/Interface.h"
 #include "Oblivion/Interface/Menus/HUDMainMenu.h"
 #include "Oblivion/Interface/Tile.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiMaterialProperty.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiNode.h"
 #include "Oblivion/Misc/calendar.h"
 #include "TESShared/ActorValue.h"
 #include "TESShared/Magic/AlchemyItem.h"
@@ -185,6 +187,21 @@ void ApplyBarColor(Tile* apEmpty, Tile* apFull, UInt32 auiColor)
     apFull->Set(Tile::eBlue, (float)iBlue);
 }
 
+// A tile's tint goes into its material's emissive colour, but the HUD's lighting adds the ambient and diffuse ones on
+// top, so a dark tint only dims the ribbon. With those black the tint is the colour, times the ribbon.
+void TintOnly(Tile* apTile)
+{
+    NiNode* pNode = apTile->GetModel();
+    for (UInt32 i = 0; pNode && i < pNode->GetChildCount(); ++i)
+        if (NiAVObject* pChild = pNode->GetAt(i))
+            if (NiMaterialProperty* pMat = (NiMaterialProperty*)pChild->GetProperty(NiProperty::MATERIAL))
+                if (pMat->GetAmbientColor() != NiColor::BLACK || pMat->GetDiffuseColor() != NiColor::BLACK)
+                {
+                    pMat->SetAmbientColor(NiColor::BLACK);
+                    pMat->SetDiffuseColor(NiColor::BLACK);
+                }
+}
+
 bool ShowBar(int aiNeed)
 {
     return bSurvival.uValue.b && NeedOn(aiNeed) && iSurvivalBars.uValue.i != 2 &&
@@ -303,6 +320,7 @@ bool UpdateGameBars(bool abUse)
             s_auiColor[n] = BarColor(n);
             ApplyBarColor(pNeed, pFull, s_auiColor[n]);
         }
+        TintOnly(pFull);   // every frame: a new texture can bring a new shape
         pFull->Set(Tile::eUser0, s_kState.afNeed[n] / 100.0f);
     }
     return true;
