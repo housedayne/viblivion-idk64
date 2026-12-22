@@ -540,11 +540,11 @@ void RepairMenu::DoClick(SInt32 aiID, Tile* apTarget)
                 pRepairTileClicked = apTarget;
                 iRepairGoldAmount = cost;
                 sprintf(buffer, "%s %d %s?", sConfirmRepairAll.String(), cost, sGold.String());
-                Interface::CreateMessageMenu(buffer, RepairAll, 1, sYes.String(), sNo.String(), 0);
+                Interface::CreateMessageMenu(buffer, RepairAll, 1, sYes.String(), sNo.String(), (const char*)0);
                 this->bBusy = 1;
             }
             else
-                Interface::CreateMessageMenu(sNotEnoughGold.String(), 0, 1, sOk.String(), 0);
+                Interface::CreateMessageMenu(sNotEnoughGold.String(), 0, 1, sOk.String(), (const char*)0);
         }
         break;
     }
@@ -565,7 +565,7 @@ void RepairMenu::DoClick(SInt32 aiID, Tile* apTarget)
     {
         if (apTarget->GetFloat(Tile::eUser0) == 2.0f)
         {
-            Interface::CreateMessageMenu(sNoRepairMagic.String(), 0, 1, sOk.String(), 0);
+            Interface::CreateMessageMenu(sNoRepairMagic.String(), 0, 1, sOk.String(), (const char*)0);
             break;
         }
         if (iNumberHammers > 0)
@@ -692,7 +692,7 @@ void RepairMenu::DoClick(SInt32 aiID, Tile* apTarget)
             delete pitem;
             return;
         }
-        Interface::CreateMessageMenu(sNoHammer.String(), 0, 1, sOk.String(), 0);
+        Interface::CreateMessageMenu(sNoHammer.String(), 0, 1, sOk.String(), (const char*)0);
         break;
     }
     case REPAIR_BUY:
@@ -708,11 +708,11 @@ void RepairMenu::DoClick(SInt32 aiID, Tile* apTarget)
             pRepairTileClicked = apTarget;
             iRepairGoldAmount = cost;
             sprintf(buffer, "%s %d %s?", sConfirmRepair.String(), cost, sGold.String());
-            Interface::CreateMessageMenu(buffer, DoAction, 1, sYes.String(), sNo.String(), 0);
+            Interface::CreateMessageMenu(buffer, DoAction, 1, sYes.String(), sNo.String(), (const char*)0);
             this->bBusy = 1;
         }
         else
-            Interface::CreateMessageMenu(sNotEnoughGold.String(), 0, 1, sOk.String(), 0);
+            Interface::CreateMessageMenu(sNotEnoughGold.String(), 0, 1, sOk.String(), (const char*)0);
         pFocus->Set(Tile::eVisible, 1.0f);
         break;
     }

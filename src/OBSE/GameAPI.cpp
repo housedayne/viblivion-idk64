@@ -1090,7 +1090,7 @@ bool SCRIPT_ASSERT(bool expr, Script* script, const char * errorMsg, ...)
 
 		if (!bAlerted)
 		{
-			Interface::CreateMessageMenu("OBSE has detected a script error. \n\nPlease check obse.log for details.", 0, 0, "Ok", 0);
+			Interface::CreateMessageMenu("OBSE has detected a script error. \n\nPlease check obse.log for details.", 0, 0, "Ok", (const char*)0);
 			bAlerted = true;
 		}
 

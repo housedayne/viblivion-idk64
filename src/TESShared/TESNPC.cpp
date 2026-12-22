@@ -1191,7 +1191,7 @@ bool TESNPC::Activate(TESObjectREFR* apItemActivated, TESObjectREFR* apActionRef
         }
         pInnocentref = pactor;
         Interface::CreateMessageMenu(sVampireFeedQuestion.uValue.str, TESNPC::GetVampireFeedOrTalk, 1, sVampireFeed.uValue.str,
-                     pPlayer->IsSneaking() ? sPickpocket.uValue.str : sVampireTalk.uValue.str, 0);
+                     pPlayer->IsSneaking() ? sPickpocket.uValue.str : sVampireTalk.uValue.str, (const char*)0);
         return true;
     }
     bFeed = 0;

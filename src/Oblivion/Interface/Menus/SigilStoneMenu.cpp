@@ -526,7 +526,7 @@ extern SettingT<GameSettingCollection> sOk;
 // FUNCTION PC1.2.1 0x005D48A0 XB1.2.1 ? PC1.2 0x005D4670 PC1.1 F0x00595420 PC1.0 F0x00595620 XB1.0 ?.
 void SigilStoneMenu::ErrorMessage(BSStringT<char> sMessage)
 {
-    Interface::CreateMessageMenu(sMessage.m_data, 0, 1, sOk.uValue.str, 0);
+    Interface::CreateMessageMenu(sMessage.m_data, 0, 1, sOk.uValue.str, (const char*)0);
 }
 
 // Name src: OR PDB.

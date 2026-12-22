@@ -566,11 +566,11 @@ void RaceSexMenu::DoClick(SInt32 aiID, Tile* apTarget)
                         || cFirst == 'A' || cFirst == 'E' || cFirst == 'I' || cFirst == 'O' || cFirst == 'U')
                         ? sConfirmChoice2.String() : sConfirmChoice1.String();
                     strMsg.SPrintF("%s %s?", choice, race);
-                    Interface::CreateMessageMenu(strMsg.m_data, CheckClose, 1, sNo.String(), sYes.String(), 0);
+                    Interface::CreateMessageMenu(strMsg.m_data, CheckClose, 1, sNo.String(), sYes.String(), (const char*)0);
                 }
                 else
                 {
-                    Interface::CreateMessageMenu(sNoNameCharacter.String(), 0, 1, sOk.String(), 0);
+                    Interface::CreateMessageMenu(sNoNameCharacter.String(), 0, 1, sOk.String(), (const char*)0);
                     return;
                 }
         }
@@ -579,7 +579,7 @@ void RaceSexMenu::DoClick(SInt32 aiID, Tile* apTarget)
     {
         if (!bRandomClicked)
         {
-            Interface::CreateMessageMenu(sRandomizeFace.uValue.str, RandomizeFace, 1, sNo.uValue.str, sYes.uValue.str, 0);
+            Interface::CreateMessageMenu(sRandomizeFace.uValue.str, RandomizeFace, 1, sNo.uValue.str, sYes.uValue.str, (const char*)0);
             bRandomClicked = true;
         }
         else
@@ -600,7 +600,7 @@ void RaceSexMenu::DoClick(SInt32 aiID, Tile* apTarget)
             {
                 if (!bResetClicked)
                 {
-                    Interface::CreateMessageMenu(sResetFace.uValue.str, ResetFace, 1, sNo.uValue.str, sYes.uValue.str, 0);
+                    Interface::CreateMessageMenu(sResetFace.uValue.str, ResetFace, 1, sNo.uValue.str, sYes.uValue.str, (const char*)0);
                     bResetClicked = true;
                 }
                 else

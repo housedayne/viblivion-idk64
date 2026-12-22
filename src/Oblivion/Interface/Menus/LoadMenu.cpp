@@ -73,7 +73,7 @@ void LoadgameMenu::ConfirmLoadGame()
     if (!entry)
     {
         pme->bBusy = 0;
-        Interface::CreateMessageMenu(sSaveGameNoLongerAvailable.uValue.str, 0, 0, "", 0);
+        Interface::CreateMessageMenu(sSaveGameNoLongerAvailable.uValue.str, 0, 0, "", (const char*)0);
         return;
     }
     if (cbutton != 2 && pSaveLoadGame->LoadGame(entry, 0, 0))
@@ -221,7 +221,7 @@ bool LoadgameMenu::DoGamepad(Interface::enumGamepadButtons aiButton, float afVal
             if (this->pSavedFile)
             {
                 pDeletingItem = pclicked_tile;
-                Interface::CreateMessageMenu(sDeleteSaveGame.String(), LoadgameMenu::ConfirmDeleteGame, 1, sNo.String(), sYes.String(), 0);
+                Interface::CreateMessageMenu(sDeleteSaveGame.String(), LoadgameMenu::ConfirmDeleteGame, 1, sNo.String(), sYes.String(), (const char*)0);
                 bBusy = 1;
                 return true;
             }
@@ -270,12 +270,12 @@ void LoadgameMenu::DoClick(SInt32 aiID, Tile* apTarget)
         if (deleteMode)
         {
             pDeletingItem = apTarget;
-            Interface::CreateMessageMenu(sDeleteSaveGame.String(), LoadgameMenu::ConfirmDeleteGame, 1, sNo.String(), sYes.String(), 0);
+            Interface::CreateMessageMenu(sDeleteSaveGame.String(), LoadgameMenu::ConfirmDeleteGame, 1, sNo.String(), sYes.String(), (const char*)0);
         }
         else if (pPlayer && pPlayer->Get3D() && !pPlayer->IsDead(false))
-            Interface::CreateMessageMenu(sLoadWhilePlaying.String(), LoadgameMenu::ConfirmLoadGame, 2, sNo.String(), sYes.String(), 0);
+            Interface::CreateMessageMenu(sLoadWhilePlaying.String(), LoadgameMenu::ConfirmLoadGame, 2, sNo.String(), sYes.String(), (const char*)0);
         else
-            Interface::CreateMessageMenu(sLoadFromMainMenu.String(), LoadgameMenu::ConfirmLoadGame, 1, sYes.String(), sNo.String(), 0);
+            Interface::CreateMessageMenu(sLoadFromMainMenu.String(), LoadgameMenu::ConfirmLoadGame, 1, sYes.String(), sNo.String(), (const char*)0);
         this->bBusy = 1;
         return;
     }

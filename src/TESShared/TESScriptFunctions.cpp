@@ -3989,9 +3989,9 @@ bool Script::EssentailDeathReloadFunction(SCRIPT_FUNCTION_ARGS)
             apContainer, apScript, apScriptLocals, pMessage))
         return false;
     if (pSaveLoadGame->GetMostRecentSaveGame())
-        Interface::CreateMessageMenu(pMessage, PlayerCharacter::ForceReload, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(pMessage, PlayerCharacter::ForceReload, 1, sOk.uValue.str, (const char*)0);
     else
-        Interface::CreateMessageMenu(pMessage, ResetGameCallback, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(pMessage, ResetGameCallback, 1, sOk.uValue.str, (const char*)0);
     return true;
 }
 
@@ -9427,7 +9427,7 @@ bool Script::MessageBoxFunction(SCRIPT_FUNCTION_ARGS)
     Script::m_cButtonValue = -1;
     Interface::CreateMessageMenu(kMessage.m_data, Script::HandleMessageMenu, 0, cButtons[0].m_data, cButtons[1].m_data, cButtons[2].m_data,
         cButtons[3].m_data, cButtons[4].m_data, cButtons[5].m_data, cButtons[6].m_data, cButtons[7].m_data,
-        cButtons[8].m_data, cButtons[9].m_data, 0);
+        cButtons[8].m_data, cButtons[9].m_data, (const char*)0);
     return true;
 }
 
@@ -9501,7 +9501,7 @@ bool Script::ModPCSkillFunction(SCRIPT_FUNCTION_ARGS)
     }
     if (ecurrentlevel != eoldlevel)
     {
-        Interface::CreateMessageMenu(apSkill->GetLevelText(ecurrentlevel), 0, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(apSkill->GetLevelText(ecurrentlevel), 0, 1, sOk.uValue.str, (const char*)0);
         UInt32 uiAV = apSkill->GetData()->eIndex;
         if (uiAV == 0xE || uiAV - 0x10 <= 1)
         {

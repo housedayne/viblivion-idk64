@@ -5577,22 +5577,22 @@ void PlayerCharacter::Update(float afDelta)
             if (pControls->GetUserAction(UACTN_RESTMENU, TF_PRESSED) && !bControlsDisabled)
             {
                 if (idaysinprison)
-                    Interface::CreateMessageMenu(sNoWaitInJail.uValue.str, 0, 1, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(sNoWaitInJail.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                 else if (IsPlayerCharacterInCombat(false))
                     Interface::ShowText(sNoWaitInCombat.uValue.str, 0, 1, 2.0f);
                 else if (IsTresPassing())
-                    Interface::CreateMessageMenu(sNoWaitTrespass.uValue.str, 0, 1, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(sNoWaitTrespass.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                 else if (IsAlarmForPlayerCharactaer())
-                    Interface::CreateMessageMenu(sNoWaitWhileAlarmSounding.uValue.str, 0, 1, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(sNoWaitWhileAlarmSounding.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                 else if (IsPointDeepUnderwater(*((NiPoint3*)&GetLocationOnReference()), GetParentCell(), 0.875f))
-                    Interface::CreateMessageMenu(sNoWaitUnderWater.uValue.str, 0, 1, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(sNoWaitUnderWater.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                 else if (g_processManager.AreHostilActorsNear(pPlayer->GetInterior()))
                     Interface::ShowText(sNoWaitHostilActorsNear.uValue.str, 0, 1, 2.0f);
                 else if (pPlayer->GetCharController()->getState() == 1
                     || pPlayer->GetCharController()->getState() == 2)
-                    Interface::CreateMessageMenu(sNoWaitInAir.uValue.str, 0, 1, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(sNoWaitInAir.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                 else if (pPlayer->GetParentCell()->GetCantWaitHere())
-                    Interface::CreateMessageMenu(sNoWaitInCell.uValue.str, 0, 1, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(sNoWaitInCell.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                 else
                 {
                     g_processManager.KillAllProjectiles();
@@ -5880,7 +5880,7 @@ void PlayerCharacter::Update(float afDelta)
     {
         DetachCharController();
         if (pSaveLoadGame->GetMostRecentSaveGame())
-            Interface::CreateMessageMenu(sMiscPlayerDeadMessage.uValue.str, DeathMenu, 1, sMiscPlayerDeadLoadOption.uValue.str, sMiscPlayerDeadMenuOption.uValue.str, 0);
+            Interface::CreateMessageMenu(sMiscPlayerDeadMessage.uValue.str, DeathMenu, 1, sMiscPlayerDeadLoadOption.uValue.str, sMiscPlayerDeadMenuOption.uValue.str, (const char*)0);
         else
             appMain->bResetGame = 1;
         bShowDeathMessage = 1;
@@ -6282,7 +6282,7 @@ bool PlayerCharacter::AddEatDrinkItem(MagicItem* apItem)
         }
         else
         {
-            Interface::CreateMessageMenu(sMaxPotionsExceeded.uValue.str, 0, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sMaxPotionsExceeded.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
             result = false;
         }
     }
@@ -6577,22 +6577,22 @@ void PlayerCharacter::CheckPoisonWeapon(AlchemyItem* apPoison)
     TESObjectWEAP* pweapon = pweaponItem ? dynamic_cast<TESObjectWEAP*>(pweaponItem->GetContainerObject()) : 0;
     if (!pweapon)
     {
-        Interface::CreateMessageMenu(sPoisonNoWeaponMessage.uValue.str, PlayerCharacter::PoisonWeapon, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sPoisonNoWeaponMessage.uValue.str, PlayerCharacter::PoisonWeapon, 1, sOk.uValue.str, (const char*)0);
         return;
     }
     if (pweaponItem->GetPoison())
     {
-        Interface::CreateMessageMenu(sPoisonAlreadyPoisonedMessage.uValue.str, PlayerCharacter::PoisonWeapon, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sPoisonAlreadyPoisonedMessage.uValue.str, PlayerCharacter::PoisonWeapon, 1, sOk.uValue.str, (const char*)0);
         return;
     }
     if ((UInt8)pweapon->GetWeaponType() == WEAPON_STAFF)
     {
-        Interface::CreateMessageMenu(sPoisonStaffsNotAllowedMessage.uValue.str, PlayerCharacter::PoisonWeapon, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sPoisonStaffsNotAllowedMessage.uValue.str, PlayerCharacter::PoisonWeapon, 1, sOk.uValue.str, (const char*)0);
         return;
     }
     pPendingPoison = apPoison;
     sprintf(acText, "%s%s?", (UInt8)pweapon->GetWeaponType() == WEAPON_MARKSMAN_BOW ? sPoisonBowConfirmMessage.uValue.str : sPoisonConfirmMessage.uValue.str, pweapon->GetFullName());
-    Interface::CreateMessageMenu(acText, PlayerCharacter::PoisonWeapon, 2, sYes.uValue.str, sNo.uValue.str, 0);
+    Interface::CreateMessageMenu(acText, PlayerCharacter::PoisonWeapon, 2, sYes.uValue.str, sNo.uValue.str, (const char*)0);
 }
 
 // Message box callback of the poison question.
@@ -7950,7 +7950,7 @@ void PlayerCharacter::GoToExteriorJailMarker()
                 sprintf(pstring, "%s %s %s %s by %d.\n", pstring, sYour.String(), pskill->GetSkillName(), sSkillIncreased.String(), iamount);
         }
     }
-    Interface::CreateMessageMenu(pstring, 0, 1, sOk.uValue.str, 0);
+    Interface::CreateMessageMenu(pstring, 0, 1, sOk.uValue.str, (const char*)0);
     for (BSSimpleList<ActiveEffect*>* peffectList = GetActiveEffectList(); peffectList && !peffectList->IsEmpty(); peffectList = peffectList->m_pkNext)
     {
         ActiveEffect* pactiveEffect = peffectList->m_item;
@@ -9630,7 +9630,7 @@ void PlayerCharacter::ReturnToLastKnownGoodPosition(bool abPositionPlayer)
         return;
     if (abPositionPlayer)
     {
-        Interface::CreateModalMessageMenu(sPlayerLeavingBorderRegion.uValue.str, 1, sOk.uValue.str, 0);
+        Interface::CreateModalMessageMenu(sPlayerLeavingBorderRegion.uValue.str, 1, sOk.uValue.str, (const char*)0);
         if (!this->pLastKnownGoodLocation)
             return;
         UInt32 eType = this->pLastKnownGoodLocation->GetFormType();

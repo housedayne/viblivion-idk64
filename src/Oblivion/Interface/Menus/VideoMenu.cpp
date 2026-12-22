@@ -657,7 +657,7 @@ void VideoMenu::ShowRestartMessage()
 #ifndef VIBLIVION // nothing in the port's video menu waits for a restart
     if (VideoMenu::iMsgNum >= 0 && !(VideoMenu::ucMessageFlags & (1 << VideoMenu::iMsgNum)))
     {
-        Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, (const char*)0);
         VideoMenu::ucMessageFlags |= MF_DIST_BUILD << VideoMenu::iMsgNum;
     }
 #endif
@@ -1389,7 +1389,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
         Renderer::bApplyDisplay = true;
 #else
         if (size[0] != Renderer::iScreenWidth || size[1] != Renderer::iScreenHeight)
-            Interface::CreateMessageMenu(sVideoChange.uValue.str, 0, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sVideoChange.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
 #endif
 #if defined(VIBLIVION) && defined(__SWITCH__)
         (void)size;   // the size follows the dock state
@@ -1500,7 +1500,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
             {
                 BSStringT<char> message;
                 message.SPrintF("%s %s %s %s.", sHDR.uValue.str, sNotSupported.uValue.str, sAntiAliasing.uValue.str, sTurnedOn.uValue.str);
-                Interface::CreateMessageMenu(message.m_data, (void (*)())ShowRestartMessage, 0, sOk.uValue.str, 0);
+                Interface::CreateMessageMenu(message.m_data, (void (*)())ShowRestartMessage, 0, sOk.uValue.str, (const char*)0);
                 VideoMenu::ucMessageFlags |= 0x40;
                 VideoMenu::iMsgNum = 4;
             }
@@ -1542,7 +1542,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
 #ifndef VIBLIVION // the port resets the device on Return
         if (VideoMenu::iMsgNum == -1 && !(VideoMenu::ucMessageFlags & 0x10))
         {
-            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, (const char*)0);
             VideoMenu::ucMessageFlags |= 0x10;
         }
 #endif
@@ -1576,7 +1576,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
                 {
                     BSStringT<char> message;
                     message.SPrintF("%s %s %s %s.", sAntiAliasing.uValue.str, sNotSupported.uValue.str, sHDR.uValue.str, sTurnedOn.uValue.str);
-                    Interface::CreateMessageMenu(message.m_data, (void (*)())ShowRestartMessage, 0, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(message.m_data, (void (*)())ShowRestartMessage, 0, sOk.uValue.str, (const char*)0);
                     VideoMenu::ucMessageFlags |= 0x20;
                     VideoMenu::iMsgNum = 0;
                 }
@@ -1590,7 +1590,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
                 {
                     BSStringT<char> message;
                     message.SPrintF("%s %s %s %s.", sBloom.uValue.str, sNotSupported.uValue.str, sHDR.uValue.str, sTurnedOn.uValue.str);
-                    Interface::CreateMessageMenu(message.m_data, (void (*)())ShowRestartMessage, 0, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(message.m_data, (void (*)())ShowRestartMessage, 0, sOk.uValue.str, (const char*)0);
                     VideoMenu::ucMessageFlags |= 0x100;
                     VideoMenu::iMsgNum = 0;
                 }
@@ -1602,7 +1602,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
 #ifndef VIBLIVION // the port swaps the shaders on Return
         if (VideoMenu::iMsgNum == -1 && this->bValidate && !(VideoMenu::ucMessageFlags & MF_DIST_BUILD))
         {
-            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, (const char*)0);
             VideoMenu::ucMessageFlags |= MF_DIST_BUILD;
         }
 #endif
@@ -1625,7 +1625,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
 #ifndef VIBLIVION // the port reloads the textures on Return
         if (!(VideoMenu::ucMessageFlags & MF_ONOFF4))
         {
-            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, (const char*)0);
             VideoMenu::ucMessageFlags |= MF_ONOFF4;
         }
 #endif
@@ -1675,7 +1675,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
 #ifndef VIBLIVION // the port reloads the distant LOD on Return
         if (!(VideoMenu::ucMessageFlags & MF_DIST_TREE))
         {
-            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, (const char*)0);
             VideoMenu::ucMessageFlags |= MF_DIST_TREE;
         }
 #endif
@@ -1686,7 +1686,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
 #ifndef VIBLIVION // the port reloads the distant LOD on Return
         if (!(VideoMenu::ucMessageFlags & MF_ANTIALIASING))
         {
-            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, (const char*)0);
             VideoMenu::ucMessageFlags |= MF_ANTIALIASING;
         }
 #endif
@@ -1710,7 +1710,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
             {
                 BSStringT<char> message;
                 message.SPrintF("%s %s %s %s.", sHDR.uValue.str, sNotSupported.uValue.str, sBloom.uValue.str, sTurnedOn.uValue.str);
-                Interface::CreateMessageMenu(message.m_data, (void (*)())ShowRestartMessage, 0, sOk.uValue.str, 0);
+                Interface::CreateMessageMenu(message.m_data, (void (*)())ShowRestartMessage, 0, sOk.uValue.str, (const char*)0);
                 VideoMenu::ucMessageFlags |= 0x80;
                 VideoMenu::iMsgNum = 9;
             }
@@ -1721,7 +1721,7 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
 #ifndef VIBLIVION // live on Return
         if (VideoMenu::iMsgNum == -1 && !(VideoMenu::ucMessageFlags & 0x200))
         {
-            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sMustRestart.uValue.str, 0, 0, sOk.uValue.str, (const char*)0);
             VideoMenu::ucMessageFlags |= 0x200;
         }
 #endif

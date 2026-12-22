@@ -1551,7 +1551,7 @@ void Character::PickpocketAlarm(TESObjectREFR* apRef, TESBoundObject* apObj, SIn
     if (IsPartofEvilFaction() && !apRef->IsPartofEvilFaction())
     {
         sprintf(buffer, "%s  tried to pickpocket %s and %s did not care", pPlayer->GetFullName(), (pcrime->GetCrimeTarget())->GetFullName(), apRef->GetFullName());
-        Interface::CreateMessageMenu(buffer, 0, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(buffer, 0, 1, sOk.uValue.str, (const char*)0);
     }
     else
     {

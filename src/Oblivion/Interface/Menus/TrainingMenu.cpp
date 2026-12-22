@@ -139,7 +139,7 @@ void TrainingMenu::DoClick(SInt32 aiID, Tile* apTarget)
             Close();
         }
         else
-            Interface::CreateMessageMenu(sNotEnoughGold.uValue.str, 0, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sNotEnoughGold.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
     }
     else if (aiID == 7)
     {

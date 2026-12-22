@@ -394,7 +394,7 @@ void SpellMakingMenu::DoClick(SInt32 aiID, Tile* apTarget)
         } while (!bNameMatch);
         if (bNameMatch)
         {
-            Interface::CreateMessageMenu(sDuplicateName.uValue.str, 0, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sDuplicateName.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
             DoLeave(0xE, apTarget);
         }
         else
@@ -419,26 +419,26 @@ void SpellMakingMenu::DoClick(SInt32 aiID, Tile* apTarget)
         }
         else
         {
-            Interface::CreateMessageMenu(sSkillLevelTooLow.uValue.str, 0, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sSkillLevelTooLow.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
             DoLeave(0xE, apTarget);
         }
         }
         else
         {
-            Interface::CreateMessageMenu(sNotEnoughGold.uValue.str, 0, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sNotEnoughGold.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
             DoLeave(0xE, apTarget);
         }
         }
         }
         else
         {
-            Interface::CreateMessageMenu(sAddAnEffect.uValue.str, 0, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sAddAnEffect.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
             DoLeave(0xE, apTarget);
         }
         }
         else
         {
-            Interface::CreateMessageMenu(sMissingSpellName.uValue.str, 0, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sMissingSpellName.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
             DoLeave(0xE, apTarget);
         }
     }
@@ -456,7 +456,7 @@ void SpellMakingMenu::DoClick(SInt32 aiID, Tile* apTarget)
                     return;
                 if (pSpell->HasEffect(pItem->GetEffectID(), ActorValue::ACTOR_VALUE_COUNT) && !pItem->IsFlagSetAny(0x180000))
                 {
-                    Interface::CreateMessageMenu(sEffectAlreadyAdded.uValue.str, 0, 1, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(sEffectAlreadyAdded.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                     return;
                 }
                 EffectItem* peffect = new EffectItem(pItem);

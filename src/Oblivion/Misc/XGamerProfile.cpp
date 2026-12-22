@@ -107,7 +107,7 @@ void XGamerProfile::SaveSettings()
     if (!IsActivePlayerSignedIn() || !bSettingsChanged)
         return;
     UInt32 uiStart = GetTickCount();
-    Interface::CreateMessageMenu(sMenuDisplayShortXBoxSaveMessage.uValue.str, 0, 0, 0, 0);
+    Interface::CreateMessageMenu(sMenuDisplayShortXBoxSaveMessage.uValue.str, 0, 0, 0, (const char*)0);
     UInt32 uiEnd = uiStart + 1000;
     while (GetTickCount() < uiEnd)
     {
@@ -414,7 +414,7 @@ void XGamerProfile::Unk_82123150(bool abShowMessage)
         {
             if (!bMessageShown && abShowMessage)
             {
-                Interface::CreateMessageMenu(sLoadingContentMessage.uValue.str, 0, 0, 0, 0);
+                Interface::CreateMessageMenu(sLoadingContentMessage.uValue.str, 0, 0, 0, (const char*)0);
                 while (!Interface::AllowFileCaching())
                 {
                     if (InterfaceManager::Instance(false, true) && InterfaceManager::Instance(false, true)->GetCursor())

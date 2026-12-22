@@ -771,7 +771,7 @@ void ContainerMenu::DoClick(SInt32 aiID, Tile* apTarget)
 #ifndef VIBLIVION
                     iID = 0x33;
 #endif
-                    Interface::CreateMessageMenu(message.m_data, ContainerMenu::SetAgreedTo, 1, sYes.uValue.str, sNo.uValue.str, 0);
+                    Interface::CreateMessageMenu(message.m_data, ContainerMenu::SetAgreedTo, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
                     delete pitem;
                     return;
                 }
@@ -910,7 +910,7 @@ void ContainerMenu::DoClick(SInt32 aiID, Tile* apTarget)
                     float fweight = TESWeightForm::GetFormWeight(pitem->GetItemChangeObject());
                     if (pContainer->IsNPC() && !pContainer->IsDead(0) && fweight > 0.0f)
                     {
-                        Interface::CreateMessageMenu(sInvalidPickpocket.uValue.str, 0, 1, sOk.uValue.str, 0);
+                        Interface::CreateMessageMenu(sInvalidPickpocket.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
 #ifdef VIBLIVION // retail kept the refused quantity for the next click
                         ResetQuantities();
 #endif

@@ -531,7 +531,7 @@ void SkillsMenu::DoClick(SInt32 aiID, Tile* apTarget)
             {
                 BSStringT<char> text;
                 text.SPrintF("%s %s?", sConfirmBirthsign.uValue.str, pbirth->GetFullName());
-                Interface::CreateMessageMenu(text.m_data, ConfirmBirthsign, 1, sNo.uValue.str, sYes.uValue.str, 0);
+                Interface::CreateMessageMenu(text.m_data, ConfirmBirthsign, 1, sNo.uValue.str, sYes.uValue.str, (const char*)0);
             }
         }
         else
@@ -570,7 +570,7 @@ void SkillsMenu::DoClick(SInt32 aiID, Tile* apTarget)
         this->pSelectedTile = apTarget;
     }
     else
-        Interface::CreateMessageMenu(sSlotsFull.uValue.str, 0, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sSlotsFull.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
     UpdateDataDisplay(-1);
 }
 

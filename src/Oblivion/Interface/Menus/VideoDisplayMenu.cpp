@@ -131,6 +131,6 @@ void VideoDisplayMenu::SetResolutionForRestart(SInt32 aiNewW, SInt32 aiNewH)
             menu->StartFadeOut();
         }
     }
-    Interface::CreateMessageMenu(sVideoChange.uValue.str, 0, 1, sOk.uValue.str, 0);
+    Interface::CreateMessageMenu(sVideoChange.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
     VideoMenu::Show();
 }

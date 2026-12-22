@@ -760,7 +760,7 @@ bool TESObjectDOOR::Activate(TESObjectREFR* apItemActivated, TESObjectREFR* apAc
                         }
                         char message[264];
                         sprintf(message, "%s%s.", sOpenWithKey.uValue.str, ((TESKey*)pLock->pKey)->GetFullName());
-                        Interface::CreateMessageMenu(message, TESObjectDOOR::MessageActivateDoor, 1, sOk.uValue.str, 0);
+                        Interface::CreateMessageMenu(message, TESObjectDOOR::MessageActivateDoor, 1, sOk.uValue.str, (const char*)0);
                         return false;
                     }
                 }

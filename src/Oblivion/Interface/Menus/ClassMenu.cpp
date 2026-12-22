@@ -271,7 +271,7 @@ void ClassMenu::DoClick(SInt32 aiID, Tile* apTarget)
         }
         BS_ASSERT_LINE(question, "C:\\Projects\\tes4\\Oblivion\\interface\\menus\\ClassMenu.cpp", 242);
         text.SPrintF("%s %s?", question, name);
-        Interface::CreateMessageMenu(text.m_data, Finish, 1, sNo.uValue.str, sYes.uValue.str, 0);
+        Interface::CreateMessageMenu(text.m_data, Finish, 1, sNo.uValue.str, sYes.uValue.str, (const char*)0);
     }
     else if (aiID == 0x63)
     {
@@ -532,7 +532,7 @@ void ClassMenu::DoIdle()
                 text.SPrintF("%s %s %s?", sReplace.uValue.str, pCustomClass->GetFullName(), pClass);
             else
                 text.SPrintF("%s %s %s?", sCreate.uValue.str, this->tCustomData.strName.m_data, pClass);
-            Interface::CreateMessageMenu(text.m_data, DoAction, 1, sYes.uValue.str, sNo.uValue.str, 0);
+            Interface::CreateMessageMenu(text.m_data, DoAction, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
             break;
         }
         }

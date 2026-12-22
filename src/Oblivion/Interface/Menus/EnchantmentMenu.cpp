@@ -458,7 +458,7 @@ void EnchantmentMenu::SelectKnownEffect(Tile* apTarget)
 // FUNCTION PC1.2.1 F0x005D48A0 XB1.2.1 0x8230DF08 PC1.2 F0x005D4670 PC1.1 0x00595420 PC1.0 0x00595620 XB1.0 ?.
 void EnchantmentMenu::ErrorMessage(BSStringT<char> sMessage)
 {
-    Interface::CreateMessageMenu(sMessage.m_data, 0, 1, sOk.uValue.str, 0);
+    Interface::CreateMessageMenu(sMessage.m_data, 0, 1, sOk.uValue.str, (const char*)0);
 }
 
 #ifdef XENON

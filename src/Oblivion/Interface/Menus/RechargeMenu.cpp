@@ -410,10 +410,10 @@ void RechargeMenu::DoClick(SInt32 aiID, Tile* apTarget)
             pRechargeTileClicked = apTarget;
             iRechargeGoldAmount = iamount;
             sprintf(buffer, "%s %d %s?", sConfirmRecharge.String(), iamount, sGold.String());
-            Interface::CreateMessageMenu(buffer, RechargeMenu::RechargeAll, 1, sYes.String(), sNo.String(), 0);
+            Interface::CreateMessageMenu(buffer, RechargeMenu::RechargeAll, 1, sYes.String(), sNo.String(), (const char*)0);
         }
         else
-            Interface::CreateMessageMenu(sNotEnoughGold.String(), 0, 1, sOk.String(), 0);
+            Interface::CreateMessageMenu(sNotEnoughGold.String(), 0, 1, sOk.String(), (const char*)0);
         pPlayer->ResetInsufficientChargeMessage();
     }
     delete ptempitem;

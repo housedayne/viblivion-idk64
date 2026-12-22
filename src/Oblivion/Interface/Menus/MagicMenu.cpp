@@ -245,7 +245,7 @@ void MagicMenu::CheckForgetKey()
     s_uiForget = pSpell->GetFormID();
     BSStringT<char> kText;
     kText.SPrintF("%s\n\nDo you really wish to forget this spell? There is no coming back.", pSpell->GetFullName());
-    Interface::CreateMessageMenu(kText.String(), ConfirmForget, 1, sYes.String(), sNo.String(), 0);
+    Interface::CreateMessageMenu(kText.String(), ConfirmForget, 1, sYes.String(), sNo.String(), (const char*)0);
 }
 
 void MagicMenu::ConfirmForget()

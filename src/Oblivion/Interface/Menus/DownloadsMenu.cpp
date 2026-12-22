@@ -117,7 +117,7 @@ void DownloadsMenu::DoClick(SInt32 aiID, Tile* apTarget)
     {
     case 1:
         if (bNewContentInstalled)
-            Interface::CreateMessageMenu(sRestartToUseNewContent.uValue.str, RestartCallback, 1, sNoRestart.uValue.str, sYesRestart.uValue.str, 0);
+            Interface::CreateMessageMenu(sRestartToUseNewContent.uValue.str, RestartCallback, 1, sNoRestart.uValue.str, sYesRestart.uValue.str, (const char*)0);
         else
         {
             Close();
@@ -158,7 +158,7 @@ void DownloadsMenu::DoIdle()
         ContentList* pList = g_kContentCreateError.pContentList;
         if (pList && (SInt32)pList->uiCount > 0)
         {
-            Interface::CreateMessageMenu(sFindingContentMessage.uValue.str, 0, 0, 0, 0);
+            Interface::CreateMessageMenu(sFindingContentMessage.uValue.str, 0, 0, 0, (const char*)0);
             uiListStartTime = GetTickCount();
             bListingContent = true;
             iContentIndex = 0;

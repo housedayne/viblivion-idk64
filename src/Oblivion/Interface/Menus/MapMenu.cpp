@@ -363,9 +363,9 @@ bool MapMenu::DoGamepad(Interface::enumGamepadButtons aiButton, float afValue)
             fMarkerX = pWorldMapCursor->GetFloat(Tile::eX) - pWorldMap->GetFloat(Tile::eX);
             fMarkerY = this->pWorldMapCursor->GetFloat(Tile::eY) - this->pWorldMap->GetFloat(Tile::eY);
             if (NiPoint3::ZERO == pPlayer->GetPlayerWorldMapMarkerLoc())
-                Interface::CreateMessageMenu(sSetMarkerQuestion.uValue.str, MarkerSetFunc, 1, sYes.uValue.str, sNo.uValue.str, 0);
+                Interface::CreateMessageMenu(sSetMarkerQuestion.uValue.str, MarkerSetFunc, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
             else
-                Interface::CreateMessageMenu(sMoveMarkerQuestion.uValue.str, MarkerSetFunc, 1, sMoveMarker.uValue.str, sLeaveMarker.uValue.str, sRemoveMarker.uValue.str, 0);
+                Interface::CreateMessageMenu(sMoveMarkerQuestion.uValue.str, MarkerSetFunc, 1, sMoveMarker.uValue.str, sLeaveMarker.uValue.str, sRemoveMarker.uValue.str, (const char*)0);
             return false;
         }
         if (this->pBackground->GetFloat(Tile::eUser0) == 1.0f)
@@ -374,9 +374,9 @@ bool MapMenu::DoGamepad(Interface::enumGamepadButtons aiButton, float afValue)
             this->fMarkerX = pLocalMapCursor->GetFloat(Tile::eX) - pLocalLayout->GetFloat(Tile::eX);
             this->fMarkerY = this->pLocalMapCursor->GetFloat(Tile::eY) - this->pLocalLayout->GetFloat(Tile::eY);
             if (pPlayer->GetPlayerWorldMapMarkerLoc() == NiPoint3::ZERO)
-                Interface::CreateMessageMenu(sSetMarkerQuestion.uValue.str, MarkerSetFunc, 1, sYes.uValue.str, sNo.uValue.str, 0);
+                Interface::CreateMessageMenu(sSetMarkerQuestion.uValue.str, MarkerSetFunc, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
             else
-                Interface::CreateMessageMenu(sMoveMarkerQuestion.uValue.str, MarkerSetFunc, 1, sMoveMarker.uValue.str, sLeaveMarker.uValue.str, sRemoveMarker.uValue.str, 0);
+                Interface::CreateMessageMenu(sMoveMarkerQuestion.uValue.str, MarkerSetFunc, 1, sMoveMarker.uValue.str, sLeaveMarker.uValue.str, sRemoveMarker.uValue.str, (const char*)0);
             return false;
         }
     }
@@ -644,9 +644,9 @@ void MapMenu::DoClick(SInt32 aiID, Tile* apTarget)
                 fMarkerX = (float)(InterfaceManager::Instance(false, true)->GetCursorX() - this->pWorldMap->GetRealX() + this->pWorldMap->GetFloat(Tile::eCropx));
                 fMarkerY = (float)(InterfaceManager::Instance(false, true)->GetCursorY() - this->pWorldMap->GetRealY() + this->pWorldMap->GetFloat(Tile::eCropy));
                 if (pPlayer->GetPlayerWorldMapMarkerLoc() == NiPoint3::ZERO)
-                    Interface::CreateMessageMenu(sSetMarkerQuestion.uValue.str, MarkerSetFunc, 1, sYes.uValue.str, sNo.uValue.str, 0);
+                    Interface::CreateMessageMenu(sSetMarkerQuestion.uValue.str, MarkerSetFunc, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
                 else
-                    Interface::CreateMessageMenu(sMoveMarkerQuestion.uValue.str, MarkerSetFunc, 1, sMoveMarker.uValue.str, sLeaveMarker.uValue.str, sRemoveMarker.uValue.str, 0);
+                    Interface::CreateMessageMenu(sMoveMarkerQuestion.uValue.str, MarkerSetFunc, 1, sMoveMarker.uValue.str, sLeaveMarker.uValue.str, sRemoveMarker.uValue.str, (const char*)0);
             }
             return;
         }
@@ -659,9 +659,9 @@ void MapMenu::DoClick(SInt32 aiID, Tile* apTarget)
                 this->fMarkerX = (float)(InterfaceManager::Instance(false, true)->GetCursorX() - pLocalMap->GetRealX() + pLocalMap->GetFloat(Tile::eCropx));
                 this->fMarkerY = (float)(InterfaceManager::Instance(false, true)->GetCursorY() - this->pLocalMap->GetRealY() + this->pLocalMap->GetFloat(Tile::eCropy));
                 if (pPlayer->GetPlayerWorldMapMarkerLoc() == NiPoint3::ZERO)
-                    Interface::CreateMessageMenu(sSetMarkerQuestion.uValue.str, MarkerSetFunc, 1, sYes.uValue.str, sNo.uValue.str, 0);
+                    Interface::CreateMessageMenu(sSetMarkerQuestion.uValue.str, MarkerSetFunc, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
                 else
-                    Interface::CreateMessageMenu(sMoveMarkerQuestion.uValue.str, MarkerSetFunc, 1, sMoveMarker.uValue.str, sLeaveMarker.uValue.str, sRemoveMarker.uValue.str, 0);
+                    Interface::CreateMessageMenu(sMoveMarkerQuestion.uValue.str, MarkerSetFunc, 1, sMoveMarker.uValue.str, sLeaveMarker.uValue.str, sRemoveMarker.uValue.str, (const char*)0);
             }
             return;
         }
@@ -732,7 +732,7 @@ void MapMenu::DoClick(SInt32 aiID, Tile* apTarget)
         xTravelTargetPos.y = apTarget->GetValue(Tile::eUser2)->GetFloat();
         BSStringT<char> xstr;
         xstr.SPrintF("%s %s?", sTravelQuestion.uValue.str, xTravelTargetName.String());
-        Interface::CreateMessageMenu(xstr.m_data, MapMenu::HandleTravelResult, 1, sYes.uValue.str, sNo.uValue.str, 0);
+        Interface::CreateMessageMenu(xstr.m_data, MapMenu::HandleTravelResult, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
     }
     if (apTarget->GetParent() == this->pWorldMap && apTarget->GetFloat(Tile::eUser6) == 1.0f)
     {

@@ -564,7 +564,7 @@ SInt32 MessageHandler::DoMessageBox(const char* apText, const char* apCaption, U
             pbutton1 = MessageHandler::pOKText.uValue.str;
             break;
         }
-        if (Interface::CreateMessageMenu(apText, 0, ifirstButton, pbutton1, pbutton2, pbutton3, 0))
+        if (Interface::CreateMessageMenu(apText, 0, ifirstButton, pbutton1, pbutton2, pbutton3, (const char*)0))
         {
             Controls* pcontrols = appMain->GetControls();
             bool baddTheFader = pFaderManager->IsFadingIn(FADER_TO_BLACK);

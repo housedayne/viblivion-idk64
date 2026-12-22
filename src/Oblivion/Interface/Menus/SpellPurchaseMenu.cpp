@@ -245,11 +245,11 @@ void SpellPurchaseMenu::DoClick(SInt32 aiID, Tile* apTarget)
                     const char* pGold = sGold.uValue.str;
                     const char* pFor = sFor.uValue.str;
                     sprintf(buffer, "%s %s %s %d %s?", sConfirmBuySpell.uValue.str, item->GetFullName(), pFor, igoldamount, pGold);
-                    Interface::CreateMessageMenu(buffer, DoAction, 1, sYes.uValue.str, sNo.uValue.str, 0);
+                    Interface::CreateMessageMenu(buffer, DoAction, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
                 }
                 else
                 {
-                    Interface::CreateMessageMenu(sNotEnoughGold.uValue.str, 0, 1, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(sNotEnoughGold.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                     this->pSpell = 0;
                     igoldamount = 0;
                 }

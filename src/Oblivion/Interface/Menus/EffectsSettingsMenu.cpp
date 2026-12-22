@@ -208,7 +208,7 @@ void EffectSettingMenu::DoClick(SInt32 aiID, Tile* apTarget)
             if (bDup)
             {
                 RemoveEffect(pCurrentItem);
-                Interface::CreateMessageMenu(sEffectAlreadyAdded.String(), 0, 1, sOk.String(), 0);
+                Interface::CreateMessageMenu(sEffectAlreadyAdded.String(), 0, 1, sOk.String(), (const char*)0);
             }
         }
         Close();

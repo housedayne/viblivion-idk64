@@ -13843,7 +13843,7 @@ void Actor::EquipObject(TESBoundObject* apObject, SInt32 aiNumber, ExtraDataList
             if (pRetort)
                 delete pRetort;
         }
-        Interface::CreateMessageMenu(sNoMortor.uValue.str, 0, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sNoMortor.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
         return;
     }
     case BOOK_ID:

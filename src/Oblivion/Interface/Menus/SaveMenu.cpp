@@ -749,7 +749,7 @@ void SaveMenu::DoClick(SInt32 aiID, Tile* apTarget)
             if (aiID != 0x65)
             {
                 pClickedTile = apTarget;
-                Interface::CreateMessageMenu(sDeleteSaveGame.String(), SaveMenu::ConfirmDelete, 1, sNo.String(), sYes.String(), 0);
+                Interface::CreateMessageMenu(sDeleteSaveGame.String(), SaveMenu::ConfirmDelete, 1, sNo.String(), sYes.String(), (const char*)0);
                 this->bBusy = 1;
             }
         }
@@ -764,7 +764,7 @@ void SaveMenu::DoClick(SInt32 aiID, Tile* apTarget)
         else
         {
             this->pClickedTile = apTarget;
-            Interface::CreateMessageMenu(sSaveOverSaveGame.String(), SaveMenu::ConfirmSaveOver, 1, sNo.String(), sYes.String(), 0);
+            Interface::CreateMessageMenu(sSaveOverSaveGame.String(), SaveMenu::ConfirmSaveOver, 1, sNo.String(), sYes.String(), (const char*)0);
             bBusy = 1;
         }
     }
@@ -781,7 +781,7 @@ bool SaveMenu::DoGamepad(Interface::enumGamepadButtons aiButton, float afValue)
         pClickedTile = tile;
         if (tile && tile->GetFloat(Tile::eID) > 101.0f)
         {
-            Interface::CreateMessageMenu(sDeleteSaveGame.String(), SaveMenu::ConfirmDelete, 1, sNo.String(), sYes.String(), 0);
+            Interface::CreateMessageMenu(sDeleteSaveGame.String(), SaveMenu::ConfirmDelete, 1, sNo.String(), sYes.String(), (const char*)0);
             bBusy = 1;
             return true;
         }
@@ -1099,7 +1099,7 @@ void SaveNewGame()
 #ifdef XENON
     // The saving notice stays up until the file cache is idle and for three seconds after the save.
     DWORD dwStart = GetTickCount();
-    Interface::CreateMessageMenu(sMenuDisplayXBoxSaveMessage.String(), 0, 0, 0, 0);
+    Interface::CreateMessageMenu(sMenuDisplayXBoxSaveMessage.String(), 0, 0, 0, (const char*)0);
     while (!Interface::AllowFileCaching())
     {
         Interface::PreIdleStuff();
@@ -1177,7 +1177,7 @@ void SaveMenu::ConfirmSaveOver()
                 XDEVICE_DATA kDeviceData;
                 if (XContentGetDeviceData(XNotifyListener::Instance()->uiDeviceID, &kDeviceData))
                 {
-                    Interface::CreateMessageMenu(sSaveGameDeviceError.String(), 0, 1, sOk.String(), 0);
+                    Interface::CreateMessageMenu(sSaveGameDeviceError.String(), 0, 1, sOk.String(), (const char*)0);
                     XNotifyListener::Instance()->uiDeviceID = (UInt32)-1;
                     pMenu->bBusy = false;
                     return;
@@ -1189,13 +1189,13 @@ void SaveMenu::ConfirmSaveOver()
                     WideCharToMultiByte(CP_ACP, 0, kDeviceData.wszFriendlyName, -1, acDeviceName, XCONTENTDEVICE_MAX_NAME_LENGTH, 0, 0);
                     sprintf(acMessage, sSaveGameOutOfDiskSpace.String(), acDeviceName);
                     XNotifyListener::Instance()->uiDeviceID = (UInt32)-1;
-                    Interface::CreateMessageMenu(acMessage, 0, 1, sOk.String(), 0);
+                    Interface::CreateMessageMenu(acMessage, 0, 1, sOk.String(), (const char*)0);
                     pMenu->bBusy = false;
                     return;
                 }
                 // Keep the saving notice up for at least half a second before and three seconds after the save.
                 DWORD dwStart = GetTickCount();
-                Interface::CreateMessageMenu(sMenuDisplayXBoxSaveMessage.String(), 0, 0, 0, 0);
+                Interface::CreateMessageMenu(sMenuDisplayXBoxSaveMessage.String(), 0, 0, 0, (const char*)0);
                 DWORD dwEnd = dwStart + 500;
                 while (GetTickCount() < dwEnd)
                 {

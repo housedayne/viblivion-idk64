@@ -109,7 +109,7 @@ bool TESFurniture::Activate(TESObjectREFR* apItemActivated, TESObjectREFR* apAct
         {
             if (pactor->GetisInJail() && !pPlayer->bEscapedfromJail)
             {
-                Interface::CreateMessageMenu(sServeTimeQuestion.uValue.str, PlayerCharacter::HandleJailMessage, 1, sYes.uValue.str, sNo.uValue.str, 0);
+                Interface::CreateMessageMenu(sServeTimeQuestion.uValue.str, PlayerCharacter::HandleJailMessage, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
                 return true;
             }
             if (!pPlayer->IsTresPassing())
@@ -121,26 +121,26 @@ bool TESFurniture::Activate(TESObjectREFR* apItemActivated, TESObjectREFR* apAct
                         if ((apItemActivated)->GetOwner() && !(apItemActivated)->IsAnOwner(pactor, true))
                         {
                             if (pactor == pPlayer)
-                                Interface::CreateMessageMenu(sNoSleepInOwnedBed.uValue.str, 0, 1, sOk.uValue.str, 0);
+                                Interface::CreateMessageMenu(sNoSleepInOwnedBed.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                             return true;
                         }
                         g_processManager.KillAllProjectiles();
                         Interface::CreateSleepMenu(1);
                         return true;
                     }
-                    Interface::CreateMessageMenu(sNoSleepHostilActorsNear.uValue.str, 0, 1, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(sNoSleepHostilActorsNear.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                     return true;
                 }
-                Interface::CreateMessageMenu(sNoSleepCombat.uValue.str, 0, 1, sOk.uValue.str, 0);
+                Interface::CreateMessageMenu(sNoSleepCombat.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
                 return true;
             }
-            Interface::CreateMessageMenu(sNoSleepTrespass.uValue.str, 0, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sNoSleepTrespass.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
             return true;
         }
         if ((apItemActivated)->GetOwner() && !(apItemActivated)->IsAnOwner(pactor, true))
         {
             if (pactor == pPlayer)
-                Interface::CreateMessageMenu(sNoSitOnOwnedFurniture.uValue.str, 0, 1, sOk.uValue.str, 0);
+                Interface::CreateMessageMenu(sNoSitOnOwnedFurniture.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
             return true;
         }
         pactor->ForceTemp3rdPerson();

@@ -325,14 +325,14 @@ void XNotifyListener::Update()
     }
     if (bForceReload && !bUIIsUp && !bControllerDisconnected && !Tile::GetMenuByClass(Interface::eMessageMenu))
     {
-        Interface::CreateMessageMenu(sRestartBecauseContentRemoved.uValue.str, Restart, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sRestartBecauseContentRemoved.uValue.str, Restart, 1, sOk.uValue.str, (const char*)0);
         bForceReload = false;
         MessageMenu::bAllowPauseMenu = false;
     }
     if (bShowDeviceRemoved && !bUIIsUp && !bControllerDisconnected && !Tile::GetMenuByClass(Interface::eMessageMenu)
         && !Interface::GetLoadingMenuVisible())
     {
-        Interface::CreateMessageMenu(sDeviceRemoved.uValue.str, 0, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sDeviceRemoved.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
         bShowDeviceRemoved = false;
     }
 }

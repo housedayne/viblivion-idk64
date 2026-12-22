@@ -817,7 +817,7 @@ void LockPickMenu::PickBreaking()
         LockSound("DRSLockOpenFail");
         InterfaceManager::SetCursorAlpha(0xFF);
         Close();
-        Interface::CreateMessageMenu(sOutOfLockpicks.uValue.str, 0, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sOutOfLockpicks.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
         pPlayer->IncMiscStat(PlayerCharacter::MSL_PICKS_BROKEN, 1);
         return;
     }

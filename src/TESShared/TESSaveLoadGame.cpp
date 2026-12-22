@@ -1350,7 +1350,7 @@ bool TESSaveLoadGame::LoadGame(BSFile* pFile, const char* apFileName, bool abLog
     if (!pNewFile || !pNewFile->m_bGood || (isize = LoadHeader(pNewFile, true)) == 0 || isize == 0xFFFFFFFF)
     {
         if ((!apFileName || !strstr(apFileName, "quicksave")) && !isize)
-            Interface::CreateMessageMenu(sSaveGameIsCorrupt.uValue.str, 0, 0, "", 0);
+            Interface::CreateMessageMenu(sSaveGameIsCorrupt.uValue.str, 0, 0, "", (const char*)0);
         if (pNewFile)
         {
             if (m_pSaveGameList)
@@ -3593,7 +3593,7 @@ UInt32 TESSaveLoadGame::GetWorldSpaceIDFromArray(UInt16 aiWorldSpaceIDIndex)
 // FUNCTION PC1.2.1 0x0045A4E0 XB1.2.1 0x8218B820 PC1.2 0x0045A4D0 PC1.1 0x00452830 PC1.0 0x00452980 XB1.0 ?.
 void TESSaveLoadGame::DisplayCorruptSaveGameMessage(BSFile* apFile)
 {
-    Interface::CreateMessageMenu(sSaveGameIsCorrupt.uValue.str, 0, 0, "", 0);
+    Interface::CreateMessageMenu(sSaveGameIsCorrupt.uValue.str, 0, 0, "", (const char*)0);
 }
 
 // Name & locals src: OR PDB.
@@ -5698,13 +5698,13 @@ bool TESSaveLoadGame::LoadPluginList(BSFile* apFile)
         m_pSaveLoadStats->AddExtraStat(apFile->Tell() - ipos, "Plugin List");
     if (!bfoundMasterFile)
     {
-        Interface::CreateMessageMenu(sSaveGameNoMasterFilesFound.uValue.str, 0, 0, "", 0);
+        Interface::CreateMessageMenu(sSaveGameNoMasterFilesFound.uValue.str, 0, 0, "", (const char*)0);
         return false;
     }
     if (bmissingPlugins && bDisplayMissingContentDialogue.uValue.b && Interface::GetTopMenuID() != 3 && Interface::GetMenuModeType() != Interface::eConsoleMenu && !m_bQuickloading)
     {
         pSaveLoadGame->m_iSaveLoadStates |= 0x10000;
-        UInt8 iresult = Interface::CreateModalMessageMenu(sSaveGameContentIsMissing.uValue.str, 1, sYes.uValue.str, sNo.uValue.str, 0);
+        UInt8 iresult = Interface::CreateModalMessageMenu(sSaveGameContentIsMissing.uValue.str, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
         pSaveLoadGame->m_iSaveLoadStates &= 0xFFFEFFFF;
         if (iresult == 2)
             return false;
@@ -6266,7 +6266,7 @@ UInt32 TESSaveLoadGame::LoadHeader(BSFile* apFile, bool abFullLoad)
         sprintf(pmessage, "Save game version is %i.%02i and current version is %i.%02i, so errors may occur.  Continue trying to load?",
             ucMajor, m_cMinorVersion, 0, SAVE_GAME_VERSION);
         pSaveLoadGame->SetBusy(true);
-        UInt8 iresult = Interface::CreateModalMessageMenu(pmessage, 1, sYes.uValue.str, sNo.uValue.str, 0);
+        UInt8 iresult = Interface::CreateModalMessageMenu(pmessage, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
         pSaveLoadGame->SetBusy(false);
         if (iresult == 2)
             return 0xFFFFFFFF;

@@ -100,11 +100,11 @@ void MainMenu::DoClick(SInt32 aiID, Tile* apTarget)
     {
     case 2:
         bBusy = true;
-        Interface::CreateMessageMenu(sContinueLastSave.uValue.str, MainMenu::ConfirmLoadGame, 1, sYes.uValue.str, sNo.uValue.str, 0);
+        Interface::CreateMessageMenu(sContinueLastSave.uValue.str, MainMenu::ConfirmLoadGame, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
         break;
     case 3:
         InterfaceManager::PlayMenuSound(MENU_SOUND_OK);
-        Interface::CreateMessageMenu(sStartNewGame.uValue.str, ConfirmNewGame, 1, sYes.uValue.str, sNo.uValue.str, 0);
+        Interface::CreateMessageMenu(sStartNewGame.uValue.str, ConfirmNewGame, 1, sYes.uValue.str, sNo.uValue.str, (const char*)0);
         break;
     case 4:
         DoLeave(aiID, apTarget);
@@ -121,7 +121,7 @@ void MainMenu::DoClick(SInt32 aiID, Tile* apTarget)
     case 7:
         DoLeave(aiID, apTarget);
         bBusy = true;
-        Interface::CreateMessageMenu(sExitGameQuestion.uValue.str, ClickButtonCancel, 1, sExitGameAffirm.uValue.str, sCancel.uValue.str, 0);
+        Interface::CreateMessageMenu(sExitGameQuestion.uValue.str, ClickButtonCancel, 1, sExitGameAffirm.uValue.str, sCancel.uValue.str, (const char*)0);
         break;
     }
 }
@@ -355,7 +355,7 @@ void MainMenu::ConfirmLoadGame()
                 }
                 else
                 {
-                    Interface::CreateMessageMenu(sSaveNotAvailable.uValue.str, 0, 0, sOk.uValue.str, 0);
+                    Interface::CreateMessageMenu(sSaveNotAvailable.uValue.str, 0, 0, sOk.uValue.str, (const char*)0);
                 }
             }
             pMenu->bBusy = false;
@@ -634,7 +634,7 @@ void MainMenu::Unk_8232A2E8()
     if (pXFileCache->eState == XFileCache::ePaused)
         pXFileCache->eState = XFileCache::eRunning;
     if (XGamerProfile::Instance()->m_iNumCorruptContent)
-        Interface::CreateMessageMenu(sCorruptContentMessage.uValue.str, 0, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sCorruptContentMessage.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
     pDataHandler->LoadUpdatePlugin();
     bDone = true;
 }
@@ -690,9 +690,9 @@ void MainMenu::DoIdle()
         if (!Tile::GetMenuByClass(Interface::eMessageMenu))
         {
             if (!XGamerProfile::Instance()->IsActivePlayerSignedIn())
-                Interface::CreateMessageMenu(sNoProfileSelected.uValue.str, 0, 1, sOk.uValue.str, 0);
+                Interface::CreateMessageMenu(sNoProfileSelected.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
             else if (XNotifyListener::Instance()->uiDeviceID == -1)
-                Interface::CreateMessageMenu(sNoDeviceSelected.uValue.str, 0, 1, sOk.uValue.str, 0);
+                Interface::CreateMessageMenu(sNoDeviceSelected.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
             bWarnedAboutSaving = true;
         }
     }
@@ -702,7 +702,7 @@ void MainMenu::DoIdle()
         bool bRestart = pListener->bAskProfileRestart;
         pListener->bAskProfileRestart = false;
         if (bRestart && !Tile::GetMenuByClass(Interface::eMessageMenu))
-            Interface::CreateMessageMenu(sRestartToUseProfileContent.uValue.str, Unk_82329718, 1, sYesRestart.uValue.str, sNoRestart.uValue.str, 0);
+            Interface::CreateMessageMenu(sRestartToUseProfileContent.uValue.str, Unk_82329718, 1, sYesRestart.uValue.str, sNoRestart.uValue.str, (const char*)0);
     }
     if (appMain->GetAudioManager())
         appMain->GetAudioManager()->UpdateAudio(true, false);

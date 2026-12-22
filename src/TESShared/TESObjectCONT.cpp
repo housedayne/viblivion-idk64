@@ -243,7 +243,7 @@ bool TESObjectCONT::Activate(TESObjectREFR* apItemActivated, TESObjectREFR* apAc
                     pextralock->UnLockDoor();
                     apItemActivated->AddLockChange();
                 }
-                Interface::CreateMessageMenu(sOpenedContainer.uValue.str, TESObjectCONT::MessageActivateContainer, 1, sOk.uValue.str, 0);
+                Interface::CreateMessageMenu(sOpenedContainer.uValue.str, TESObjectCONT::MessageActivateContainer, 1, sOk.uValue.str, (const char*)0);
                 return true;
             }
             if (pstaticcontainer)

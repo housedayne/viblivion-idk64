@@ -222,7 +222,7 @@ void ControlsMenu::DoClick(SInt32 aiID, Tile* apTarget)
 #endif
         _mbsupr((unsigned char*)tmp);
         strconfirm.SPrintF("%s %s %s?", sConfirmReset1.String(), tmp, sConfirmReset2.String());
-        Interface::CreateMessageMenu(strconfirm.m_data, ConfirmResetToDefaults, 1, sNo.String(), sYes.String(), 0);
+        Interface::CreateMessageMenu(strconfirm.m_data, ConfirmResetToDefaults, 1, sNo.String(), sYes.String(), (const char*)0);
         break;
     }
     case 12:
@@ -428,7 +428,7 @@ bool ControlsMenu::DoGamepad(Interface::enumGamepadButtons aeButton, float afVal
             InterfaceManager::PlayMenuSound(MENU_SOUND_OK);
             BSStringT<char> strconfirm;
             strconfirm.SPrintF("%s %s %s?", sConfirmReset1.String(), sXBox360Controller.String(), sConfirmReset2.String());
-            Interface::CreateMessageMenu(strconfirm.m_data, ConfirmResetToDefaults, 1, sNo.String(), sYes.String(), 0);
+            Interface::CreateMessageMenu(strconfirm.m_data, ConfirmResetToDefaults, 1, sNo.String(), sYes.String(), (const char*)0);
             return true;
         }
         return false;
@@ -522,7 +522,7 @@ struct BindingPad
 static void BindingLocked(bool& update)
 {
     update = true;
-    Interface::CreateMessageMenu(sKeyLocked.String(), 0, 1, sOk.String(), 0);
+    Interface::CreateMessageMenu(sKeyLocked.String(), 0, 1, sOk.String(), (const char*)0);
 }
 
 // The last rows are menu-only modifiers. Never index the gameplay arrays with their row IDs.
@@ -602,7 +602,7 @@ void ControlsMenu::DoIdle()
                     if (bUpdate)
                         XGamerProfile::Instance()->bSettingsChanged = true;
                     else
-                        Interface::CreateMessageMenu(sKeyLocked.String(), 0, 1, sOk.String(), 0);
+                        Interface::CreateMessageMenu(sKeyLocked.String(), 0, 1, sOk.String(), (const char*)0);
                     break;
                 }
             }
@@ -2279,7 +2279,7 @@ bool ControlsMenu::Create()
         return true;
 #else
         if (!pMenu->GetNextActiveDevice())
-            Interface::CreateMessageMenu(sNoDevice.uValue.str, 0, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sNoDevice.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
         if (!pMenu->IsWellFormedMenu())
         {
             Warning("Controls Menu Creation Failed... Are your menu and art resources up to date?");

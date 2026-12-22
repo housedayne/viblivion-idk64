@@ -90,7 +90,7 @@ bool LevelUpMenu::DoGamepad(Interface::enumGamepadButtons aiButton, float afValu
     UInt32 menuID = GetClass();
     if (Interface::GetTopMenuID() == menuID && aiButton == Interface::eButtonB && (SInt32)iNumberCoins > 0)
     {
-        Interface::CreateMessageMenu(sLevelDoneWarning.uValue.str, 0, 1, sOk.uValue.str, 0);
+        Interface::CreateMessageMenu(sLevelDoneWarning.uValue.str, 0, 1, sOk.uValue.str, (const char*)0);
         return true;
     }
     return false;
@@ -346,7 +346,7 @@ bool LevelUpMenu::Create()
         ptile->Set(Tile::eVisible, 2.0f);
         if (!pme->iNumberCoins)
         {
-            Interface::CreateMessageMenu(sCantRaiseAnyAttributes.uValue.str, LevelUpMenu::MessageCantRaise, 1, sOk.uValue.str, 0);
+            Interface::CreateMessageMenu(sCantRaiseAnyAttributes.uValue.str, LevelUpMenu::MessageCantRaise, 1, sOk.uValue.str, (const char*)0);
             pmenu->xFadeState = Menu::FADE_HIDDEN;
             ptile->Set(Tile::eVisible, 1.0f);
         }
