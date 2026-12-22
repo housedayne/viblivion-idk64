@@ -421,6 +421,7 @@ void Say(const char* apText)
 struct Placing
 {
     std::vector<std::pair<TESObjectREFR*, float>> kRefs;   // the references and how far each sits above the spot
+    std::vector<bool> kOnGround;   // stays on the ground when the rest is raised (a tent's bedroll)
     int iKit = -1;          // the item it costs when set down; -1 none (a campfire's firewood is taken at the start)
     int iWood = 0;          // firewood to take when set down
     float fDistance = 260.0f, fTurn = 3.1415927f, fRaise = 0.0f;
@@ -451,9 +452,35 @@ void PlaceNow()
     float fLand = kPos.z;
     if (tes && tes->GetLandHeight(kPos, fLand) && fabsf(fLand - kPos.z) < 300.0f)
         kPos.z = fLand;
-    kPos.z += s_kPlacing.fRaise;
+    for (size_t i = 0; i < s_kPlacing.kRefs.size(); ++i)
+    {
+        const bool bOnGround = i < s_kPlacing.kOnGround.size() && s_kPlacing.kOnGround[i];
+        const float fZ = kPos.z + s_kPlacing.kRefs[i].second + (bOnGround ? 0.0f : s_kPlacing.fRaise);
+        MoveRef(s_kPlacing.kRefs[i].first, NiPoint3(kPos.x, kPos.y, fZ), fHeading + s_kPlacing.fTurn);
+    }
+}
+
+// Set down: each moved reference is put up anew where it now is, since a static's collision doesn't follow a move.
+void Renew()
+{
     for (auto& r : s_kPlacing.kRefs)
-        MoveRef(r.first, NiPoint3(kPos.x, kPos.y, kPos.z + r.second), fHeading + s_kPlacing.fTurn);
+    {
+        TESObjectREFR* pOld = r.first;
+        TESBoundObject* pBase = (TESBoundObject*)pOld->GetObjectReference();
+        const NiPoint3 kPos = pOld->GetLocationOnReference();
+        const NiPoint3 kAngle = pOld->GetAngleOnReference();
+        TESObjectREFR* pNew = pBase ? pDataHandler->CreateReferenceAtLocation(pBase, kPos, kAngle, pPlayer->GetParentCell(),
+                                                                              pPlayer->GetWorldSpace(), 0)
+                                    : 0;
+        if (!pNew)
+            continue;
+        for (PlacedRef& rPlaced : s_kState.kPlaced)
+            if (rPlaced.uiID == pOld->GetFormID())
+                rPlaced.uiID = pNew->GetFormID();
+        pOld->Disable();
+        pOld->SetDelete(true);
+        r.first = pNew;
+    }
 }
 
 void StartPlacing(int aiKit, int aiWood, float afDistance)
@@ -477,6 +504,7 @@ void StopPlacing(bool abKeep)
     s_kPlacing.bActive = false;
     if (abKeep)
     {
+        Renew();
         if (s_kPlacing.iKit >= 0)
             Take(s_kPlacing.iKit, 1);
         if (s_kPlacing.iWood)
@@ -499,6 +527,7 @@ void StopPlacing(bool abKeep)
         }
     }
     s_kPlacing.kRefs.clear();
+    s_kPlacing.kOnGround.clear();
 }
 
 void UpdatePlacing()
@@ -629,8 +658,12 @@ void HandleChoice(int aiChoice)
             else if (TESObjectREFR* pTent = PutUp(PLACED_TENT, 260.0f, 3.1415927f))
             {
                 s_kPlacing.kRefs = {{pTent, 0.0f}};
+                s_kPlacing.kOnGround = {false};
                 if (TESObjectREFR* pBed = PutUp(PLACED_BEDROLL, 260.0f, 3.1415927f))   // somewhere to sleep in it
+                {
                     s_kPlacing.kRefs.push_back({pBed, 0.0f});
+                    s_kPlacing.kOnGround.push_back(true);   // on the ground, however high the tent is set
+                }
                 StartPlacing(TENT_KIT, 0, 260.0f);
             }
         }
