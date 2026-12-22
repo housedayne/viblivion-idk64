@@ -188,6 +188,28 @@ void RemoveShown(Actor* apActor, NiNode* apHolder)
     }
 }
 
+// Renames everything in a shown model: the character's animations find their targets by name, and would otherwise
+// take a bow's own bones ("Bow ...") for those of the bow in use and move them.
+void HideNames(NiAVObject* apObject)
+{
+    if (const char* pcName = apObject->GetName())
+    {
+        if (*pcName && strncmp(pcName, "VW:", 3))
+        {
+            char szName[256];
+            snprintf(szName, sizeof(szName), "VW:%s", pcName);
+            apObject->SetName(szName);
+        }
+    }
+    if (apObject->IsNode())
+    {
+        NiNode* pNode = (NiNode*)apObject;
+        for (UInt32 i = 0; i < pNode->GetArrayCount(); ++i)
+            if (NiAVObject* pChild = pNode->GetAt(i))
+                HideNames(pChild);
+    }
+}
+
 void Show(Actor* apActor, NiNode* apHolder, TESForm* apForm)
 {
     const char* pcModel = ModelOf(apActor, apForm);
@@ -205,6 +227,7 @@ void Show(Actor* apActor, NiNode* apHolder, TESForm* apForm)
         SetDeviceThreadMode(2);
         apHolder->AttachChild(pClone, true);
     }
+    HideNames(pClone);
     char szName[64];
     snprintf(szName, sizeof(szName), "VisibleWeapon %08X", (unsigned)apForm->GetFormID());
     pClone->SetName(szName);
