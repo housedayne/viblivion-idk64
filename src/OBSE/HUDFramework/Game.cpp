@@ -54,9 +54,10 @@ std::vector<std::string> SpellIconPaths(SpellItem* spell) {
 }
 
 SpellItem* ActiveSpell() {
-    MagicItem* item = pPlayer ? pPlayer->GetSelectedSpell() : nullptr;
-    // With nothing selected the game answers with a stand-in of its own; a scroll's or staff's enchantment is no spell.
-    if (!item || item == MagicSystem::GetDefaultPlayerSpell()) return nullptr;
+    // The chosen spell itself: GetSelectedSpell answers Heal Minor Wounds when nothing is chosen, and comparing with
+    // that stand-in made Heal Minor Wounds impossible to store. A scroll's or staff's enchantment is no spell.
+    MagicItem* item = pPlayer ? pPlayer->GetChosenSpell() : nullptr;
+    if (!item) return nullptr;
     return dynamic_cast<SpellItem*>(item);
 }
 

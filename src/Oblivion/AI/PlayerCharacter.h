@@ -1298,6 +1298,10 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x0065D4A0 XB1.2.1 ? PC1.2 0x0065CF50 PC1.1 0x00649210 PC1.0 0x006494A0 XB1.0 ?.
     MagicItem* GetSelectedSpell();
+#ifdef VIBLIVION
+    // What was chosen, without GetSelectedSpell's stand-in (Heal Minor Wounds) when nothing was.
+    MagicItem* GetChosenSpell() { return pSelectedSpell; }
+#endif
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x0065D880 XB1.2.1 0x82419EE8 PC1.2 0x0065D330 PC1.1 0x006498A0 PC1.0 0x00649B10 XB1.0 ?.
     bool BuildPathToReference(PathLow* apPathSystem, TESObjectREFR* apTargetRef);
