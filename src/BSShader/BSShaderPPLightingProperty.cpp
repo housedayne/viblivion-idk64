@@ -834,6 +834,10 @@ NiAdditionalGeometryData* BSShaderPPLightingProperty::CreateRendererSpecificProp
 // Picks the shader type index of a geometry from its properties.
 // Name src: inferred.
 // FUNCTION PC1.2.1 0x007D1920 XB1.2.1 0x826EA728 PC1.2 0x007E0750 PC1.1 0x0087A420 PC1.0 0x0087A250 XB1.0 ?.
+#ifdef VIBLIVION
+static bool AutoParallaxForMesh(NiGeometry* apGeometry, NiTexturingProperty* apTexturing, NiSourceTexture* apDiffuse);
+#endif
+
 UInt32 GetGeometryShaderType(NiGeometry* apGeometry, bool abFlag, bool abSkipPreCache)
 {
     NiPropertyState* pState = apGeometry->GetPropertyState();
@@ -889,6 +893,11 @@ UInt32 GetGeometryShaderType(NiGeometry* apGeometry, bool abFlag, bool abSkipPre
     }
     if (pTexturing->GetApplyMode() == NiTexturingProperty::APPLY_MODULATE_2X)
         return 0xF;
+#ifdef VIBLIVION
+    // the parallax passes only draw with the parallax shader, so it has to be chosen here, not just flagged later
+    if (AutoParallaxForMesh(apGeometry, pTexturing, pSource))
+        return 0xF;
+#endif
     NiProperty* pAlpha = apGeometry->GetProperty(NiProperty::ALPHA);
     NiProperty* pDyn = apGeometry->GetProperty(NiProperty::MATERIAL);
     int iDyn = pDyn ? _strnicmp(pDyn->GetName(), "dynalpha", 7) : -1;
@@ -1642,9 +1651,30 @@ static bool HeightCached(const char* apFile)
     return bHeight;
 }
 
+// Whether the parallax shader should be chosen for a mesh its NIF doesn't ask it of (when the mesh first loads).
+static bool AutoParallaxForMesh(NiGeometry* apGeometry, NiTexturingProperty* apTexturing, NiSourceTexture* apDiffuse)
+{
+    if (!bAutoParallax.uValue.b || !apDiffuse || !apDiffuse->GetPlatformSpecificFilename() ||
+        apGeometry->GetSkinInstance() || apTexturing->GetGlowMap())
+        return false;
+    NiProperty* pMaterial = apGeometry->GetProperty(NiProperty::MATERIAL);
+    const char* pcMaterial = pMaterial ? pMaterial->GetName() : 0;
+    if (pcMaterial && (!_strnicmp(pcMaterial, "skin", 4) || !_strnicmp(pcMaterial, "hair", 4) ||
+                       !_strnicmp(pcMaterial, "dynalpha", 7)))
+        return false;
+    NiAlphaProperty* pAlpha = (NiAlphaProperty*)apGeometry->GetProperty(NiProperty::ALPHA);
+    if (pAlpha && (pAlpha->GetAlphaBlending() || pAlpha->GetAlphaTesting()))
+        return false;
+    return HeightCached(apDiffuse->GetPlatformSpecificFilename());
+}
+
 bool BSShaderPPLightingProperty::WantsAutoParallax(NiGeometry* apGeometry, const char* apMaterial)
 {
     if (!bAutoParallax.uValue.b || (ulFlags & PPLSP_FLAG_PARALLAX))
+        return false;
+    // only where the parallax shader was chosen for it: other shaders don't draw the parallax passes at all
+    BSShaderManager::SDInfo* pParallax = BSShaderManager::GetSDInfo(0xF);
+    if (!pParallax || apGeometry->GetShader() != (NiShader*)(NiD3DShader*)pParallax->spShader)
         return false;
     // what parallax doesn't go with, or what the diffuse alpha is used for otherwise
     const UInt32 uiNot = 2 | 8 | 0x40 | 0x80 | 0x20000 | PPLSP_FLAG_FACEGENBLEND | PPLSP_FLAG_MODELSPACENORMALS |
