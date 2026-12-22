@@ -2878,6 +2878,10 @@ bool LandFuseUsable()
     NiD3DPixelShaderHandle hShader = pPass && pPass->m_spPixelShader ? pPass->m_spPixelShader->GetShaderHandle() : 0;
     if (!hShader)
         return false;
+    // terrain parallax swaps the pass's shader per draw: check the game's own
+    auto itRetail = s_kLandPixelRetail.find(hShader);
+    if (itRetail != s_kLandPixelRetail.end())
+        hShader = itRetail->second;
     if (hShader != s_hLandFuseRetail)
     {
         s_hLandFuseRetail = hShader;
