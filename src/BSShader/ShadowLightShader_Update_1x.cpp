@@ -1569,6 +1569,10 @@ void ShadowLightShader::UpdatePipeline1x_SELFILLUMALPHABLOCK_S(NiGeometry* apGeo
     ++m_uiPassCount;
 }
 
+#ifdef VIBLIVION
+void LandParallaxPrepare(NiD3DPass* apPass, NiTexture* apDiffuse);   // ParallaxShader.cpp: terrain parallax
+#endif
+
 // Name src: FNV PDB.
 // FUNCTION PC1.2.1 0x00850C70 XB1.2.1 0x82759428 PC1.2 0x008600A0 PC1.1 0x008FA880 PC1.0 0x008FA660 XB1.0 ?.
 void ShadowLightShader::UpdatePipeline1x_LANDAD(NiGeometry* apGeometry, const NiSkinInstance* apSkin, const NiPropertyState* apState, BSShaderProperty* apBSSProp, bool abAdd)
@@ -1578,6 +1582,9 @@ void ShadowLightShader::UpdatePipeline1x_LANDAD(NiGeometry* apGeometry, const Ni
     NiD3DTextureStage* pstage = ppass->m_kStages.GetAt(0);
     pstage->m_pkTexture = (NiTexture*)((BSShaderPPLightingProperty*)apBSSProp)->GetDiffuseTexture(iIdx);
     SetTextureMode(pstage, apBSSProp);
+#ifdef VIBLIVION
+    LandParallaxPrepare(ppass, pstage->m_pkTexture);
+#endif
     pstage = ppass->m_kStages.GetAt(1);
     pstage->m_pkTexture = (NiTexture*)GetNormalMap(apBSSProp, iIdx);
     SetTextureMode(pstage, apBSSProp);
@@ -1614,6 +1621,9 @@ void ShadowLightShader::UpdatePipeline1x_LANDAD_A(NiGeometry* apGeometry, const 
     NiD3DTextureStage* pstage = ppass->m_kStages.GetAt(0);
     pstage->m_pkTexture = (NiTexture*)((BSShaderPPLightingProperty*)apBSSProp)->GetDiffuseTexture(iIdx);
     SetTextureMode(pstage, apBSSProp);
+#ifdef VIBLIVION
+    LandParallaxPrepare(ppass, pstage->m_pkTexture);
+#endif
     pstage = ppass->m_kStages.GetAt(1);
     pstage->m_pkTexture = (NiTexture*)GetNormalMap(apBSSProp, iIdx);
     SetTextureMode(pstage, apBSSProp);

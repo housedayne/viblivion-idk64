@@ -34,6 +34,7 @@
 #include "BSShader/LandFuseShader.h"
 #include "FpsUnlock.h"
 #include <vector>
+bool TextureHoldsHeight(NiTexture* apTexture);   // BSShaderPPLightingProperty.cpp
 namespace
 {
 bool LandFuseUsable();
@@ -114,6 +115,10 @@ bool LandFusePointUsable();
 #include "TESShared/TESObjectTREE.h"
 #ifdef VIBLIVION
 #include "RHI/Vulkan/DxsoTranslator.h"
+#include "BSShader/LandParallax.h"
+#include "TESShared/Settings/XINISetting.h"
+#include <map>
+#include <unordered_map>
 #endif
 #include <windows.h>
 
@@ -2721,19 +2726,137 @@ void LandFuseRelease(rhi::PixelShader** apShaders, UInt32 auiCount)
         }
 }
 
-rhi::PixelShader* LandFuseShaderFor(rhi::Device* apDevice, UInt32 auiLayers, bool abSat, bool abAlpha)
+// With terrain parallax: by layer set, target, draw and the layers that have height maps.
+std::map<UInt32, rhi::PixelShader*> s_kLandFuseParallax;
+
+SettingT<INISettingCollection> bLandParallax("bLandParallax:Display", true);
+SettingT<INISettingCollection> fLandParallaxScale("fLandParallaxScale:Display", 0.04f);
+
+rhi::PixelShader* LandFuseShaderFor(rhi::Device* apDevice, UInt32 auiLayers, bool abSat, bool abAlpha,
+                                    UInt32 auiParallax = 0)
 {
-    rhi::PixelShader*& pShader = s_apLandFuseShader[auiLayers][abSat][abAlpha];
+    auiParallax &= auiLayers;
+    rhi::PixelShader*& pShader = auiParallax && !abAlpha
+                                     ? s_kLandFuseParallax[auiLayers | (abSat << 8) | (auiParallax << 9)]
+                                     : (auiParallax = 0, s_apLandFuseShader[auiLayers][abSat][abAlpha]);
     if (!pShader)
     {
-        std::vector<UInt32> kCode = LandFuseShader::Build(auiLayers, abSat, abAlpha, s_bLandFuseLightSat);
+        std::vector<UInt32> kCode = LandFuseShader::Build(auiLayers, abSat, abAlpha, s_bLandFuseLightSat, auiParallax,
+                                                          fLandParallaxScale.uValue.f);
         if (FAILED(apDevice->CreatePixelShader((const DWORD*)kCode.data(), &pShader)))
             pShader = 0;
     }
     return pShader;
 }
 
-// Terrain parallax groundwork: the land passes' shaders, disassembled into the log once, with their constant names.
+// Terrain parallax (LandParallax.h): the LANDAD and LANDAD_A passes get the extended vertex shader for good, and
+// per draw the parallax pixel shader when the layer's diffuse alpha holds a height map. Our shaders keep an extra
+// reference, as a renderer purge releases whatever handle the pass holds.
+std::unordered_map<rhi::VertexShader*, rhi::VertexShader*> s_kLandVertex;  // retail -> ours (0: can't)
+std::unordered_map<rhi::VertexShader*, rhi::VertexShader*> s_kLandVertexRetail;   // ours -> retail
+std::unordered_map<rhi::PixelShader*, rhi::PixelShader*> s_kLandPixel;    // retail -> parallax (0: can't)
+std::unordered_map<rhi::PixelShader*, rhi::PixelShader*> s_kLandPixelRetail;      // parallax -> retail
+
+template <class T>
+std::vector<UInt32> ShaderCode(T* apShader);
+
+rhi::Device* LandDevice()
+{
+    NiRenderer* pRenderer = NiRenderer::GetRenderer();
+    NiD3DRenderState* pRS = pRenderer ? ((NiD3DRenderer*)pRenderer)->m_pkD3DRenderState : 0;
+    return pRS ? (rhi::Device*)pRS->m_pkD3DDevice : 0;
+}
+
+// Whether the pass now draws with the extended vertex shader.
+bool LandVertexReady(NiD3DPass* apPass)
+{
+    NiD3DVertexShader* pVS = apPass ? apPass->m_spVertexShader : 0;
+    rhi::VertexShader* h = pVS ? pVS->GetShaderHandle() : 0;
+    if (!h)
+        return false;
+    const bool bOn = bLandParallax.uValue.b;
+    auto itOurs = s_kLandVertexRetail.find(h);
+    if (itOurs != s_kLandVertexRetail.end())
+    {
+        if (!bOn)
+            pVS->SetShaderHandle(itOurs->second);
+        return bOn;
+    }
+    if (!bOn)
+        return false;
+    auto it = s_kLandVertex.find(h);
+    if (it == s_kLandVertex.end())
+    {
+        rhi::VertexShader* pOurs = 0;
+        std::vector<UInt32> kCode;
+        rhi::Device* pDevice = LandDevice();
+        if (pDevice && LandParallax::BuildVertex(ShaderCode(h), kCode) &&
+            FAILED(pDevice->CreateVertexShader((const DWORD*)kCode.data(), &pOurs)))
+            pOurs = 0;
+        fprintf(stderr, "LandParallax: vertex shader %s\n", pOurs ? "extended" : "not of the expected form: no parallax");
+        it = s_kLandVertex.emplace(h, pOurs).first;
+        if (pOurs)
+            s_kLandVertexRetail[pOurs] = h;
+    }
+    if (!it->second)
+        return false;
+    it->second->AddRef();
+    pVS->SetShaderHandle(it->second);
+    return true;
+}
+
+void LandParallaxApply(NiD3DPass* apPass, NiTexture* apDiffuse)
+{
+    NiD3DPixelShader* pPS = apPass ? apPass->m_spPixelShader : 0;
+    rhi::PixelShader* h = pPS ? pPS->GetShaderHandle() : 0;
+    if (!h)
+        return;
+    auto itRetail = s_kLandPixelRetail.find(h);
+    rhi::PixelShader* pRetail = itRetail != s_kLandPixelRetail.end() ? itRetail->second : h;
+    rhi::PixelShader* pWant = pRetail;
+    if (LandVertexReady(apPass) && apDiffuse && TextureHoldsHeight(apDiffuse))
+    {
+        auto it = s_kLandPixel.find(pRetail);
+        if (it == s_kLandPixel.end())
+        {
+            rhi::PixelShader* pOurs = 0;
+            std::vector<UInt32> kCode;
+            rhi::Device* pDevice = LandDevice();
+            if (pDevice && LandParallax::BuildPixel(ShaderCode(pRetail), fLandParallaxScale.uValue.f, kCode) &&
+                FAILED(pDevice->CreatePixelShader((const DWORD*)kCode.data(), &pOurs)))
+                pOurs = 0;
+            fprintf(stderr, "LandParallax: pixel shader %s\n", pOurs ? "made" : "not of the expected form: no parallax");
+            if (pOurs)
+            {
+                pOurs->AddRef();   // the purge's release, see above
+                s_kLandPixelRetail[pOurs] = pRetail;
+            }
+            it = s_kLandPixel.emplace(pRetail, pOurs).first;
+        }
+        if (it->second)
+            pWant = it->second;
+    }
+    if (pWant != h)
+        pPS->SetShaderHandle(pWant);
+}
+
+// The layers of a fused run whose diffuse holds a height map, as LandFuseShader::Build takes them.
+UInt32 LandParallaxLayers(NiD3DPass* apPass, UInt32 auiLayers, NiTexture* const* apTextures)
+{
+    if (!LandVertexReady(apPass))
+        return 0;
+    UInt32 uiMask = 0, k = 0;
+    for (UInt32 i = 0; i < 8; ++i)
+        if ((auiLayers >> i) & 1)
+        {
+            if (apTextures[2 * k] && TextureHoldsHeight(apTextures[2 * k]))
+                uiMask |= 1u << i;
+            ++k;
+        }
+    return uiMask;
+}
+
+// A shader's bytecode.
 template <class T>
 std::vector<UInt32> ShaderCode(T* apShader)
 {
@@ -2748,74 +2871,9 @@ std::vector<UInt32> ShaderCode(T* apShader)
     return kCode;
 }
 
-void DumpConstantNames(const std::vector<UInt32>& akCode)
-{
-    if (akCode.size() < 3 || (akCode[1] & 0xFFFF) != 0xFFFE || akCode[2] != 0x42415443)   // comment, "CTAB"
-        return;
-    const UInt32 kuiBytes = (akCode[1] >> 16) * 4 - 4;
-    const UInt8* p = (const UInt8*)&akCode[3];
-    if (kuiBytes < 28 || (size_t)3 * 4 + kuiBytes > akCode.size() * 4)
-        return;
-    UInt32 uiCount, uiInfo;
-    memcpy(&uiCount, p + 12, 4);
-    memcpy(&uiInfo, p + 16, 4);
-    for (UInt32 i = 0; i < uiCount && uiInfo + i * 20 + 20 <= kuiBytes; ++i)
-    {
-        UInt32 uiName;
-        UInt16 usSet, usIndex, usCount;
-        memcpy(&uiName, p + uiInfo + i * 20, 4);
-        memcpy(&usSet, p + uiInfo + i * 20 + 4, 2);
-        memcpy(&usIndex, p + uiInfo + i * 20 + 6, 2);
-        memcpy(&usCount, p + uiInfo + i * 20 + 8, 2);
-        if (uiName < kuiBytes)
-            fprintf(stderr, "LandDump:   %c%u x%u %.*s\n", usSet == 3 ? 's' : 'c', usIndex, usCount,
-                    (int)strnlen((const char*)p + uiName, kuiBytes - uiName), (const char*)p + uiName);
-    }
-}
-
-void DumpLandShaders()
-{
-    static bool s_bDone = false;
-    if (s_bDone)
-        return;
-    s_bDone = true;
-    const struct { UInt32 uiPass; const char* pcName; } kaPass[] = {
-        {BSSM_LANDAD, "LANDAD"}, {BSSM_LANDAD_A, "LANDAD_A"}, {BSSM_LAND2xDIFF_A, "LAND2xDIFF_A"},
-        {BSSM_LANDDIFF, "LANDDIFF"}, {BSSM_LANDDIFF_A, "LANDDIFF_A"}};
-    for (const auto& k : kaPass)
-    {
-        NiD3DPass* pPass = ShadowLightShader::spPass[k.uiPass];
-        if (!pPass)
-            continue;
-        for (int iStage = 0; iStage < 2; ++iStage)
-        {
-            std::vector<UInt32> kCode =
-                iStage == 0 ? ShaderCode(pPass->m_spVertexShader ? pPass->m_spVertexShader->GetShaderHandle() : 0)
-                            : ShaderCode(pPass->m_spPixelShader ? pPass->m_spPixelShader->GetShaderHandle() : 0);
-            if (kCode.empty())
-                continue;
-            std::string kText, kError;
-            rhi::vk::DxsoDisassemble(kCode.data(), kCode.size(), kText, kError);
-            fprintf(stderr, "LandDump: %s %s (%u words)\n", k.pcName, iStage ? "pixel" : "vertex", (unsigned)kCode.size());
-            DumpConstantNames(kCode);
-            size_t uiStart = 0;
-            while (uiStart < kText.size())
-            {
-                size_t uiEnd = kText.find('\n', uiStart);
-                if (uiEnd == std::string::npos)
-                    uiEnd = kText.size();
-                fprintf(stderr, "LandDump:   %.*s\n", (int)(uiEnd - uiStart), kText.c_str() + uiStart);
-                uiStart = uiEnd + 1;
-            }
-        }
-    }
-    fflush(stderr);
-}
-
 // Fusion needs the layer pass's shader to be the one LandFuseShader copies; checked once per shader object.
 bool LandFuseUsable()
 {
-    DumpLandShaders();
     NiD3DPass* pPass = ShadowLightShader::spPass[BSSM_LANDAD_A];
     NiD3DPixelShaderHandle hShader = pPass && pPass->m_spPixelShader ? pPass->m_spPixelShader->GetShaderHandle() : 0;
     if (!hShader)
@@ -2838,6 +2896,10 @@ bool LandFuseUsable()
             // built for the other form: build again
             s_bLandFuseLightSat = bLightSat;
             LandFuseRelease(&s_apLandFuseShader[0][0][0], sizeof(s_apLandFuseShader) / sizeof(rhi::PixelShader*));
+            for (auto& k : s_kLandFuseParallax)
+                if (k.second)
+                    k.second->Release();
+            s_kLandFuseParallax.clear();
         }
         fprintf(stderr, "LandFuse: layer shader %s%s\n", s_bLandFuseUsable ? "recognised" : "not recognised, layers drawn one by one",
             s_bLandFuseUsable ? (bLightSat ? " (light term clamped)" : " (light term unclamped)") : "");
@@ -2930,6 +2992,12 @@ struct LandRun
         ++uiCount;
     }
 };
+}
+
+// For ShadowLightShader::UpdatePipeline1x_LANDAD and _LANDAD_A: the pass gets the parallax shaders where they apply.
+void LandParallaxPrepare(NiD3DPass* apPass, NiTexture* apDiffuse)
+{
+    LandParallaxApply(apPass, apDiffuse);
 }
 
 // RenderGeometryPass without the draw (abApplyStates false).
@@ -3047,7 +3115,8 @@ void BSBatchRenderer::RenderLandLayerListFused(BSTPersistentList<NiTPointerAlloc
             apGeom->OnlyRenderImmediate(pRenderer);
             return;
         }
-        rhi::PixelShader* pColour = kRun.bPoint ? LandFusePointShaderFor(pDevice, kRun.uiLayers, bSat) : LandFuseShaderFor(pDevice, kRun.uiLayers, bSat, false);
+        const UInt32 kuiParallax = kRun.bPoint ? 0 : LandParallaxLayers(pPass, kRun.uiLayers, kRun.apTexture);
+        rhi::PixelShader* pColour = kRun.bPoint ? LandFusePointShaderFor(pDevice, kRun.uiLayers, bSat) : LandFuseShaderFor(pDevice, kRun.uiLayers, bSat, false, kuiParallax);
         rhi::PixelShader* pAlpha = !kRun.bPoint && bTargetAlpha && FpsUnlock::bOptLandFuseAlpha ? LandFuseShaderFor(pDevice, kRun.uiLayers, bSat, true) : 0;
         if (!pColour || (!kRun.bPoint && bTargetAlpha && FpsUnlock::bOptLandFuseAlpha && !pAlpha))
         {

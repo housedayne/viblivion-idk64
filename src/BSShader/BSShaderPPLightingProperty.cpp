@@ -1651,6 +1651,15 @@ static bool HeightCached(const char* apFile)
     return bHeight;
 }
 
+// For terrain parallax (ParallaxShader.cpp): whether a texture's alpha holds a height map.
+bool TextureHoldsHeight(NiTexture* apTexture)
+{
+    NiSourceTexture* pSource = apTexture && NiRTTI::IsKindOf(&NiSourceTexture::ms_RTTI, apTexture)
+                                   ? (NiSourceTexture*)apTexture : 0;
+    const char* pcFile = pSource ? pSource->GetPlatformSpecificFilename() : 0;
+    return pcFile && *pcFile && HeightCached(pcFile);
+}
+
 // Whether the parallax shader should be chosen for a mesh its NIF doesn't ask it of (when the mesh first loads).
 static bool AutoParallaxForMesh(NiGeometry* apGeometry, NiTexturingProperty* apTexturing, NiSourceTexture* apDiffuse)
 {

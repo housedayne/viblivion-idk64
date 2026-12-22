@@ -89,6 +89,7 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
   sheath spot (left hip or back); hotkeyed weapons fill the other spots in quick-key order. The right hip and the second
   back spot are mirrored from the left hip and the back; the shield starts from the back weapon's spot.
 - [Display] bAutoParallax=1 (each texture checked is listed in AutoParallax.log): objects get parallax when their diffuse texture's alpha looks like a height map (mostly
+- [Display] bLandParallax=1, fLandParallaxScale=0.04: parallax on the ground, for terrain textures whose diffuse alpha holds a height map (the same check as bAutoParallax); the land layer shaders shift each layer's texture by its height along the view. Ground textures without a height map, and point-lit passes, stay as they were.
   mid greys), not only when the mesh asks for it; not with alpha blending or testing, glow maps, skinning, skin or hair
 - [Grass] bGrassLOD=1: distant grass (docs/GRASS_LOD.md); its other settings are in Data\OBSE\Plugins\GrassLOD.ini
 - [Archive] bModFilesWin=1: like Skyrim and SkyBSA, loose files always beat the archives, a plugin's .bsa beats those of

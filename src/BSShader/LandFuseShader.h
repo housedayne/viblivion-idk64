@@ -15,6 +15,7 @@
 
 #include "Types.h"
 #include <stdint.h>
+#include <string.h>
 #include <initializer_list>
 #include <vector>
 
@@ -87,7 +88,10 @@ inline bool Retail(const UInt32* apCode, UInt32 auiWords, bool& abLightSat)
 
 // auiLayers: bit (i - 1) set for each layer index i (1-8) in the run, drawn in increasing order. abSat: fixed-point
 // target. abAlpha: the alpha draw instead of the colour draw. abLightSat: the light term is clamped (Retail).
-inline std::vector<UInt32> Build(UInt32 auiLayers, bool abSat, bool abAlpha, bool abLightSat)
+// auiParallax: bit (i - 1) set for each layer whose diffuse alpha holds a height map, to be shifted by it with
+// afScale (LandParallax.h); needs t4 from the extended vertex shader.
+inline std::vector<UInt32> Build(UInt32 auiLayers, bool abSat, bool abAlpha, bool abLightSat, UInt32 auiParallax = 0,
+                                 float afScale = 0.0f)
 {
     enum : UInt32 { OpMov = 1, OpAdd = 2, OpMad = 4, OpMul = 5, OpRcp = 6, OpDp3 = 8, OpLrp = 18, OpDcl = 31,
                       OpNrm = 36, OpTexld = 66, OpDef = 81 };
@@ -113,6 +117,15 @@ inline std::vector<UInt32> Build(UInt32 auiLayers, bool abSat, bool abAlpha, boo
     UInt32 uiCount = 0;
     for (UInt32 i = 0; i < 8; ++i)
         uiCount += (auiLayers >> i) & 1;
+    if (!abAlpha && (auiParallax & auiLayers))
+    {
+        float fBias = -0.5f * afScale;
+        UInt32 uiScale, uiBias;
+        memcpy(&uiScale, &afScale, 4);
+        memcpy(&uiBias, &fBias, 4);
+        op(OpDcl, {0x80000000u, Dst(kTex, 4, kXyz)});
+        op(OpDef, {Dst(kConst, 30, kAll), uiScale, uiBias, 0, 0});
+    }
     if (!abAlpha)
     {
         for (UInt32 s = 0; s < 2 * uiCount; ++s)
@@ -120,6 +133,11 @@ inline std::vector<UInt32> Build(UInt32 auiLayers, bool abSat, bool abAlpha, boo
         // r5 = light vector, the same for every layer
         op(OpAdd, {Dst(kTemp, 5, kXyz), Src(kTex, 3), Src(kConst, 0, Rep(0))});
         op(OpAdd, {Dst(kTemp, 5, kXyz), Src(kTemp, 5), Src(kTemp, 5)});
+        if (auiParallax & auiLayers)
+        {
+            // r6 = normalize(t4), the tangent-space eye vector
+            op(OpNrm, {Dst(kTemp, 6, kXyz), Src(kTex, 4)});
+        }
     }
     UInt32 k = 0;
     for (UInt32 i = 0; i < 8; ++i)
@@ -139,9 +157,21 @@ inline std::vector<UInt32> Build(UInt32 auiLayers, bool abSat, bool abAlpha, boo
             ++k;
             continue;
         }
-        // the layer's colour, as SLS2067
-        op(OpTexld, {Dst(kTemp, 1, kAll), Src(kTex, 1), Src(kSampler, 2 * k + 1)});
-        op(OpTexld, {Dst(kTemp, 0, kAll), Src(kTex, 0), Src(kSampler, 2 * k)});
+        // the layer's colour, as SLS2067; with parallax both textures are read at r7.xy, t0 shifted by the height
+        // in the diffuse alpha along the eye vector
+        if ((auiParallax >> i) & 1)
+        {
+            op(OpTexld, {Dst(kTemp, 1, kAll), Src(kTex, 0), Src(kSampler, 2 * k)});
+            op(OpMad, {Dst(kTemp, 1, kW), Src(kTemp, 1, Rep(3)), Src(kConst, 30, Rep(0)), Src(kConst, 30, Rep(1))});
+            op(OpMad, {Dst(kTemp, 7, 3), Src(kTemp, 6), Src(kTemp, 1, Rep(3)), Src(kTex, 0)});
+            op(OpTexld, {Dst(kTemp, 1, kAll), Src(kTemp, 7), Src(kSampler, 2 * k + 1)});
+            op(OpTexld, {Dst(kTemp, 0, kAll), Src(kTemp, 7), Src(kSampler, 2 * k)});
+        }
+        else
+        {
+            op(OpTexld, {Dst(kTemp, 1, kAll), Src(kTex, 1), Src(kSampler, 2 * k + 1)});
+            op(OpTexld, {Dst(kTemp, 0, kAll), Src(kTex, 0), Src(kSampler, 2 * k)});
+        }
         op(OpAdd, {Dst(kTemp, 1, kXyz), Src(kTemp, 1), Src(kConst, 0, Rep(0))});
         op(OpAdd, {Dst(kTemp, 2, kXyz), Src(kTemp, 1), Src(kTemp, 1)});
         op(OpNrm, {Dst(kTemp, 1, kXyz), Src(kTemp, 2)});

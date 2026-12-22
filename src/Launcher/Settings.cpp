@@ -185,6 +185,21 @@ static const Setting kaGraphics[] = {
      "its texture holds a height map. Transparent, glowing, skinned and hair textures are left alone, as are meshes "
      "that already use parallax. Every texture checked is listed in AutoParallax.log in the game folder.",
      1},
+    {"Parallax", S::TOGGLE, "Display", "bLandParallax", "Parallax on the ground",
+     "For terrain texture packs with a height map in the alpha channel. Ground textures without one stay flat.", 1},
+    {"Parallax",
+     S::NUMBER,
+     "Display",
+     "fLandParallaxScale",
+     "Ground parallax depth",
+     "How deep the ground's bumps look. Takes effect when the game starts.",
+     0.04f,
+     0.0f,
+     0.1f,
+     "%.3f",
+     nullptr,
+     {},
+     "bLandParallax"},
 };
 
 static const Setting kaCamera[] = {
