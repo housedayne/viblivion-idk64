@@ -47,6 +47,9 @@ bool VulkanDevice::CreateImage(TexStorage& s, VkImageUsageFlags eExtraUsage, std
     img.samples = s.samples;
     if ((kProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) && s.samples == 1)
         img.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;  // multisampled surfaces are never textures in D3D9
+    else if ((kProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) &&
+             (s.usage & D3DUSAGE_DEPTHSTENCIL) && (m_kProps.limits.sampledImageDepthSampleCounts & s.samples))
+        img.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;  // but multisampled depth is read by the screen-space shadows
     if (s.usage & D3DUSAGE_RENDERTARGET)
         img.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if (s.usage & D3DUSAGE_DEPTHSTENCIL)

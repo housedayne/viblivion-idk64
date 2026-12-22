@@ -295,6 +295,23 @@ public:
         return D3DERR_INVALIDCALL;
     }
 
+    // Screen-space ambient occlusion and contact shadows (VkScreenShadows.cpp), multiplied into pColor from the
+    // scene depth in pDepth. Tangents of the view frustum at distance 1 and the clip planes, the scene's viewport in
+    // the target (0..1, y down), the direction towards the sun in view space (x right, y up, z forward).
+    struct ScreenShadowParams
+    {
+        float fLeft, fRight, fTop, fBottom, fNear, fFar;
+        float fViewX0, fViewY0, fViewX1, fViewY1;
+        float afSunView[3];
+        float fSun;  // contact shadow strength times how much sun there is (0: none)
+        float fAO, fAORadius, fContactLength, fFadeStart, fFadeEnd;
+    };
+    virtual HRESULT ScreenShadows(Surface* pColor, Surface* pDepth, const ScreenShadowParams& k)
+    {
+        (void)pColor, (void)pDepth, (void)k;
+        return D3DERR_INVALIDCALL;
+    }
+
     // Named GPU work ranges (D3DPERF events / Vulkan debug labels and profiler passes). Nestable.
     virtual void BeginEvent(const char* pName) { (void)pName; }
     virtual void EndEvent() {}

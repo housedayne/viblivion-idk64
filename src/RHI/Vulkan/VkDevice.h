@@ -665,6 +665,8 @@ public:
     HRESULT W_Reset(D3DPRESENT_PARAMETERS* pPresentationParameters);
     HRESULT FsrUpscale(Surface* pSrc, Surface* pDst, float fSharpness) override;
     void W_FsrUpscale(Surface* pSrc, Surface* pDst, float fSharpness);
+    HRESULT ScreenShadows(Surface* pColor, Surface* pDepth, const ScreenShadowParams& k) override;
+    void W_ScreenShadows(Surface* pColor, Surface* pDepth, const ScreenShadowParams& k);
     void W_BeginEvent(const char* pName);
     void W_EndEvent();
 
@@ -1089,6 +1091,11 @@ public:
     uint32_t m_uiVSConstUploadCount = 0, m_uiPSConstUploadCount = 0;
     bool m_bVSConstHeader = false, m_bPSConstHeader = false;  // the current upload carries the int/bool registers
     ShaderCompiler m_kCompiler;
+    // Screen-space AO and contact shadows (VkScreenShadows.cpp).
+    struct SsState* m_pSs = nullptr;
+    bool SsInit();
+    void SsDestroy();
+
     // FSR 1 (VkFsr.cpp).
     struct FsrState* m_pFsr = nullptr;
     bool FsrInit();

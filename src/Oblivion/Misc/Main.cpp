@@ -3315,6 +3315,77 @@ void Main::InitTES(NiNode* pScene)
 #endif
 }
 
+#ifdef VIBLIVION
+#include "Gamebryo2.0/CORELIBS/NiMain/NiDirectionalLight.h"
+// Screen-space ambient occlusion and sun contact shadows (RHI ScreenShadows), drawn over the world before the first
+// person arms and the image space effects.
+SettingT<INISettingCollection> bScreenAO("bScreenAO:Display", true);
+SettingT<INISettingCollection> fScreenAOStrength("fScreenAOStrength:Display", 0.8f);
+SettingT<INISettingCollection> fScreenAORadius("fScreenAORadius:Display", 40.0f);
+SettingT<INISettingCollection> bContactShadows("bContactShadows:Display", true);
+SettingT<INISettingCollection> fContactShadowStrength("fContactShadowStrength:Display", 0.5f);
+SettingT<INISettingCollection> fContactShadowLength("fContactShadowLength:Display", 60.0f);
+SettingT<INISettingCollection> fScreenShadowFadeStart("fScreenShadowFadeStart:Display", 3000.0f);
+SettingT<INISettingCollection> fScreenShadowFadeEnd("fScreenShadowFadeEnd:Display", 6000.0f);
+
+static void DrawScreenShadows(NiCamera* apCamera, Sun* apSun)
+{
+    const bool bAO = bScreenAO.uValue.b && fScreenAOStrength.uValue.f > 0.0f;
+    const bool bContact = bContactShadows.uValue.b && fContactShadowStrength.uValue.f > 0.0f && apSun;
+    if (!rhi::g_pActiveDevice || !apCamera || (!bAO && !bContact))
+        return;
+    const NiFrustum& kF = apCamera->GetViewFrustum();
+    if (kF.m_bOrtho || kF.m_fFar <= kF.m_fNear)
+        return;
+    rhi::Device::ScreenShadowParams k = {};
+    k.fLeft = kF.m_fLeft, k.fRight = kF.m_fRight, k.fTop = kF.m_fTop, k.fBottom = kF.m_fBottom;
+    k.fNear = kF.m_fNear, k.fFar = kF.m_fFar;
+    const NiRect<float>& kPort = apCamera->GetViewPort();
+    k.fViewX0 = kPort.m_left, k.fViewX1 = kPort.m_right, k.fViewY0 = 1.0f - kPort.m_top, k.fViewY1 = 1.0f - kPort.m_bottom;
+    k.fAO = bAO ? fScreenAOStrength.uValue.f : 0.0f;
+    k.fAORadius = fScreenAORadius.uValue.f < 1.0f ? 1.0f : fScreenAORadius.uValue.f;
+    k.fContactLength = fContactShadowLength.uValue.f < 1.0f ? 1.0f : fContactShadowLength.uValue.f;
+    k.fFadeStart = fScreenShadowFadeStart.uValue.f;
+    k.fFadeEnd = fScreenShadowFadeEnd.uValue.f > k.fFadeStart + 1.0f ? fScreenShadowFadeEnd.uValue.f : k.fFadeStart + 1.0f;
+    if (bContact)
+    {
+        // towards the sun, as its billboard sits around the camera; none at night
+        NiAVObject* pNode = (NiAVObject*)apSun->GetSunBaseNode();
+        NiDirectionalLight* pLight = apSun->GetSunLight();
+        if (pNode && pLight)
+        {
+            NiPoint3 kTo = pNode->GetWorldTranslate() - apCamera->GetWorldLocation();
+            float fLen = sqrtf(kTo.x * kTo.x + kTo.y * kTo.y + kTo.z * kTo.z);
+            if (fLen > 1e-3f)
+            {
+                kTo = kTo * (1.0f / fLen);
+                const NiColor& kC = pLight->GetDiffuseColor();
+                float fLight = 0.3f * kC.r + 0.6f * kC.g + 0.1f * kC.b;
+                float fUp = kTo.z <= 0.0f ? 0.0f : (kTo.z >= 0.1f ? 1.0f : kTo.z / 0.1f);
+                float fSun = fLight * fUp;
+                k.fSun = fContactShadowStrength.uValue.f * (fSun > 1.0f ? 1.0f : fSun);
+                NiPoint3 kR = apCamera->GetWorldRightVector(), kU = apCamera->GetWorldUpVector(),
+                         kD = apCamera->GetWorldDirection();
+                k.afSunView[0] = kTo.Dot(kR);
+                k.afSunView[1] = kTo.Dot(kU);
+                k.afSunView[2] = kTo.Dot(kD);
+            }
+        }
+    }
+    if (k.fAO <= 0.0f && k.fSun <= 0.0f)
+        return;
+    rhi::Surface* pColor = 0;
+    rhi::Surface* pDepth = 0;
+    if (SUCCEEDED(rhi::g_pActiveDevice->GetRenderTarget(0, &pColor)) && pColor &&
+        SUCCEEDED(rhi::g_pActiveDevice->GetDepthStencilSurface(&pDepth)) && pDepth)
+        rhi::g_pActiveDevice->ScreenShadows(pColor, pDepth, k);
+    if (pColor)
+        pColor->Release();
+    if (pDepth)
+        pDepth->Release();
+}
+#endif
+
 // Renders the world into a fresh texture, narrowing the camera port to the part of the texture the screen covers,
 // and shows the texture on the map geometry.
 // Name src: OR PDB.
@@ -3660,7 +3731,10 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
         RenderThreadRelease();
     }
     if (!apDestination)
+    {
         grasslod::Draw(pSceneCamera);  // distant grass, at the end of the world pass, before the first person arms
+        DrawScreenShadows(pSceneCamera, pSun);   // the depth buffer still holds the world
+    }
 #endif
     if (pSun)
         pSun->CalculateSunGlare(1);

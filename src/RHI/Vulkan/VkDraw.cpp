@@ -447,6 +447,7 @@ void VulkanDevice::DestroyDrawResources()
     }
     m_kFFShaders.clear();
     FsrDestroy();
+    SsDestroy();
     m_kDummy2D.Destroy();
     m_kDummyCube.Destroy();
     m_kDummy3D.Destroy();
