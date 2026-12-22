@@ -680,6 +680,27 @@ bool TryGetReference(TESObjectREFR* refr)
 #endif
 }
 
+// The object of a game event (the weapon of OnHitWith, the attacker of OnHit...) can be stale too: a form the form list
+// no longer knows is passed on as none, so a handler's ref argument never reads freed memory.
+static bool TryGetForm(TESForm* form)
+{
+#ifdef _WIN32
+	bool bIsForm = false;
+	__try
+	{
+		bIsForm = form && LookupFormByID(form->GetFormID()) == form;
+	}
+	__except(EXCEPTION_EXECUTE_HANDLER)
+	{
+		bIsForm = false;
+	}
+	return bIsForm;
+#else
+	UInt32 id = 0;
+	return form && ReadFormID((const TESObjectREFR*)form, id) && id && LookupFormByID(id) == form;
+#endif
+}
+
 static bool IsHighProcessActor(Actor* actor)
 {
 	return actor && dynamic_cast<HighProcess*>(actor->GetCurrentAIProcess()) != NULL;
@@ -690,6 +711,8 @@ void __stdcall HandleGameEvent(UInt32 eventMask, TESObjectREFR* source, TESForm*
 	if (!TryGetReference(source)) {
 		return;
 	}
+	if (object && !TryGetForm(object))
+		object = NULL;
 
 	ScopedLock lock(s_criticalSection);
 
