@@ -626,13 +626,16 @@ static void DrawSetting(const Page& akPage, const Setting& akSetting)
 // ---------------------------------------------------------------------------------------------------------------------
 // Distant grass: glodbake, next to the launcher, makes the maps from what the game would load.
 
-static struct
+// A program run in the background, its last lines kept to show.
+struct Job
 {
     std::atomic<bool> bRunning{false};
     std::mutex kLock;
     std::string kOutput;  // its last lines
     int iResult = -2;  // -2 never run, -1 could not start
-} s_bake;
+};
+static Job s_bake;
+static Job s_update;
 
 static std::string Quoted(const std::string& ak)
 {
@@ -642,43 +645,85 @@ static std::string Quoted(const std::string& ak)
     return k + "'";
 }
 
-static fs::path BakerPath()
+static fs::path SelfFolder()
 {
     std::error_code e;
     fs::path kSelf = fs::read_symlink("/proc/self/exe", e);
-    return e ? fs::path("glodbake") : kSelf.parent_path() / "glodbake";
+    return e ? fs::path() : kSelf.parent_path();
 }
 
-static void StartBake()
+static fs::path BakerPath()
 {
-    if (s_bake.bRunning.exchange(true))
+    fs::path k = SelfFolder();
+    return k.empty() ? fs::path("glodbake") : k / "glodbake";
+}
+
+static void RunJob(Job& arJob, const std::string& akCommand)
+{
+    if (arJob.bRunning.exchange(true))
         return;
-    std::string kCommand = Quoted(BakerPath().string()) + " --data " + Quoted((g.kGameFolder / "Data").string());
-    if (UsesMods())
-        kCommand += " --mo2 " + Quoted(g.kSetup.kFolder.string()) + " --profile " + Quoted(g.kProfile);
-    kCommand += " </dev/null 2>&1";
     {
-        std::lock_guard<std::mutex> kGuard(s_bake.kLock);
-        s_bake.kOutput.clear();
-        s_bake.iResult = -2;
+        std::lock_guard<std::mutex> kGuard(arJob.kLock);
+        arJob.kOutput.clear();
+        arJob.iResult = -2;
     }
-    std::thread([kCommand] {
+    Job* pJob = &arJob;
+    std::string kCommand = "(" + akCommand + ") </dev/null 2>&1";  // the whole chain's errors too
+    std::thread([pJob, kCommand] {
         FILE* p = popen(kCommand.c_str(), "r");
         char ac[512];
         while (p && fgets(ac, sizeof(ac), p))
         {
-            std::lock_guard<std::mutex> kGuard(s_bake.kLock);
-            s_bake.kOutput += ac;
-            if (s_bake.kOutput.size() > 6000)
-                s_bake.kOutput.erase(0, s_bake.kOutput.find('\n', s_bake.kOutput.size() - 4000) + 1);
+            std::lock_guard<std::mutex> kGuard(pJob->kLock);
+            pJob->kOutput += ac;
+            if (pJob->kOutput.size() > 6000)
+                pJob->kOutput.erase(0, pJob->kOutput.find('\n', pJob->kOutput.size() - 4000) + 1);
         }
         int iStatus = p ? pclose(p) : -1;
         {
-            std::lock_guard<std::mutex> kGuard(s_bake.kLock);
-            s_bake.iResult = iStatus == -1 ? -1 : WIFEXITED(iStatus) ? WEXITSTATUS(iStatus) : -1;
+            std::lock_guard<std::mutex> kGuard(pJob->kLock);
+            pJob->iResult = iStatus == -1 ? -1 : WIFEXITED(iStatus) ? WEXITSTATUS(iStatus) : -1;
         }
-        s_bake.bRunning = false;
+        pJob->bRunning = false;
     }).detach();
+}
+
+// The job's result line (when it has ended) and its output. Returns its result, -2 while it runs or before.
+static int DrawJob(Job& arJob, const char* apId, const char* apDone, const char* apNotStarted)
+{
+    const bool bRunning = arJob.bRunning;
+    std::string kOutput;
+    int iResult;
+    {
+        std::lock_guard<std::mutex> kGuard(arJob.kLock);
+        kOutput = arJob.kOutput;
+        iResult = arJob.iResult;
+    }
+    if (!bRunning && iResult != -2)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, iResult == 0 ? ImGui::GetColorU32(ImGuiCol_Text) : kBlood);
+        ImGui::TextWrapped("%s", iResult == 0    ? apDone
+                                 : iResult == -1 ? apNotStarted
+                                                 : "It stopped with an error; see below.");
+        ImGui::PopStyleColor();
+    }
+    if (!kOutput.empty())
+    {
+        ImGui::BeginChild(apId, ImVec2(0, Px(160)), true, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::TextUnformatted(kOutput.c_str());
+        if (bRunning)
+            ImGui::SetScrollHereY(1.0f);
+        ImGui::EndChild();
+    }
+    return bRunning ? -2 : iResult;
+}
+
+static void StartBake()
+{
+    std::string kCommand = Quoted(BakerPath().string()) + " --data " + Quoted((g.kGameFolder / "Data").string());
+    if (UsesMods())
+        kCommand += " --mo2 " + Quoted(g.kSetup.kFolder.string()) + " --profile " + Quoted(g.kProfile);
+    RunJob(s_bake, kCommand);
 }
 
 static void DrawBake()
@@ -698,29 +743,7 @@ static void DrawBake()
     if (!bHave)
         ImGui::TextWrapped(
             "glodbake is missing next to the launcher. It is built with the game when zlib is installed.");
-    std::string kOutput;
-    int iResult;
-    {
-        std::lock_guard<std::mutex> kGuard(s_bake.kLock);
-        kOutput = s_bake.kOutput;
-        iResult = s_bake.iResult;
-    }
-    if (!bRunning && iResult != -2)
-    {
-        ImGui::PushStyleColor(ImGuiCol_Text, iResult == 0 ? ImGui::GetColorU32(ImGuiCol_Text) : kBlood);
-        ImGui::TextWrapped("%s", iResult == 0    ? "Done. Start the game to see it."
-                                 : iResult == -1 ? "glodbake could not be started."
-                                                 : "It stopped with an error; see below.");
-        ImGui::PopStyleColor();
-    }
-    if (!kOutput.empty())
-    {
-        ImGui::BeginChild("bake", ImVec2(0, Px(160)), true, ImGuiWindowFlags_HorizontalScrollbar);
-        ImGui::TextUnformatted(kOutput.c_str());
-        if (bRunning)
-            ImGui::SetScrollHereY(1.0f);
-        ImGui::EndChild();
-    }
+    DrawJob(s_bake, "bake", "Done. Start the game to see it.", "glodbake could not be started.");
     EndGroup("Grass maps");
 }
 
@@ -766,6 +789,70 @@ static void DrawSettingsPage(const Page& akPage)
         ImGui::Dummy(ImVec2(0, Px(6)));
         DrawBake();
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Updating: the launcher and game built from a git checkout get the latest changes and are built again.
+
+// The checkout the launcher was built in: the nearest folder above it with .git and CMakeLists.txt.
+static fs::path SourceFolder()
+{
+    std::error_code e;
+    for (fs::path k = SelfFolder(); !k.empty() && k != k.root_path(); k = k.parent_path())
+        if (fs::exists(k / ".git", e) && fs::exists(k / "CMakeLists.txt", e))
+            return k;
+    return fs::path();
+}
+
+static std::string CurrentVersion(const fs::path& akSource)
+{
+    std::string k;
+    FILE* p = popen(
+        ("git -C " + Quoted(akSource.string()) + " log -1 --format='%h  %cd  %s' --date=short 2>/dev/null").c_str(),
+        "r");
+    char ac[256];
+    if (p && fgets(ac, sizeof(ac), p))
+        k = ac;
+    if (p)
+        pclose(p);
+    while (!k.empty() && (k.back() == '\n' || k.back() == '\r'))
+        k.pop_back();
+    return k;
+}
+
+static void DrawUpdate()
+{
+    static const fs::path s_kSource = SourceFolder();
+    static std::string s_kVersion = s_kSource.empty() ? std::string() : CurrentVersion(s_kSource);
+    if (s_kSource.empty())
+        return;
+    BeginGroup("Updates");
+    ImGui::TextWrapped("This version: %s", s_kVersion.empty() ? "unknown" : s_kVersion.c_str());
+    const bool bRunning = s_update.bRunning;
+    ImGui::BeginDisabled(bRunning || g.bRunning);
+    if (Button(bRunning ? "Updating..." : "Update"))
+        RunJob(s_update, "cd " + Quoted(s_kSource.string()) + " && echo '== Getting the latest changes' && " +
+                             "git pull --ff-only && echo '== Building' && cmake --build " +
+                             Quoted(SelfFolder().string()) + " && echo '== Done'");
+    ImGui::EndDisabled();
+    if (g.bRunning)
+        ImGui::TextWrapped("Close the game first.");
+    if (DrawJob(s_update, "update", "Updated. Restart the launcher to use the new version.",
+                "git could not be started.") == 0)
+    {
+        static int s_iShownFor = -1;
+        if (s_iShownFor != (int)s_update.kOutput.size())  // once a finished update
+        {
+            s_iShownFor = (int)s_update.kOutput.size();
+            s_kVersion = CurrentVersion(s_kSource);
+        }
+        if (Button("Restart the launcher"))
+        {
+            const std::string kSelf = (SelfFolder() / "idk64-launcher").string();
+            execl(kSelf.c_str(), kSelf.c_str(), (char*)nullptr);
+        }
+    }
+    EndGroup("Updates");
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -925,6 +1012,8 @@ static void DrawStartPage()
         DrawCheck(kCheck);
     DrawCheck(g.kVulkan);
     EndGroup("Ready to play?");
+
+    DrawUpdate();
 
     if (Button("Collect logs"))
     {

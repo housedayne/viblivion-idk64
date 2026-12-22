@@ -39,6 +39,8 @@ game data is included.
 - **Visible weapons:** weapons and a shield on your quick keys that you aren't using show on your body: both hips,
   two spots on the back and a shield on the back, each one optional and adjustable. NPCs carry their best other weapons
   the same way.
+- **Update button:** on the launcher's Start page, when it was built from a git checkout: gets the latest changes,
+  builds the game and launcher again, and restarts the launcher.
 - **Parallax everywhere:** parallax texture packs work without patched meshes. An object gets parallax when the alpha of
   its texture holds a height map; masks, glow maps, skin and hair are left alone.
 - **Distant grass:** grass goes on past the game's own, out to 8 squares of land, from the author's GrassLOD mod. Make
