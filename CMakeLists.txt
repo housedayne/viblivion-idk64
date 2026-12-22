@@ -223,6 +223,8 @@ list(APPEND VIBLIVION_LIBS RHI)
 add_library(imgui STATIC ${TP}/imgui/imgui.cpp ${TP}/imgui/imgui_draw.cpp ${TP}/imgui/imgui_tables.cpp
             ${TP}/imgui/imgui_widgets.cpp)
 target_include_directories(imgui PRIVATE ${TP}/imgui)
+# No ImGui opening links through fork/exec: the game never asks it to, and the Switch has neither.
+target_compile_definitions(imgui PRIVATE IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 list(APPEND VIBLIVION_LIBS imgui)
 
 if(NOT WIN32)

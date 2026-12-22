@@ -68,9 +68,6 @@ jobs:
     if: github.event_name != 'workflow_dispatch' || inputs.windows
     runs-on: windows-2022
     timeout-minutes: 240
-    env:
-      VULKAN_SDK_VERSION: 1.3.296.0
-      VULKAN_SDK_SHA256: acb4ae0786fd3e558f8b3c36cc3eba91638984217ba8a6795ec64d2f9ffd8c4b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,21 +99,16 @@ jobs:
               out = d[:-4].rsplit('-', 1)[0] + '.lib'
               subprocess.run([lib, '/nologo', '/machine:x64', '/def:' + d, '/out:' + out], env=env, check=True)
       - run: python -I toolchain/tools/get_deps.py
-      - id: vksdk
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vksdk
-          key: vulkan-sdk-${{ env.VULKAN_SDK_VERSION }}
+      # LunarG no longer serves the pinned 1.3.296.0 installer at its old address; Chocolatey's package gets the
+      # current SDK from LunarG and checks it. Only shaderc_shared.dll (its C API) is taken.
       - name: shaderc_shared.dll from the Vulkan SDK
         shell: bash
         run: |
-          mkdir -p vksdk
-          exe=vksdk/VulkanSDK-$VULKAN_SDK_VERSION-Installer.exe
-          [ -f "$exe" ] || curl -sSfL -o "$exe" \
-            "https://sdk.lunarg.com/sdk/download/$VULKAN_SDK_VERSION/windows/VulkanSDK-$VULKAN_SDK_VERSION-Installer.exe"
-          echo "$VULKAN_SDK_SHA256  $exe" | sha256sum -c -
+          choco install vulkan-sdk -y --no-progress
+          dll=$(ls -d /c/VulkanSDK/*/Bin/shaderc_shared.dll | sort -V | tail -1)
+          test -f "$dll"
           mkdir -p runtime
-          7z e -y -oruntime "$exe" Bin/shaderc_shared.dll
+          cp "$dll" runtime/
       - name: VC++ runtime for shaderc_shared.dll
         shell: bash
         run: |
