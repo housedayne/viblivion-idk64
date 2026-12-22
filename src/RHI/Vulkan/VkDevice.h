@@ -665,8 +665,8 @@ public:
     HRESULT W_Reset(D3DPRESENT_PARAMETERS* pPresentationParameters);
     HRESULT FsrUpscale(Surface* pSrc, Surface* pDst, float fSharpness) override;
     void W_FsrUpscale(Surface* pSrc, Surface* pDst, float fSharpness);
-    HRESULT ScreenShadows(Surface* pColor, Surface* pDepth, const ScreenShadowParams& k) override;
-    void W_ScreenShadows(Surface* pColor, Surface* pDepth, const ScreenShadowParams& k);
+    HRESULT ScreenShadows(Surface* pColor, Surface* pDepth, Surface* pSunMap, const ScreenShadowParams& k) override;
+    void W_ScreenShadows(Surface* pColor, Surface* pDepth, Surface* pSunMap, const ScreenShadowParams& k);
     void W_BeginEvent(const char* pName);
     void W_EndEvent();
 

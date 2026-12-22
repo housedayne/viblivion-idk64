@@ -305,10 +305,14 @@ public:
         float afSunView[3];
         float fSun;  // contact shadow strength times how much sun there is (0: none)
         float fAO, fAORadius, fContactLength, fFadeStart, fFadeEnd;
+        // sun shadow map (pSunMap, R32F light-space depth): view space -> light clip space (3 rows of 4; x, y -1..1,
+        // depth 0..1), strength (0: none), one texel in UV, depth per world unit
+        float afViewToLight[12];
+        float fSunShadow, fSunTexel, fSunDepthScale;
     };
-    virtual HRESULT ScreenShadows(Surface* pColor, Surface* pDepth, const ScreenShadowParams& k)
+    virtual HRESULT ScreenShadows(Surface* pColor, Surface* pDepth, Surface* pSunMap, const ScreenShadowParams& k)
     {
-        (void)pColor, (void)pDepth, (void)k;
+        (void)pColor, (void)pDepth, (void)pSunMap, (void)k;
         return D3DERR_INVALIDCALL;
     }
 

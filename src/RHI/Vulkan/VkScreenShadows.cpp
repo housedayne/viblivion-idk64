@@ -34,10 +34,12 @@ static const char kSsCommon[] =
     "layout(set = 0, binding = 0) uniform sampler2D depthTex;\n"
     "#endif\n"
     "layout(set = 0, binding = 1) uniform sampler2D aoTex;\n"
+    "layout(set = 0, binding = 2) uniform sampler2D sunTex;\n"
     // ray: left, right - left, bottom, top - bottom; clip: near, far, AO radius, AO strength;
     // sun: direction (view space), contact strength; cs: contact length, fade start, fade end, pixels per unit at 1;
-    // vp: viewport x, y, width, height in pixels; dir: blur step
-    "layout(push_constant) uniform P { vec4 ray, clip, sun, cs, vp, dir; } pc;\n"
+    // vp: viewport x, y, width, height in pixels; dir: blur step; lm0-2: view space -> sun map clip space;
+    // sunp: sun shadow strength, map texel, depth per unit, 0
+    "layout(push_constant) uniform P { vec4 ray, clip, sun, cs, vp, dir, lm0, lm1, lm2, sunp; } pc;\n"
     "layout(location = 0) out vec4 o;\n"
     "float RawDepth(ivec2 p) {\n"
     "    p = clamp(p, ivec2(pc.vp.xy), ivec2(pc.vp.xy + pc.vp.zw) - 1);\n"
@@ -83,7 +85,24 @@ static const char kSsMain[] =
     "            ao = clamp(1.0 - pc.clip.w * occ / 12.0 * 2.0, 0.0, 1.0);\n"
     "        }\n"
     "    }\n"
-    "    if (fade > 0.0 && pc.sun.w > 0.0 && dot(N, pc.sun.xyz) > 0.02) {\n"
+    // the sun shadow map: 3x3 comparisons, a bias growing as the surface turns from the sun, fading at its edge
+    "    float ndl = dot(N, pc.sun.xyz);\n"
+    "    if (pc.sunp.x > 0.0 && ndl > 0.0) {\n"
+    "        vec4 Pv = vec4(P, 1.0);\n"
+    "        vec3 L = vec3(dot(pc.lm0, Pv), dot(pc.lm1, Pv), dot(pc.lm2, Pv));\n"
+    "        vec2 uv = vec2(L.x * 0.5 + 0.5, 0.5 - L.y * 0.5);\n"
+    "        float edge = clamp((1.0 - max(abs(L.x), abs(L.y))) * 10.0, 0.0, 1.0);\n"
+    "        if (edge > 0.0 && L.z > 0.0 && L.z < 1.0) {\n"
+    "            float bias = (4.0 + 0.004 * P.z + 12.0 * (1.0 - ndl)) * pc.sunp.z;\n"
+    "            float lit = 0.0;\n"
+    "            for (int y = -1; y <= 1; ++y)\n"
+    "                for (int x = -1; x <= 1; ++x)\n"
+    "                    lit += L.z - bias > texture(sunTex, uv + vec2(x, y) * pc.sunp.y).r ? 0.0 : 1.0;\n"
+    "            float k = (1.0 - lit / 9.0) * edge * clamp(ndl * 4.0, 0.0, 1.0);\n"
+    "            sh = 1.0 - pc.sunp.x * k;\n"
+    "        }\n"
+    "    }\n"
+    "    if (fade > 0.0 && pc.sun.w > 0.0 && ndl > 0.02) {\n"
     "        float len = pc.cs.x;\n"
     "        for (int i = 0; i < 16; ++i) {\n"
     "            float t = (float(i) + noise) / 16.0;\n"
@@ -94,12 +113,12 @@ static const char kSsMain[] =
     "            float zs = ViewZ(RawDepth(ivec2(pc.vp.xy + uv * pc.vp.zw)));\n"
     "            float dz = R.z - zs;\n"
     "            if (dz > 0.5 + 0.002 * R.z && dz < max(30.0, len * 0.5)) {\n"
-    "                sh = 1.0 - pc.sun.w * (1.0 - t * t);\n"
+    "                sh = min(sh, 1.0 - pc.sun.w * (1.0 - t * t));\n"
     "                break;\n"
     "            }\n"
     "        }\n"
     "    }\n"
-    "    o = vec4(mix(1.0, ao, fade), mix(1.0, sh, fade), 0.0, 1.0);\n"
+    "    o = vec4(mix(1.0, ao, fade), sh, 0.0, 1.0);\n"
     "}\n";
 
 static const char kSsBlur[] =
@@ -169,16 +188,23 @@ bool VulkanDevice::SsInit()
     m_pSs = new SsState();
     SsState& s = *m_pSs;
     s.failed = true;
-    VkDescriptorSetLayoutBinding akBinding[2] = {
+    if (m_kProps.limits.maxPushConstantsSize < 160)
+    {
+        Log("Vulkan: screen-space shadows need 160 bytes of push constants, the device has %u",
+            m_kProps.limits.maxPushConstantsSize);
+        return false;
+    }
+    VkDescriptorSetLayoutBinding akBinding[3] = {
         {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
-        {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}};
+        {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0},
+        {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0}};
     VkDescriptorSetLayoutCreateInfo kSet = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     kSet.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
-    kSet.bindingCount = 2;
+    kSet.bindingCount = 3;
     kSet.pBindings = akBinding;
     if (vkCreateDescriptorSetLayout(m_hDevice, &kSet, 0, &s.set) != VK_SUCCESS)
         return false;
-    VkPushConstantRange kRange = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 96};
+    VkPushConstantRange kRange = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 160};
     VkPipelineLayoutCreateInfo kLayout = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     kLayout.setLayoutCount = 1;
     kLayout.pSetLayouts = &s.set;
@@ -309,10 +335,13 @@ static VkPipeline SsPipeline(VulkanDevice* d, SsState& s, int iStage, bool bMs, 
     return h;
 }
 
-void VulkanDevice::W_ScreenShadows(Surface* pColor, Surface* pDepth, const ScreenShadowParams& k)
+void VulkanDevice::W_ScreenShadows(Surface* pColor, Surface* pDepth, Surface* pSunMap, const ScreenShadowParams& k)
 {
     VkSurfaceObj* c = static_cast<VkSurfaceObj*>(pColor);
     VkSurfaceObj* z = static_cast<VkSurfaceObj*>(pDepth);
+    VkSurfaceObj* m = static_cast<VkSurfaceObj*>(pSunMap);
+    GpuImage* pSun =
+        m && m->m_pStorage->hasImage && m->m_pStorage->img.sampledView && k.fSunShadow > 0.0f ? &m->m_pStorage->img : 0;
     if (!c || !z || !c->m_pStorage->hasImage || !z->m_pStorage->hasImage || !SsInit())
         return;
     GpuImage& ci = c->m_pStorage->img;
@@ -367,7 +396,7 @@ void VulkanDevice::W_ScreenShadows(Surface* pColor, Surface* pDepth, const Scree
     float fVW = (k.fViewX1 - k.fViewX0) * uiW, fVH = (k.fViewY1 - k.fViewY0) * uiH;
     if (fVW < 8.0f || fVH < 8.0f)
         return;
-    float afPc[24] = {k.fLeft,
+    float afPc[40] = {k.fLeft,
                       k.fRight - k.fLeft,
                       k.fBottom,
                       k.fTop - k.fBottom,
@@ -386,15 +415,20 @@ void VulkanDevice::W_ScreenShadows(Surface* pColor, Surface* pDepth, const Scree
                       fX0,
                       fY0,
                       fVW,
-                      fVH,
-                      0.0f,
-                      0.0f,
-                      0.0f,
-                      0.0f};
+                      fVH};
+    memcpy(&afPc[24], k.afViewToLight, sizeof(k.afViewToLight));
+    afPc[36] = pSun ? k.fSunShadow : 0.0f;
+    afPc[37] = k.fSunTexel;
+    afPc[38] = k.fSunDepthScale;
     EndRendering();
     VkCommandBuffer hCmd = MainCmd();
     Transition(hCmd, zi, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     zi.lastUse = zi.lastMainUse = m_uiSerial;
+    if (pSun)
+    {
+        Transition(hCmd, *pSun, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        pSun->lastUse = pSun->lastMainUse = m_uiSerial;
+    }
     auto Pass = [&](VkPipeline hPipe, GpuImage* pSrc, GpuImage& kDst, VkImageView hDstView, float fDirX, float fDirY) {
         if (pSrc)
         {
@@ -419,19 +453,23 @@ void VulkanDevice::W_ScreenShadows(Surface* pColor, Surface* pDepth, const Scree
         VkRect2D kSc = {{(int32_t)fX0, (int32_t)fY0}, {(uint32_t)fVW, (uint32_t)fVH}};
         vkCmdSetViewport(hCmd, 0, 1, &kVp);
         vkCmdSetScissor(hCmd, 0, 1, &kSc);
-        VkDescriptorImageInfo akImage[2] = {
-            {s.sampler, zi.sampledView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-            {s.sampler, pSrc ? pSrc->sampledView : s.ao[1].sampledView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+        // binding 1 is read by the blurs, 2 by the first pass when there is a sun shadow map
+        const bool bSunHere = !pSrc && pSun;
+        VkDescriptorImageInfo akImage[2] = {{s.sampler, zi.sampledView, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+                                            {s.sampler,
+                                             pSrc ? pSrc->sampledView : (bSunHere ? pSun->sampledView : zi.sampledView),
+                                             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
         VkWriteDescriptorSet akWrite[2] = {{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET},
                                            {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}};
         for (int i = 0; i < 2; ++i)
         {
-            akWrite[i].dstBinding = i;
+            akWrite[i].dstBinding = i == 0 ? 0 : (pSrc ? 1 : 2);
             akWrite[i].descriptorCount = 1;
             akWrite[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
             akWrite[i].pImageInfo = &akImage[i];
         }
-        vkCmdPushDescriptorSetKHR(hCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s.layout, 0, pSrc ? 2 : 1, akWrite);
+        vkCmdPushDescriptorSetKHR(hCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s.layout, 0, (pSrc || bSunHere) ? 2 : 1,
+                                  akWrite);
         afPc[20] = fDirX;
         afPc[21] = fDirY;
         vkCmdPushConstants(hCmd, s.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(afPc), afPc);
@@ -450,12 +488,12 @@ void VulkanDevice::W_ScreenShadows(Surface* pColor, Surface* pDepth, const Scree
     m_bKeyStateDirty = m_bDynDirty = true;
 }
 
-HRESULT VulkanDevice::ScreenShadows(Surface* pColor, Surface* pDepth, const ScreenShadowParams& k)
+HRESULT VulkanDevice::ScreenShadows(Surface* pColor, Surface* pDepth, Surface* pSunMap, const ScreenShadowParams& k)
 {
     if (!pColor || !pDepth)
         return D3DERR_INVALIDCALL;
-    CsRef<Surface> kC(pColor), kZ(pDepth);
-    Emit([=]() { W_ScreenShadows(kC.p, kZ.p, k); });
+    CsRef<Surface> kC(pColor), kZ(pDepth), kM(pSunMap);
+    Emit([=]() { W_ScreenShadows(kC.p, kZ.p, kM.p, k); });
     return D3D_OK;
 }
 

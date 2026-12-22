@@ -891,6 +891,12 @@ static std::vector<NiRefObject*> g_kRtParked;
 // The first person geometry culled for the render thread, held until main's next wait: main may drop the last
 // reference to an item while it is still to be lit and drawn.
 static std::vector<NiRefObject*> g_kRtFirstPersonHeld;
+// Sun shadows (SunShadows.cpp): its casters are held the same way, until main's next wait.
+void RtHoldUntilMainWaits(NiRefObject* apObject)
+{
+    apObject->IncRefCount();
+    g_kRtFirstPersonHeld.push_back(apObject);
+}
 // The first person root the render thread hid for the scene cull: shown again on release, before main goes on.
 static NiAVObject* g_pRtFirstPersonRoot;
 // The screenshot keys, read on main before the render thread's Swap: main polls the controls while it runs.
@@ -3317,6 +3323,7 @@ void Main::InitTES(NiNode* pScene)
 
 #ifdef VIBLIVION
 #include "Gamebryo2.0/CORELIBS/NiMain/NiDirectionalLight.h"
+#include "Oblivion/Misc/SunShadows.h"
 // Screen-space ambient occlusion and sun contact shadows (RHI ScreenShadows), drawn over the world before the first
 // person arms and the image space effects.
 SettingT<INISettingCollection> bScreenAO("bScreenAO:Display", true);
@@ -3332,7 +3339,7 @@ static void DrawScreenShadows(NiCamera* apCamera, Sun* apSun)
 {
     const bool bAO = bScreenAO.uValue.b && fScreenAOStrength.uValue.f > 0.0f;
     const bool bContact = bContactShadows.uValue.b && fContactShadowStrength.uValue.f > 0.0f && apSun;
-    if (!rhi::g_pActiveDevice || !apCamera || (!bAO && !bContact))
+    if (!rhi::g_pActiveDevice || !apCamera)
         return;
     const NiFrustum& kF = apCamera->GetViewFrustum();
     if (kF.m_bOrtho || kF.m_fFar <= kF.m_fNear)
@@ -3372,13 +3379,14 @@ static void DrawScreenShadows(NiCamera* apCamera, Sun* apSun)
             }
         }
     }
-    if (k.fAO <= 0.0f && k.fSun <= 0.0f)
+    rhi::Surface* pSunMap = sunshadows::Draw(apCamera, k);   // fills its part of k
+    if (k.fAO <= 0.0f && k.fSun <= 0.0f && !pSunMap)
         return;
     rhi::Surface* pColor = 0;
     rhi::Surface* pDepth = 0;
     if (SUCCEEDED(rhi::g_pActiveDevice->GetRenderTarget(0, &pColor)) && pColor &&
         SUCCEEDED(rhi::g_pActiveDevice->GetDepthStencilSurface(&pDepth)) && pDepth)
-        rhi::g_pActiveDevice->ScreenShadows(pColor, pDepth, k);
+        rhi::g_pActiveDevice->ScreenShadows(pColor, pDepth, pSunMap, k);
     if (pColor)
         pColor->Release();
     if (pDepth)
@@ -3720,6 +3728,8 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
             g_kRtFirstPersonHeld.push_back(&s_pFirstPerson->GetAt(i));
         }
     }
+    if (!apDestination)
+        sunshadows::Collect(pSceneCamera, (NiNode*)pScene, pSun);   // before the cull lets main go on
     NiDrawScene(pSceneCamera, (NiAVObject*)pScene, *pCuller, 0);
 #else
     NiDrawScene(pScene->GetCamera(), (NiAVObject*)pScene, *pCuller, 0);

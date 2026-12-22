@@ -1073,6 +1073,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Oblivion\Misc\SunShadows.cpp"
+				>
+			</File>
+			<File
 				RelativePath="Oblivion\Misc\Main.cpp"
 				>
 			</File>
