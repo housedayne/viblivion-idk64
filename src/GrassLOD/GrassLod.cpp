@@ -73,7 +73,7 @@ struct Settings
     CardParams card;
     bool typeHeights = true;
     float brightness = 0.9f, sunWeight = 1.0f, uprightNormal = 0.25f;
-    float bottomBrightness = 0.65f, topBrightness = 1.25f;
+    float bottomBrightness = 0.65f, topBrightness = 1.25f, translucency = 0.8f;
     float nearStart = 0, fadeLength = 1500.f, fadeOffset = 0.f, farFadeLength = 3000.f;
     int alphaRef = 110;
     bool fog = true;
@@ -107,6 +107,8 @@ static void LoadConfig()
     c.uprightNormal = ini.GetInt("Grass", "bSlopeLighting", 1) ? ini.GetFloat("Grass", "fNormalUpBlend", 0.25f) : 1.f;
     c.bottomBrightness = ini.GetFloat("Grass", "fBottomBrightness", 0.65f);
     c.topBrightness = ini.GetFloat("Grass", "fTopBrightness", 1.25f);
+    // sunlight through the blades when looking towards the sun; without it backlit grass is darker than the ground
+    c.translucency = (std::max)(0.f, (std::min)(2.f, ini.GetFloat("Grass", "fTranslucency", 0.8f)));
     c.nearStart = ini.GetFloat("Grass", "fStartDistance", 0.f);
     c.fadeLength = (std::max)(100.f, ini.GetFloat("Grass", "fFadeLength", 1500.f));
     c.fadeOffset = ini.GetFloat("Grass", "fFadeOffset", 0.f);
@@ -433,7 +435,7 @@ static const DWORD kRenderStates[] = {D3DRS_ZENABLE,         D3DRS_ZWRITEENABLE,
 static const DWORD kSamplerStates[] = {D3DSAMP_ADDRESSU,      D3DSAMP_ADDRESSV,   D3DSAMP_MINFILTER,
                                        D3DSAMP_MAGFILTER,     D3DSAMP_MIPFILTER,  D3DSAMP_MAXMIPLEVEL,
                                        D3DSAMP_MIPMAPLODBIAS, D3DSAMP_SRGBTEXTURE};
-static const UINT kVSConstants = 13;
+static const UINT kVSConstants = 14;
 
 int Renderer::Draw(const float vp[4][4], const Frame& f, const float cam[3], const std::vector<DrawCell>& cells)
 {
@@ -518,6 +520,7 @@ int Renderer::Draw(const float vp[4][4], const Frame& f, const float cam[3], con
     set(10, 0, 1, 2, 3);
     set(11, f.fogStart, 1.f / fogLen, f.fog ? 1.f : 0.f, 0);
     set(12, 0.000173f, 0.000127f, 0.25f, 0.5f);   // the wind's phase changes over about 6000 units
+    set(13, -s_cfg.translucency, 0, 0, 0);
     d->SetVertexShaderConstantF(0, &c[0][0], kVSConstants);
     const float fogColor[4] = {f.fogColor[0], f.fogColor[1], f.fogColor[2], 1.f};
     d->SetPixelShaderConstantF(0, fogColor, 1);

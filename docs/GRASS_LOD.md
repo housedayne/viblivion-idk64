@@ -20,6 +20,8 @@ Make them again after you change mods that edit the land or grass. Maps made by 
 - The launcher's switch is `[Grass] bGrassLOD` in Oblivion.ini.
 - Everything else is in `Data\OBSE\Plugins\GrassLOD.ini`, as in the mod: reach, density, card size, colours, light,
   fade, fog and wind. Without that file it uses the mod's defaults.
+- One setting the mod doesn't have: `[Grass] fTranslucency` (default 0.8, 0 to turn off) lets sunlight through the
+  blades when you look towards the sun, so backlit distant grass isn't darker than the ground around it.
 - In the game, **Shift+F9** turns it on and off and **Shift+F5** reloads the ini and the map.
 - `Data\OBSE\Plugins\GrassLOD.log` says which map was loaded and when the first grass was drawn.
 

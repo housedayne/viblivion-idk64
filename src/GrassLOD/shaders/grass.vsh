@@ -16,6 +16,7 @@
 ;   c10    0, 1, 2, 3
 ;   c11    fog start, 1/fog length, fog on (0/1), 0
 ;   c12    wind phase per unit x, per unit y, 0.25, 0.5
+;   c13    -translucency (x): sunlight through the blades when looking towards the sun
 vs_2_0
 dcl_texcoord0 v0
 dcl_normal v1
@@ -94,6 +95,14 @@ mul r5.xyz, r5, r5.w
 dp3 r6.x, r5, c6
 max r6.x, r6.x, c10.x
 mad r6.xyz, c7, r6.x, c8
+
+; Backlit grass glows: sunlight comes through the blades when the camera
+; looks towards the sun (the sun's horizontal direction against the card's).
+mul r11.xy, r0.xy, c6.xy
+add r11.x, r11.x, r11.y
+mul r11.x, r11.x, c13.x
+max r11.x, r11.x, c10.x
+mad r6.xyz, c7, r11.x, r6
 mul r6.xyz, r6, v2
 add r7.x, c8.w, -c7.w
 mad r7.x, r7.x, v3.y, c7.w      ; darker at the bottom, brighter at the top
