@@ -81,8 +81,8 @@ void AddPiece(const std::string& id, const std::string& label, float x0, float y
     if (!s_open || x1 <= x0 || y1 <= y0) return;
     for (Piece& p : s_pieces)
         if (p.id == id) {
-            p.mn = ImVec2(std::min(p.mn.x, x0), (std::min)(p.mn.y, y0));
-            p.mx = ImVec2(std::max(p.mx.x, x1), (std::max)(p.mx.y, y1));
+            p.mn = ImVec2((std::min)(p.mn.x, x0), (std::min)(p.mn.y, y0));
+            p.mx = ImVec2((std::max)(p.mx.x, x1), (std::max)(p.mx.y, y1));
             return;
         }
     s_pieces.push_back(Piece{id, label, ImVec2(x0, y0), ImVec2(x1, y1)});
@@ -410,7 +410,7 @@ void Draw(ImDrawList* dl, float sw, float sh) {
         if (!strong && !hidden) continue;
         const std::string text = hidden ? p.label + " (hidden)" : p.label;
         const ImVec2 size = font->CalcTextSizeA(14 * unit, FLT_MAX, 0, text.c_str());
-        ImVec2 at(std::max(0.0f, (std::min)(sw - size.x - 8 * unit, mn.x)), mn.y - size.y - 4 * unit);
+        ImVec2 at((std::max)(0.0f, (std::min)(sw - size.x - 8 * unit, mn.x)), mn.y - size.y - 4 * unit);
         if (at.y < 0) at.y = mx.y + 2 * unit;
         dl->AddRectFilled(at, ImVec2(at.x + size.x + 8 * unit, at.y + size.y + 2 * unit), IM_COL32(0, 0, 0, 190));
         dl->AddText(font, 14 * unit, ImVec2(at.x + 4 * unit, at.y + unit), color, text.c_str());

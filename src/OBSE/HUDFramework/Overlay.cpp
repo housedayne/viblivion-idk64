@@ -251,8 +251,8 @@ static void Placed(ImDrawList* dl, const std::string& id, const std::string& lab
         ImDrawVert& v = dl->VtxBuffer[i];
         v.pos = ImVec2(v.pos.x * t.scale + t.x, v.pos.y * t.scale + t.y);
         if (hidden) v.col = (v.col & ~IM_COL32_A_MASK) | (v.col >> IM_COL32_A_SHIFT) * 2 / 5 << IM_COL32_A_SHIFT;
-        mn = ImVec2(std::min(mn.x, v.pos.x), (std::min)(mn.y, v.pos.y));
-        mx = ImVec2(std::max(mx.x, v.pos.x), (std::max)(mx.y, v.pos.y));
+        mn = ImVec2((std::min)(mn.x, v.pos.x), (std::min)(mn.y, v.pos.y));
+        mx = ImVec2((std::max)(mx.x, v.pos.x), (std::max)(mx.y, v.pos.y));
     }
     if (editing) editor::AddPiece(id, label, mn.x, mn.y, mx.x, mx.y);
 }

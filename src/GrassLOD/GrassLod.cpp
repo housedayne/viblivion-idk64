@@ -488,7 +488,7 @@ int Renderer::Draw(const float vp[4][4], const Frame& f, const float cam[3], con
     d->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
     d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
     d->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
-    d->SetRenderState(D3DRS_ALPHAREF, DWORD(std::max(1, (std::min)(254, s_cfg.alphaRef))));
+    d->SetRenderState(D3DRS_ALPHAREF, DWORD((std::max)(1, (std::min)(254, s_cfg.alphaRef))));
     d->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
     d->SetRenderState(D3DRS_STENCILENABLE, FALSE);
     d->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);

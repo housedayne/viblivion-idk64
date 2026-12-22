@@ -117,7 +117,7 @@ float U(uint32_t h) { return (h & 0xFFFFFF) / float(0x1000000); }
 
 uint32_t Pack(float r, float g, float b)
 {
-    auto c = [](float v) { return uint32_t(std::max(0.f, (std::min)(255.f, v * 255.f + 0.5f))); };
+    auto c = [](float v) { return uint32_t((std::max)(0.f, (std::min)(255.f, v * 255.f + 0.5f))); };
     return 0xFF000000u | (c(r) << 16) | (c(g) << 8) | c(b);
 }
 }  // namespace
@@ -212,7 +212,7 @@ void BuildCell(const CellBlock& cell, int cellX, int cellY, const std::vector<Ty
                 n[2] = 0.3f;
             }
             auto b8 = [](float v) {
-                return uint32_t(std::max(0.f, (std::min)(255.f, (v * 0.5f + 0.5f) * 255.f + 0.5f)));
+                return uint32_t((std::max)(0.f, (std::min)(255.f, (v * 0.5f + 0.5f) * 255.f + 0.5f)));
             };
             uint32_t key = 1 + Hash(h0, 21, 22) % 254;  // fade threshold, never 0 or 255
             uint32_t normalKey = (key << 24) | (b8(n[0]) << 16) | (b8(n[1]) << 8) | b8(n[2]);
@@ -307,11 +307,11 @@ void MakeGrassTexture(int W, int H, uint32_t seed, GrassTexture& tex)
         float boost = 1.f + 0.35f * level;  // keep thin blades from vanishing under alpha test
         for (size_t i = 0; i < size_t(w) * hgt; ++i)
         {
-            uint8_t v = uint8_t(std::min(255.f, c[i] * 255.f));
+            uint8_t v = uint8_t((std::min)(255.f, c[i] * 255.f));
             px[i * 4 + 0] = v;  // B
             px[i * 4 + 1] = v;  // G
             px[i * 4 + 2] = v;  // R
-            px[i * 4 + 3] = uint8_t(std::min(255.f, a[i] * boost * 255.f));
+            px[i * 4 + 3] = uint8_t((std::min)(255.f, a[i] * boost * 255.f));
         }
         tex.levels.push_back(std::move(px));
         if (w == 1 && hgt == 1)

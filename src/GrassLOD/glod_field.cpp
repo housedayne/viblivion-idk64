@@ -191,7 +191,7 @@ void GrassField::Update(const GrassMap& map, GpuCells& gpu, int px, int py, floa
     for (auto it = cells.begin(); it != cells.end();)
     {
         int x = int(int32_t(it->first >> 32)), y = int(int32_t(it->first & 0xFFFFFFFFu));
-        if (std::max(std::abs(x - px), std::abs(y - py)) > D + 1)
+        if ((std::max)(std::abs(x - px), std::abs(y - py)) > D + 1)
         {
             Free(gpu, it->second);
             it = cells.erase(it);
@@ -253,7 +253,7 @@ bool GrassField::Accept(GpuCells& gpu, const BuildResult& r)
     stats.pending = uint32_t(pending.size());
     // Still wanted at this LOD?
     int dx = r.cell.x - pcx, dy = r.cell.y - pcy;
-    if (std::max(std::abs(dx), std::abs(dy)) > settings.maxDistanceCells + 1 || WantedLod(dx, dy) != r.cell.lod)
+    if ((std::max)(std::abs(dx), std::abs(dy)) > settings.maxDistanceCells + 1 || WantedLod(dx, dy) != r.cell.lod)
     {
         ++stats.discarded;
         return false;
