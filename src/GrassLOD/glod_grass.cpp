@@ -180,7 +180,7 @@ void BuildCell(const CellBlock& cell, int cellX, int cellY, const std::vector<Ty
             if (p.referenceHeight > 0 && t && t->modelHeight > 0)
                 typeK = (std::max)(0.5f, (std::min)(2.5f, t->modelHeight / p.referenceHeight));
             float height = p.cardHeight * typeK * sizeK * (1.f + 0.15f * lodLevel);
-            float halfW = 0.5f * p.cardWidth * kBillboardWidth * s * (0.8f + 0.4f * U(Hash(h0, 9, 10)));
+            float halfW = 0.5f * p.cardWidth * kBillboardWidth * s * (0.6f + 0.6f * U(Hash(h0, 9, 10)));
             halfW = (std::max)(1.f, (std::min)(16000.f, halfW));
 
             // Colour: the grass type's texture colour (or the default), tinted
@@ -197,6 +197,16 @@ void BuildCell(const CellBlock& cell, int cellX, int cellY, const std::vector<Ty
                 cr = t->colorR / 255.f * p.typeColorGain;
                 cg = t->colorG / 255.f * p.typeColorGain;
                 cb = t->colorB / 255.f * p.typeColorGain;
+            }
+            // Flowers (a texture more red than green): seen from afar their colour stands out as bands along the
+            // card rows, so it is drawn most of the way towards the default grass colour.
+            const float ft = (std::max)(0.f, (std::min)(1.f, p.flowerTone));
+            if (ft > 0 && cr > cg)
+            {
+                const float k = ft * (std::min)(1.f, (cr - cg) * 4.f);
+                cr += (baseR - cr) * k;
+                cg += (baseG - cg) * k;
+                cb += (baseB - cb) * k;
             }
             uint32_t color = Pack(cr * vr * tint, cg * vg * tint, cb * vb * tint);
 

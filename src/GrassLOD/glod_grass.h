@@ -64,6 +64,7 @@ struct CardParams
     bool useTypeColors = true;     // colour from the grass texture (baked)
     float typeColorGain = 1.0f;
     float landTint = 0.5f;         // how much the landscape vertex colour tints the grass (0..1)
+    float flowerTone = 0.6f;       // how far flower colours (more red than green) are drawn towards the grass colour
     // Per-type height: cardHeight is used for a grass type of referenceHeight;
     // other types scale with their model height. 0 = same height for all.
     float referenceHeight = 0.f;

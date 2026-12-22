@@ -73,7 +73,7 @@ struct Settings
     CardParams card;
     bool typeHeights = true;
     float brightness = 0.9f, sunWeight = 1.0f, uprightNormal = 0.25f;
-    float bottomBrightness = 0.65f, topBrightness = 1.25f, translucency = 0.8f;
+    float bottomBrightness = 0.85f, topBrightness = 1.05f, translucency = 0.25f;
     float nearStart = 0, fadeLength = 1500.f, fadeOffset = 0.f, farFadeLength = 3000.f;
     int alphaRef = 110;
     bool fog = true;
@@ -92,23 +92,24 @@ static void LoadConfig()
     c.field.coarseFrom = (std::max)(1, ini.GetInt("Grass", "iCoarseFromCells", 5));
     c.field.veryCoarseFrom = (std::max)(c.field.coarseFrom + 1, ini.GetInt("Grass", "iVeryCoarseFromCells", 10));
     c.uploadsPerFrame = (std::max)(1, (std::min)(64, ini.GetInt("Grass", "iCellsBuiltPerFrame", 4)));
-    c.card.densityScale = (std::max)(0.05f, ini.GetFloat("Grass", "fDensity", 1.6f));
-    c.card.cardWidth = (std::max)(10.f, ini.GetFloat("Grass", "fCardWidth", 220.f));
+    c.card.densityScale = (std::max)(0.05f, ini.GetFloat("Grass", "fDensity", 1.9f));
+    c.card.cardWidth = (std::max)(10.f, ini.GetFloat("Grass", "fCardWidth", 180.f));
     c.card.cardHeight = (std::max)(5.f, ini.GetFloat("Grass", "fCardHeight", 60.f));
     c.typeHeights = ini.GetInt("Grass", "bTypeHeights", 1) != 0;
     c.card.useTypeColors = ini.GetInt("Grass", "bTextureColors", 1) != 0;
     c.card.typeColorGain = ini.GetFloat("Grass", "fTextureColorGain", 1.0f);
     c.card.landTint = ini.GetFloat("Grass", "fLandscapeTint", 0.5f);
+    c.card.flowerTone = ini.GetFloat("Grass", "fFlowerTone", 0.6f);
     c.card.baseColor = 0xFF000000u | (uint32_t(ini.GetInt("Grass", "iColorR", 110) & 255) << 16) |
                        (uint32_t(ini.GetInt("Grass", "iColorG", 140) & 255) << 8) |
                        uint32_t(ini.GetInt("Grass", "iColorB", 60) & 255);
     c.brightness = ini.GetFloat("Grass", "fBrightness", 0.9f);
     c.sunWeight = ini.GetFloat("Grass", "fSunWeight", 1.0f);
     c.uprightNormal = ini.GetInt("Grass", "bSlopeLighting", 1) ? ini.GetFloat("Grass", "fNormalUpBlend", 0.25f) : 1.f;
-    c.bottomBrightness = ini.GetFloat("Grass", "fBottomBrightness", 0.65f);
-    c.topBrightness = ini.GetFloat("Grass", "fTopBrightness", 1.25f);
+    c.bottomBrightness = ini.GetFloat("Grass", "fBottomBrightness", 0.85f);
+    c.topBrightness = ini.GetFloat("Grass", "fTopBrightness", 1.05f);
     // sunlight through the blades when looking towards the sun; without it backlit grass is darker than the ground
-    c.translucency = (std::max)(0.f, (std::min)(2.f, ini.GetFloat("Grass", "fTranslucency", 0.8f)));
+    c.translucency = (std::max)(0.f, (std::min)(2.f, ini.GetFloat("Grass", "fTranslucency", 0.25f)));
     c.nearStart = ini.GetFloat("Grass", "fStartDistance", 0.f);
     c.fadeLength = (std::max)(100.f, ini.GetFloat("Grass", "fFadeLength", 1500.f));
     c.fadeOffset = ini.GetFloat("Grass", "fFadeOffset", 0.f);
