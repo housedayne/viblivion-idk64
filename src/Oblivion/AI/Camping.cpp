@@ -5,6 +5,7 @@
 #include "Oblivion/AI/PlayerCharacter.h"
 #include "Oblivion/Interface/Interface.h"
 #include "Oblivion/Misc/calendar.h"
+#include "BSHavok/bhkNiCollisionObject.h"
 #include "TESShared/ExtraDataList.h"
 #include "TESShared/InventoryChanges.h"
 #include "TESShared/Settings/XINISetting.h"
@@ -26,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <chrono>
 #include <vector>
 
 extern SettingT<INISettingCollection> bSurvival;
@@ -414,6 +416,135 @@ void Say(const char* apText)
     Interface::ShowText(apText, 0, 1, -1.0f);
 }
 
+// ---- Placing: what was put up follows the player's view until it is set down
+
+struct Placing
+{
+    std::vector<std::pair<TESObjectREFR*, float>> kRefs;   // the references and how far each sits above the spot
+    int iKit = -1;          // the item it costs when set down; -1 none (a campfire's firewood is taken at the start)
+    int iWood = 0;          // firewood to take when set down
+    float fDistance = 260.0f, fTurn = 3.1415927f, fRaise = 0.0f;
+    TESObjectCELL* pCell = 0;
+    bool bActive = false;
+};
+Placing s_kPlacing;
+
+void MoveRef(TESObjectREFR* apRef, const NiPoint3& arPos, float afHeading)
+{
+    apRef->SetLocationOnReference(arPos);
+    apRef->SetAngleOnReferenceZ(afHeading);
+    if (NiNode* p3D = (NiNode*)apRef->Get3D())
+    {
+        p3D->SetTranslate(arPos);
+        p3D->SetRotate(apRef->GetOrientation());
+        bhkNiCollisionObject::ResetSim(p3D, true);
+        p3D->Update(0.0f, false);
+    }
+}
+
+void PlaceNow()
+{
+    const NiPoint3& rFeet = pPlayer->GetLocationOnReference();
+    const float fHeading = pPlayer->GetAngleOnReference().z;
+    NiPoint3 kPos(rFeet.x + sinf(fHeading) * s_kPlacing.fDistance, rFeet.y + cosf(fHeading) * s_kPlacing.fDistance,
+                  rFeet.z);
+    float fLand = kPos.z;
+    if (tes && tes->GetLandHeight(kPos, fLand) && fabsf(fLand - kPos.z) < 300.0f)
+        kPos.z = fLand;
+    kPos.z += s_kPlacing.fRaise;
+    for (auto& r : s_kPlacing.kRefs)
+        MoveRef(r.first, NiPoint3(kPos.x, kPos.y, kPos.z + r.second), fHeading + s_kPlacing.fTurn);
+}
+
+void StartPlacing(int aiKit, int aiWood, float afDistance)
+{
+    s_kPlacing.iKit = aiKit;
+    s_kPlacing.iWood = aiWood;
+    s_kPlacing.fDistance = afDistance;
+    s_kPlacing.fTurn = aiWood ? 0.0f : 3.1415927f;
+    s_kPlacing.fRaise = 0.0f;
+    s_kPlacing.pCell = pPlayer->GetParentCell();
+    s_kPlacing.bActive = true;
+    PlaceNow();
+    Say("Look where it should go. Arrows: turn and raise. Page Up/Down: nearer or farther. E: set down. Backspace: "
+        "cancel.");
+}
+
+void StopPlacing(bool abKeep)
+{
+    if (!s_kPlacing.bActive)
+        return;
+    s_kPlacing.bActive = false;
+    if (abKeep)
+    {
+        if (s_kPlacing.iKit >= 0)
+            Take(s_kPlacing.iKit, 1);
+        if (s_kPlacing.iWood)
+            Take(FIREWOOD, s_kPlacing.iWood);
+        Say(s_kPlacing.iWood ? "You build a campfire." : s_kPlacing.iKit == TENT_KIT ? "You pitch your tent."
+                                                                                    : "You lay out your bedroll.");
+    }
+    else
+    {
+        for (auto& r : s_kPlacing.kRefs)
+        {
+            for (size_t i = 0; i < s_kState.kPlaced.size(); ++i)
+                if (s_kState.kPlaced[i].uiID == r.first->GetFormID())
+                {
+                    s_kState.kPlaced.erase(s_kState.kPlaced.begin() + i);
+                    break;
+                }
+            r.first->Disable();
+            r.first->SetDelete(true);
+        }
+    }
+    s_kPlacing.kRefs.clear();
+}
+
+void UpdatePlacing()
+{
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point s_kLast = Clock::now();
+    const Clock::time_point kNow = Clock::now();
+    float fSeconds = std::chrono::duration<float>(kNow - s_kLast).count();
+    s_kLast = kNow;
+    if (!s_kPlacing.bActive)
+        return;
+    if (fSeconds > 0.1f)
+        fSeconds = 0.1f;
+    if (pPlayer->GetParentCell() != s_kPlacing.pCell)
+    {
+        StopPlacing(false);
+        return;
+    }
+    if (Interface::GetMenuMode())
+        return;
+    using hfw::game::IsKeyDown;
+    if (IsKeyDown(0xCB))   // left arrow
+        s_kPlacing.fTurn -= 1.6f * fSeconds;
+    if (IsKeyDown(0xCD))   // right arrow
+        s_kPlacing.fTurn += 1.6f * fSeconds;
+    if (IsKeyDown(0xC8))   // up arrow
+        s_kPlacing.fRaise += 60.0f * fSeconds;
+    if (IsKeyDown(0xD0))   // down arrow
+        s_kPlacing.fRaise -= 60.0f * fSeconds;
+    if (IsKeyDown(0xC9))   // page up
+        s_kPlacing.fDistance += 200.0f * fSeconds;
+    if (IsKeyDown(0xD1))   // page down
+        s_kPlacing.fDistance -= 200.0f * fSeconds;
+    s_kPlacing.fRaise = s_kPlacing.fRaise < -200.0f ? -200.0f : (s_kPlacing.fRaise > 200.0f ? 200.0f : s_kPlacing.fRaise);
+    s_kPlacing.fDistance = s_kPlacing.fDistance < 80.0f ? 80.0f : (s_kPlacing.fDistance > 800.0f ? 800.0f : s_kPlacing.fDistance);
+    PlaceNow();
+    static bool s_bSet = false, s_bCancel = false;
+    const bool bSet = IsKeyDown(0x12), bCancel = IsKeyDown(0x0E);   // E, Backspace
+    if (bSet && !s_bSet)
+        StopPlacing(true);
+    else if (bCancel && !s_bCancel)
+        StopPlacing(false);
+    s_bSet = bSet;
+    s_bCancel = bCancel;
+}
+
 enum Choice
 {
     CHOICE_GATHER,
@@ -482,12 +613,12 @@ void HandleChoice(int aiChoice)
             Say("Campfires aren't available in your game data.");
         else if (Count(FIREWOOD) < kWoodForFire)
             Say("You need more firewood.");
-        else if (PutUp(PLACED_FIRE, 120.0f, 0.0f))
+        else if (TESObjectREFR* pFlame = PutUp(PLACED_FIRE, 150.0f, 0.0f))
         {
-            if (s_pFireLogs)
-                PutUpBase(s_pFireLogs, PLACED_FIRE, 120.0f, 0.0f, -4.0f);
-            Take(FIREWOOD, kWoodForFire);
-            Say("You build a campfire.");
+            s_kPlacing.kRefs = {{pFlame, 0.0f}};
+            if (TESObjectREFR* pLogs = s_pFireLogs ? PutUpBase(s_pFireLogs, PLACED_FIRE, 150.0f, 0.0f, -4.0f) : 0)
+                s_kPlacing.kRefs.push_back({pLogs, -4.0f});
+            StartPlacing(-1, kWoodForFire, 150.0f);
         }
         return;
     case CHOICE_TENT:
@@ -495,11 +626,12 @@ void HandleChoice(int aiChoice)
         {
             if (!s_apWorld[PLACED_TENT] || !s_apWorld[PLACED_BEDROLL])
                 Say("Tents aren't available in your game data.");
-            else if (PutUp(PLACED_TENT, 220.0f, 3.1415927f))
+            else if (TESObjectREFR* pTent = PutUp(PLACED_TENT, 260.0f, 3.1415927f))
             {
-                PutUp(PLACED_BEDROLL, 220.0f, 3.1415927f);   // a tent comes with somewhere to sleep
-                Take(TENT_KIT, 1);
-                Say("You pitch your tent.");
+                s_kPlacing.kRefs = {{pTent, 0.0f}};
+                if (TESObjectREFR* pBed = PutUp(PLACED_BEDROLL, 260.0f, 3.1415927f))   // somewhere to sleep in it
+                    s_kPlacing.kRefs.push_back({pBed, 0.0f});
+                StartPlacing(TENT_KIT, 0, 260.0f);
             }
         }
         else if (Count(FIREWOOD) < kWoodForTent || CountPelts(0) < kPeltsForTent)
@@ -517,10 +649,10 @@ void HandleChoice(int aiChoice)
         {
             if (!s_apWorld[PLACED_BEDROLL])
                 Say("Bedrolls aren't available in your game data.");
-            else if (PutUp(PLACED_BEDROLL, 120.0f, 3.1415927f))
+            else if (TESObjectREFR* pBed = PutUp(PLACED_BEDROLL, 150.0f, 3.1415927f))
             {
-                Take(BEDROLL_KIT, 1);
-                Say("You lay out your bedroll.");
+                s_kPlacing.kRefs = {{pBed, 0.0f}};
+                StartPlacing(BEDROLL_KIT, 0, 150.0f);
             }
         }
         else if (CountPelts(0) < kPeltsForBedroll)
@@ -568,6 +700,7 @@ void HandleChoice(int aiChoice)
 
 void camping::Update()
 {
+    UpdatePlacing();
     if (s_iChoice >= 0)
     {
         const int iChoice = s_iChoice;
@@ -579,7 +712,17 @@ void camping::Update()
     const bool bPressed = bDown && !s_bWasDown;
     s_bWasDown = bDown;
     if (bPressed && !Interface::GetMenuMode())
-        OpenMenu();
+    {
+        if (s_kPlacing.bActive)
+            StopPlacing(false);   // the camp key cancels too
+        else
+            OpenMenu();
+    }
+}
+
+bool camping::IsPlacing()
+{
+    return s_kPlacing.bActive;
 }
 
 float camping::RestFactor()
@@ -711,6 +854,7 @@ void camping::Load(OBSESerializationInterface* apIntfc, UInt32 auiLength)
 
 void camping::Reset()
 {
+    s_kPlacing = Placing();
     s_kState = State();
     s_iChoice = -1;
 }

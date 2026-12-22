@@ -373,7 +373,7 @@ void UpdateWater()
                        hfw::game::IsKeyDown((uint16_t)iSurvivalDrinkKey.uValue.i);
     const bool bPressed = bDown && !s_bWasDown;
     s_bWasDown = bDown;
-    if (!bPressed || Interface::GetMenuMode() || Interface::GetActivateREFR() || !AtWater())
+    if (!bPressed || camping::IsPlacing() || Interface::GetMenuMode() || Interface::GetActivateREFR() || !AtWater())
         return;
     const bool bShift = hfw::game::IsKeyDown(0x2A) || hfw::game::IsKeyDown(0x36);
     DrinkOrFill(bShift);

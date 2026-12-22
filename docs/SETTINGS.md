@@ -126,3 +126,5 @@ Environment variables the port reads, apart from developer-only ones:
   packing up returns kits. bMerchantGear=1: merchants who trade misc items stock them. Sleeping outdoors gives
   fOutdoorRest=0.6 of a bed's rest, fTentRest=0.9 in a tent, and each hour has fAmbushChance=3 percent of something
   coming (a third in a tent, half by a fire), which wakes you. Uses the game's own tent, bedroll and campfire objects.
+  A tent, bedroll or campfire follows your view until set down: arrows turn and raise it, Page Up and Down move it
+  nearer or farther, E sets it down, Backspace or the camp key cancels.

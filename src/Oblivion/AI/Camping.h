@@ -13,6 +13,8 @@ namespace camping
 {
 // Once a frame on the main thread, while survival mode is on.
 void Update();
+// Whether something is being put up (it follows the view; E sets it down).
+bool IsPlacing();
 // How much of a bed's rest an hour of sleep gives where the player sleeps now (1 indoors).
 float RestFactor();
 // A game hour slept: the chance of an attack outdoors. Returns true when the sleep was cut short.
