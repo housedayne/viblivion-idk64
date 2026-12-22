@@ -1,0 +1,632 @@
+#include "Oblivion/AI/Camping.h"
+
+#include "OBSE/HUDFramework/Game.h"
+#include "OBSE/PluginAPI.h"
+#include "Oblivion/AI/PlayerCharacter.h"
+#include "Oblivion/Interface/Interface.h"
+#include "Oblivion/Misc/calendar.h"
+#include "TESShared/ExtraDataList.h"
+#include "TESShared/InventoryChanges.h"
+#include "TESShared/Settings/XINISetting.h"
+#include "TESShared/TESActorBase.h"
+#include "TESShared/TESContainer.h"
+#include "TESShared/TESDataHandler.h"
+#include "TESShared/TESFormDef.h"
+#include "TESShared/TESLevCreature.h"
+#include "TESShared/TESModel.h"
+#include "TESShared/TESObject.h"
+#include "TESShared/TESObjectCELL.h"
+#include "TESShared/TESObjectMISC.h"
+#include "TESShared/TESObjectREFR.h"
+#include "TESShared/TES.h"
+#include "TESShared/TESSaveLoadGame.h"
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string>
+#include <vector>
+
+extern SettingT<INISettingCollection> bSurvival;
+const char* GetEditorID(TESForm* form);   // OBSE/ScriptUtils: a form's editor ID, never null
+SettingT<INISettingCollection> bCamping("bCamping:Survival", true);
+SettingT<INISettingCollection> iCampKey("iCampKey:Survival", 37);   // K
+SettingT<INISettingCollection> fOutdoorRest("fOutdoorRest:Survival", 0.6f);
+SettingT<INISettingCollection> fTentRest("fTentRest:Survival", 0.9f);
+SettingT<INISettingCollection> fAmbushChance("fAmbushChance:Survival", 3.0f);   // percent per hour, no tent or fire
+SettingT<INISettingCollection> bMerchantGear("bMerchantGear:Survival", true);
+
+namespace
+{
+enum Item
+{
+    FIREWOOD,
+    TENT_KIT,
+    BEDROLL_KIT,
+    ITEM_COUNT
+};
+
+enum Placed
+{
+    PLACED_TENT,
+    PLACED_BEDROLL,
+    PLACED_FIRE
+};
+
+struct PlacedRef
+{
+    UInt32 uiID;
+    UInt32 uiKind;
+};
+
+struct State
+{
+    UInt32 auiItem[ITEM_COUNT] = {};   // the items made for camping, kept in the save as created forms
+    std::vector<PlacedRef> kPlaced;    // what the player put up
+    double dLastGather = -100.0;       // game hour of the last firewood gathered
+};
+State s_kState;
+int s_iChoice = -1;   // the camp menu's button, handled next frame
+
+const char* const kaItemName[ITEM_COUNT] = {"Firewood", "Tent Kit", "Bedroll"};
+const int kaItemValue[ITEM_COUNT] = {2, 60, 25};
+const int kWoodForFire = 3, kWoodForTent = 6, kPeltsForTent = 2, kPeltsForBedroll = 2;
+
+std::string Lower(const char* apText)
+{
+    std::string k = apText ? apText : "";
+    for (char& c : k)
+        c = (char)tolower((unsigned char)c);
+    return k;
+}
+
+std::string ModelOf(TESForm* apForm)
+{
+    TESModel* pModel = dynamic_cast<TESModel*>(apForm);
+    return Lower(pModel ? pModel->GetModel() : "");
+}
+
+double GameHours()
+{
+    return (double)appCalendar.GetDaysPassed() * 24.0 + (double)appCalendar.GetHour();
+}
+
+bool IsGameForm(TESObject* apObject)
+{
+    return !apObject->GetDelete() && (apObject->GetFormID() >> 24) != 0xFF;
+}
+
+// A file name in a model path that starts with a word: "...\tent01.nif" has "tent", "...\content.nif" doesn't.
+bool FileStartsWith(const std::string& akModel, const char* apWord)
+{
+    const size_t i = akModel.rfind('\\');
+    const size_t uiStart = i == std::string::npos ? 0 : i + 1;
+    return akModel.compare(uiStart, strlen(apWord), apWord) == 0 && akModel.compare(uiStart, 8, "tentacle") != 0;
+}
+
+// The game's own objects to put up: a tent, a bedroll to sleep on, and a campfire (a light, so it glows).
+TESBoundObject* s_apWorld[3];
+bool s_bWorldFound = false;
+
+void FindWorldObjects()
+{
+    if (s_bWorldFound)
+        return;
+    s_bWorldFound = true;
+    TESBoundObject* pFireStatic = 0;
+    for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p; p = p->GetNext())
+    {
+        if (!IsGameForm(p))
+            continue;
+        const UInt8 eType = p->GetFormType();
+        if (eType != STAT_ID && eType != FURN_ID && eType != LIGH_ID)
+            continue;
+        const std::string kModel = ModelOf(p);
+        if (kModel.empty())
+            continue;
+        if (!s_apWorld[PLACED_TENT] && eType == STAT_ID && FileStartsWith(kModel, "tent"))
+            s_apWorld[PLACED_TENT] = (TESBoundObject*)p;
+        else if (!s_apWorld[PLACED_BEDROLL] && eType == FURN_ID && kModel.find("bedroll") != std::string::npos)
+            s_apWorld[PLACED_BEDROLL] = (TESBoundObject*)p;
+        else if (kModel.find("campfire") != std::string::npos || kModel.find("firepit") != std::string::npos)
+        {
+            if (eType == LIGH_ID && !s_apWorld[PLACED_FIRE])
+                s_apWorld[PLACED_FIRE] = (TESBoundObject*)p;
+            else if (eType == STAT_ID && !pFireStatic)
+                pFireStatic = (TESBoundObject*)p;
+        }
+    }
+    if (!s_apWorld[PLACED_FIRE])
+        s_apWorld[PLACED_FIRE] = pFireStatic;
+}
+
+TESForm* MadeForm(UInt32 auiID, UInt8 aeType)
+{
+    TESForm* pForm = auiID ? TESForm::GetFormByNumericID(auiID) : 0;
+    return pForm && pForm->GetFormType() == aeType ? pForm : 0;
+}
+
+// A camping item: a misc item without a script, given a name, a look and a price.
+TESObjectMISC* MadeItem(int aiItem)
+{
+    if (TESForm* pMade = MadeForm(s_kState.auiItem[aiItem], MISC_ID))
+        return (TESObjectMISC*)pMade;
+    FindWorldObjects();
+    TESObjectMISC* pBase = 0;
+    std::string kLook;
+    for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p; p = p->GetNext())
+    {
+        if (!IsGameForm(p))
+            continue;
+        const std::string kModel = ModelOf(p);
+        if (p->GetFormType() == MISC_ID && !pBase && !((TESObjectMISC*)p)->GetFormScript() &&
+            !(p->GetFormFlags() & TESForm::kFormFlags_QuestItem))
+            pBase = (TESObjectMISC*)p;
+        if (kLook.empty() && aiItem == FIREWOOD && FileStartsWith(kModel, "firewood"))
+            kLook = ((TESModel*)dynamic_cast<TESModel*>(p))->GetModel();
+        if (kLook.empty() && aiItem == TENT_KIT && FileStartsWith(kModel, "sack"))
+            kLook = ((TESModel*)dynamic_cast<TESModel*>(p))->GetModel();
+    }
+    if (kLook.empty() && aiItem != FIREWOOD && s_apWorld[PLACED_BEDROLL])
+        kLook = dynamic_cast<TESModel*>(s_apWorld[PLACED_BEDROLL])->GetModel();
+    if (!pBase)
+        return 0;
+    TESObjectMISC* pItem = (TESObjectMISC*)TESDataHandler::CreateFormOfType(MISC_ID);
+    if (!pItem)
+        return 0;
+    pItem->Copy(pBase);
+    pDataHandler->AddFormToDataHandler(pItem);
+    pSaveLoadGame->AddCreatedBaseObject(pItem);
+    pItem->SetFullName(kaItemName[aiItem]);
+    if (!kLook.empty())
+        pItem->SetModel(kLook.c_str());
+    pItem->SetFormValue(kaItemValue[aiItem]);
+    pItem->SetFormWeight(aiItem == FIREWOOD ? 2.0f : (aiItem == TENT_KIT ? 12.0f : 5.0f));
+    pItem->SetFormFlags(pItem->GetFormFlags() & ~TESForm::kFormFlags_QuestItem);
+    s_kState.auiItem[aiItem] = pItem->GetFormID();
+    return pItem;
+}
+
+InventoryChanges* Inventory(TESObjectREFR* apRef)
+{
+    return apRef->GetExtra() ? apRef->GetExtra()->GetContainerChanges() : 0;
+}
+
+int Count(int aiItem)
+{
+    TESForm* pForm = MadeForm(s_kState.auiItem[aiItem], MISC_ID);
+    InventoryChanges* pInventory = Inventory(pPlayer);
+    return pForm && pInventory ? pInventory->GetObjectCount((TESBoundObject*)pForm) : 0;
+}
+
+void Take(int aiItem, int aiCount)
+{
+    if (TESForm* pForm = MadeForm(s_kState.auiItem[aiItem], MISC_ID))
+        pPlayer->RemoveItem((TESBoundObject*)pForm, 0, aiCount, false, false, 0, 0, 0, true, false);
+}
+
+void Give(int aiItem, int aiCount)
+{
+    if (TESObjectMISC* pItem = MadeItem(aiItem))
+        pPlayer->AddBoundObjectItem(pItem, 0, aiCount);
+}
+
+// Pelts and hides: any ingredient or misc item named so.
+int CountPelts(std::vector<std::pair<TESBoundObject*, int>>* apFound)
+{
+    InventoryChanges* pInventory = Inventory(pPlayer);
+    if (!pInventory)
+        return 0;
+    int iTotal = 0;
+    for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p; p = p->GetNext())
+    {
+        if ((p->GetFormType() != INGR_ID && p->GetFormType() != MISC_ID) || p->GetDelete())
+            continue;
+        TESFullName* pName = dynamic_cast<TESFullName*>(p);
+        const std::string kName = Lower(pName ? pName->GetFullName() : "");
+        if (kName.find("pelt") == std::string::npos && kName.find("hide") == std::string::npos &&
+            kName.find("fur") == std::string::npos)
+            continue;
+        if (kName.find("hidden") != std::string::npos || kName.find("furnish") != std::string::npos)
+            continue;
+        const int n = pInventory->GetObjectCount((TESBoundObject*)p);
+        if (n <= 0)
+            continue;
+        iTotal += n;
+        if (apFound)
+            apFound->push_back({(TESBoundObject*)p, n});
+    }
+    return iTotal;
+}
+
+void TakePelts(int aiCount)
+{
+    std::vector<std::pair<TESBoundObject*, int>> kFound;
+    CountPelts(&kFound);
+    for (auto& r : kFound)
+    {
+        if (aiCount <= 0)
+            break;
+        const int n = r.second < aiCount ? r.second : aiCount;
+        pPlayer->RemoveItem(r.first, 0, n, false, false, 0, 0, 0, true, false);
+        aiCount -= n;
+    }
+}
+
+// A spot on the ground in front of the player, facing back at them.
+TESObjectREFR* PutUp(int aiKind, float afDistance, float afTurn)
+{
+    FindWorldObjects();
+    TESBoundObject* pBase = s_apWorld[aiKind];
+    if (!pBase)
+        return 0;
+    const NiPoint3& rFeet = pPlayer->GetLocationOnReference();
+    const float fHeading = pPlayer->GetAngleOnReference().z;
+    NiPoint3 kPos(rFeet.x + sinf(fHeading) * afDistance, rFeet.y + cosf(fHeading) * afDistance, rFeet.z);
+    float fLand = kPos.z;
+    if (tes && tes->GetLandHeight(kPos, fLand) && fabsf(fLand - kPos.z) < 150.0f)
+        kPos.z = fLand;
+    NiPoint3 kAngle(0.0f, 0.0f, fHeading + afTurn);
+    TESObjectREFR* pRef = pDataHandler->CreateReferenceAtLocation(pBase, kPos, kAngle, pPlayer->GetParentCell(),
+                                                                  pPlayer->GetWorldSpace(), 0);
+    if (pRef)
+        s_kState.kPlaced.push_back({pRef->GetFormID(), (UInt32)aiKind});
+    return pRef;
+}
+
+TESObjectREFR* RefOf(const PlacedRef& arPlaced)
+{
+    return dynamic_cast<TESObjectREFR*>(TESForm::GetFormByNumericID(arPlaced.uiID));
+}
+
+float DistanceTo(TESObjectREFR* apRef)
+{
+    const NiPoint3& a = pPlayer->GetLocationOnReference();
+    const NiPoint3& b = apRef->GetLocationOnReference();
+    return sqrtf((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+}
+
+// The player's own camp things within a distance, of a kind (-1 any).
+TESObjectREFR* NearPlaced(int aiKind, float afRange)
+{
+    for (const PlacedRef& r : s_kState.kPlaced)
+    {
+        TESObjectREFR* pRef = RefOf(r);
+        if (pRef && (aiKind < 0 || (int)r.uiKind == aiKind) && pRef->GetParentCell() == pPlayer->GetParentCell() &&
+            DistanceTo(pRef) < afRange)
+            return pRef;
+    }
+    return 0;
+}
+
+// Any tent or campfire close by counts, the player's own or one already in the world.
+struct NearSearch
+{
+    int iKind;
+    bool bFound;
+};
+
+bool NearWorld(int aiKind, float afRange)
+{
+    if (NearPlaced(aiKind, afRange))
+        return true;
+    FindWorldObjects();
+    NearSearch kSearch = {aiKind, false};
+    pDataHandler->EnumReferencesCloseToRef(pPlayer, afRange, pPlayer->GetLocationOnReference(), afRange,
+                                           [](TESObjectREFR* apRef, intptr_t aiData) -> bool {
+                                               NearSearch* pSearch = (NearSearch*)aiData;
+                                               const std::string kModel = ModelOf(apRef->GetObjectReference());
+                                               if (pSearch->iKind == PLACED_TENT ? FileStartsWith(kModel, "tent")
+                                                                                 : (kModel.find("campfire") != std::string::npos ||
+                                                                                    kModel.find("firepit") != std::string::npos))
+                                                   pSearch->bFound = true;
+                                               return !pSearch->bFound;
+                                           },
+                                           (intptr_t)&kSearch);
+    return kSearch.bFound;
+}
+
+void Say(const char* apText)
+{
+    Interface::ShowText(apText, 0, 1, -1.0f);
+}
+
+enum Choice
+{
+    CHOICE_GATHER,
+    CHOICE_FIRE,
+    CHOICE_TENT,
+    CHOICE_BEDROLL,
+    CHOICE_PACK,
+    CHOICE_CANCEL,
+    CHOICE_COUNT
+};
+
+void OnMenuChoice()
+{
+    s_iChoice = Interface::GetMessageMenuResult();
+}
+
+void OpenMenu()
+{
+    TESObjectCELL* pCell = pPlayer->GetParentCell();
+    if (!pCell || pCell->GetInterior())
+    {
+        Say("You can only make camp outdoors.");
+        return;
+    }
+    const int iWood = Count(FIREWOOD), iPelts = CountPelts(0), iTents = Count(TENT_KIT), iBedrolls = Count(BEDROLL_KIT);
+    char szText[256], szFire[64], szTent[64], szBedroll[64];
+    snprintf(szText, sizeof(szText), "Make camp\n\nFirewood: %d    Pelts and hides: %d\nTent kits: %d    Bedrolls: %d",
+             iWood, iPelts, iTents, iBedrolls);
+    snprintf(szFire, sizeof(szFire), "Build a campfire (%d firewood)", kWoodForFire);
+    if (iTents > 0)
+        snprintf(szTent, sizeof(szTent), "Pitch a tent");
+    else
+        snprintf(szTent, sizeof(szTent), "Make a tent kit (%d firewood, %d pelts)", kWoodForTent, kPeltsForTent);
+    if (iBedrolls > 0)
+        snprintf(szBedroll, sizeof(szBedroll), "Lay out a bedroll");
+    else
+        snprintf(szBedroll, sizeof(szBedroll), "Make a bedroll (%d pelts)", kPeltsForBedroll);
+    s_iChoice = -1;
+    Interface::CreateMessageMenu(szText, OnMenuChoice, 0, "Gather firewood", szFire, szTent, szBedroll, "Pack up camp",
+                                 "Cancel", (const char*)0);
+}
+
+void HandleChoice(int aiChoice)
+{
+    FindWorldObjects();
+    switch (aiChoice)
+    {
+    case CHOICE_GATHER:
+    {
+        const double dNow = GameHours();
+        if (dNow - s_kState.dLastGather < 1.0)
+        {
+            Say("You've gathered the dry wood around here. Try again in an hour.");
+            return;
+        }
+        s_kState.dLastGather = dNow;
+        const int n = 2 + rand() % 3;
+        Give(FIREWOOD, n);
+        char sz[64];
+        snprintf(sz, sizeof(sz), "You gather %d pieces of firewood.", n);
+        Say(sz);
+        return;
+    }
+    case CHOICE_FIRE:
+        if (!s_apWorld[PLACED_FIRE])
+            Say("Campfires aren't available in your game data.");
+        else if (Count(FIREWOOD) < kWoodForFire)
+            Say("You need more firewood.");
+        else if (PutUp(PLACED_FIRE, 120.0f, 0.0f))
+        {
+            Take(FIREWOOD, kWoodForFire);
+            Say("You build a campfire.");
+        }
+        return;
+    case CHOICE_TENT:
+        if (Count(TENT_KIT) > 0)
+        {
+            if (!s_apWorld[PLACED_TENT] || !s_apWorld[PLACED_BEDROLL])
+                Say("Tents aren't available in your game data.");
+            else if (PutUp(PLACED_TENT, 220.0f, 3.1415927f))
+            {
+                PutUp(PLACED_BEDROLL, 220.0f, 3.1415927f);   // a tent comes with somewhere to sleep
+                Take(TENT_KIT, 1);
+                Say("You pitch your tent.");
+            }
+        }
+        else if (Count(FIREWOOD) < kWoodForTent || CountPelts(0) < kPeltsForTent)
+            Say("You need more firewood and pelts to make a tent kit.");
+        else
+        {
+            Take(FIREWOOD, kWoodForTent);
+            TakePelts(kPeltsForTent);
+            Give(TENT_KIT, 1);
+            Say("You make a tent kit.");
+        }
+        return;
+    case CHOICE_BEDROLL:
+        if (Count(BEDROLL_KIT) > 0)
+        {
+            if (!s_apWorld[PLACED_BEDROLL])
+                Say("Bedrolls aren't available in your game data.");
+            else if (PutUp(PLACED_BEDROLL, 120.0f, 3.1415927f))
+            {
+                Take(BEDROLL_KIT, 1);
+                Say("You lay out your bedroll.");
+            }
+        }
+        else if (CountPelts(0) < kPeltsForBedroll)
+            Say("You need more pelts to make a bedroll.");
+        else
+        {
+            TakePelts(kPeltsForBedroll);
+            Give(BEDROLL_KIT, 1);
+            Say("You make a bedroll.");
+        }
+        return;
+    case CHOICE_PACK:
+    {
+        int aiBack[3] = {};
+        for (size_t i = 0; i < s_kState.kPlaced.size();)
+        {
+            TESObjectREFR* pRef = RefOf(s_kState.kPlaced[i]);
+            if (pRef && pRef->GetParentCell() == pPlayer->GetParentCell() && DistanceTo(pRef) > 1500.0f)
+            {
+                ++i;
+                continue;
+            }
+            if (pRef)
+            {
+                ++aiBack[s_kState.kPlaced[i].uiKind];
+                pRef->Disable();
+                pRef->SetDelete(true);
+            }
+            s_kState.kPlaced.erase(s_kState.kPlaced.begin() + i);
+        }
+        // a tent's bedroll goes back in the tent kit
+        const int iBedrolls = aiBack[PLACED_BEDROLL] - aiBack[PLACED_TENT];
+        if (aiBack[PLACED_TENT])
+            Give(TENT_KIT, aiBack[PLACED_TENT]);
+        if (iBedrolls > 0)
+            Give(BEDROLL_KIT, iBedrolls);
+        Say(aiBack[0] + aiBack[1] + aiBack[2] ? "You pack up your camp." : "There's no camp of yours nearby.");
+        return;
+    }
+    default:
+        return;
+    }
+}
+}   // namespace
+
+void camping::Update()
+{
+    if (s_iChoice >= 0)
+    {
+        const int iChoice = s_iChoice;
+        s_iChoice = -1;
+        HandleChoice(iChoice);
+    }
+    static bool s_bWasDown = false;
+    const bool bDown = bCamping.uValue.b && iCampKey.uValue.i > 0 && hfw::game::IsKeyDown((uint16_t)iCampKey.uValue.i);
+    const bool bPressed = bDown && !s_bWasDown;
+    s_bWasDown = bDown;
+    if (bPressed && !Interface::GetMenuMode())
+        OpenMenu();
+}
+
+float camping::RestFactor()
+{
+    TESObjectCELL* pCell = pPlayer->GetParentCell();
+    if (!bCamping.uValue.b || !pCell || pCell->GetInterior())
+        return 1.0f;
+    return NearWorld(PLACED_TENT, 400.0f) ? fTentRest.uValue.f : fOutdoorRest.uValue.f;
+}
+
+bool camping::OnHourSlept()
+{
+    TESObjectCELL* pCell = pPlayer->GetParentCell();
+    if (!bCamping.uValue.b || !pCell || pCell->GetInterior() || fAmbushChance.uValue.f <= 0.0f)
+        return false;
+    float fChance = fAmbushChance.uValue.f;
+    if (NearWorld(PLACED_TENT, 400.0f))
+        fChance /= 3.0f;
+    if (NearWorld(PLACED_FIRE, 600.0f))
+        fChance /= 2.0f;
+    if (rand() % 10000 >= (int)(fChance * 100.0f))
+        return false;
+    // something finds the camp: a creature or bandit from the game's own lists, some way off
+    static std::vector<TESLevCreature*> s_kLists;
+    static bool s_bListed = false;
+    if (!s_bListed)
+    {
+        s_bListed = true;
+        for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p; p = p->GetNext())
+        {
+            if (p->GetFormType() != LVLC_ID || !IsGameForm(p))
+                continue;
+            const std::string kID = Lower(GetEditorID(p));
+            if (kID.find("wilderness") != std::string::npos || kID.find("bandit") != std::string::npos ||
+                kID.find("marauder") != std::string::npos || kID.find("beast") != std::string::npos)
+                s_kLists.push_back((TESLevCreature*)p);
+        }
+    }
+    pPlayer->SetSleeping(1, true);   // wakes after this hour
+    if (!s_kLists.empty())
+    {
+        TESLevCreature* pList = s_kLists[rand() % s_kLists.size()];
+        TESContainer kFound;
+        pList->CalculateCurrentFormList((UInt16)pPlayer->GetLevel(), 1, &kFound);
+        const NiPoint3& rFeet = pPlayer->GetLocationOnReference();
+        const float fAngle = (float)(rand() % 628) / 100.0f;
+        NiPoint3 kPos(rFeet.x + sinf(fAngle) * 900.0f, rFeet.y + cosf(fAngle) * 900.0f, rFeet.z + 50.0f);
+        float fLand = kPos.z;
+        if (tes && tes->GetLandHeight(kPos, fLand))
+            kPos.z = fLand + 20.0f;
+        NiPoint3 kTurn(0.0f, 0.0f, fAngle + 3.1415927f);
+        for (BSSimpleList<ContainerObject*>* p = kFound.GetObjectList(); p && !p->IsEmpty(); p = p->m_pkNext)
+        {
+            ContainerObject* pObject = p->m_item;
+            if (!pObject || !pObject->pObj)
+                continue;
+            TESObjectREFR* pRef = pDataHandler->CreateReferenceAtLocation(
+                pObject->pObj, kPos, kTurn, pPlayer->GetParentCell(), pPlayer->GetWorldSpace(), 0);
+            if (pRef)
+            {
+                pRef->SetTemplateActorBase(pList->GetTemplateActorBase());
+                pRef->SetLeveledCreature(true);
+            }
+        }
+    }
+    Say("Something approaches your camp, and you wake!");
+    return true;
+}
+
+void camping::OnBarter(TESObjectREFR* apMerchant)
+{
+    if (!bSurvival.uValue.b || !bCamping.uValue.b || !bMerchantGear.uValue.b || !apMerchant ||
+        !apMerchant->IsActor())
+        return;
+    TESActorBase* pBase = dynamic_cast<TESActorBase*>(apMerchant->GetObjectReference());
+    TESObjectMISC* apItems[ITEM_COUNT];
+    for (int i = 0; i < ITEM_COUNT; ++i)
+        apItems[i] = MadeItem(i);
+    if (!pBase || !apItems[FIREWOOD] || !pBase->TESAIForm::SellBuysItem(apItems[FIREWOOD]))
+        return;
+    // the goods go in the merchant's chest, which the game restocks now and then; ours come back the next time
+    TESObjectREFR* pChest = apMerchant->GetExtra() ? apMerchant->GetExtra()->GetMerchantContainer() : 0;
+    TESObjectREFR* pTo = pChest ? pChest : apMerchant;
+    InventoryChanges* pInventory = Inventory(pTo);
+    const int kaStock[ITEM_COUNT] = {10, 1, 2};
+    for (int i = 0; i < ITEM_COUNT; ++i)
+    {
+        if (!apItems[i])
+            continue;
+        const int iHas = pInventory ? pInventory->GetObjectCount(apItems[i]) : 0;
+        if (iHas < kaStock[i])
+            pTo->AddBoundObjectItem(apItems[i], 0, kaStock[i] - iHas);
+    }
+}
+
+void camping::Save(OBSESerializationInterface* apIntfc)
+{
+    apIntfc->OpenRecord('IDKC', 1);
+    apIntfc->WriteRecordData(s_kState.auiItem, sizeof(s_kState.auiItem));
+    apIntfc->WriteRecordData(&s_kState.dLastGather, sizeof(s_kState.dLastGather));
+    const UInt32 uiCount = (UInt32)s_kState.kPlaced.size();
+    apIntfc->WriteRecordData(&uiCount, sizeof(uiCount));
+    if (uiCount)
+        apIntfc->WriteRecordData(s_kState.kPlaced.data(), uiCount * sizeof(PlacedRef));
+}
+
+void camping::Load(OBSESerializationInterface* apIntfc, UInt32 auiLength)
+{
+    Reset();
+    const UInt32 uiHead = sizeof(s_kState.auiItem) + sizeof(s_kState.dLastGather) + sizeof(UInt32);
+    if (auiLength < uiHead)
+        return;
+    UInt32 auiItem[ITEM_COUNT];
+    apIntfc->ReadRecordData(auiItem, sizeof(auiItem));
+    apIntfc->ReadRecordData(&s_kState.dLastGather, sizeof(s_kState.dLastGather));
+    UInt32 uiCount = 0;
+    apIntfc->ReadRecordData(&uiCount, sizeof(uiCount));
+    // created forms and references keep their ids through a save; ResolveRefID maps them anyway
+    for (int i = 0; i < ITEM_COUNT; ++i)
+        s_kState.auiItem[i] = auiItem[i] && apIntfc->ResolveRefID(auiItem[i], &auiItem[i]) ? auiItem[i] : 0;
+    for (UInt32 i = 0; i < uiCount && auiLength >= uiHead + (i + 1) * sizeof(PlacedRef); ++i)
+    {
+        PlacedRef kRef;
+        apIntfc->ReadRecordData(&kRef, sizeof(kRef));
+        if (kRef.uiKind <= PLACED_FIRE && apIntfc->ResolveRefID(kRef.uiID, &kRef.uiID))
+            s_kState.kPlaced.push_back(kRef);
+    }
+}
+
+void camping::Reset()
+{
+    s_kState = State();
+    s_iChoice = -1;
+}

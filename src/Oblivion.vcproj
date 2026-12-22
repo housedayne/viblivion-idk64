@@ -2085,6 +2085,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Oblivion\AI\Camping.cpp"
+				>
+			</File>
+			<File
 				RelativePath="Oblivion\AI\Survival.cpp"
 				>
 			</File>

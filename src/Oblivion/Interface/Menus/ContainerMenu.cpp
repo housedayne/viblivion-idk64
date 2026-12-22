@@ -1,5 +1,8 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Menus/ContainerMenu.cpp).
 #ifdef VIBLIVION_OBSE
+#ifdef VIBLIVION
+#include "Oblivion/AI/Camping.h"
+#endif
 #include "OBSE/Hooks_Menu.h"
 #endif
 #include "OblivionVersion.h"
@@ -472,6 +475,10 @@ extern SettingT<GameSettingCollection> sCantUnequipGeneric;
 // FUNCTION PC1.2.1 0x00599EE0 XB1.2.1 0x822FCA98 PC1.2 0x00599E00 PC1.1 0x0058CAB0 PC1.0 0x0058CD10 XB1.0 ?.
 Tile* ContainerMenu::Create(TESObjectREFR* apContainer, bool abBarter, bool abisDialogue, bool abPickpocket)
 {
+#ifdef VIBLIVION
+    if (abBarter)
+        camping::OnBarter(apContainer);   // survival mode: merchants stock camping gear
+#endif
     if (apContainer)
     {
         TESSound* psound;

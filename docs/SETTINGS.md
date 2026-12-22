@@ -121,3 +121,8 @@ Environment variables the port reads, apart from developer-only ones:
 - [Survival] bWater=1: drink from water you stand in or look at within reach, with iDrinkKey=18 (E) when nothing is under
   the crosshair; not thirsty with empty bottles, or with Shift, fills them as Bottles of Water instead. bBottles=1:
   bottled drinks leave an Empty Bottle. Both items are made in the save the first time they're needed.
+- [Survival] bCamping=1: the camp key iCampKey=37 (K) opens a camp menu outdoors. Firewood is gathered (2 to 4, once an
+  hour); a campfire takes 3, a tent kit 6 and 2 pelts or hides, a bedroll 2 pelts. Pitched tents come with a bedroll;
+  packing up returns kits. bMerchantGear=1: merchants who trade misc items stock them. Sleeping outdoors gives
+  fOutdoorRest=0.6 of a bed's rest, fTentRest=0.9 in a tent, and each hour has fAmbushChance=3 percent of something
+  coming (a third in a tent, half by a fire), which wakes you. Uses the game's own tent, bedroll and campfire objects.

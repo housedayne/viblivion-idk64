@@ -1,5 +1,7 @@
 #include "Oblivion/AI/Survival.h"
 
+#include "Oblivion/AI/Camping.h"
+
 #include "OBSE/HUDFramework/WidgetManager.h"
 #include "OBSE/PluginAPI.h"
 #include "Oblivion/AI/PlayerCharacter.h"
@@ -21,6 +23,7 @@
 #include "TESShared/TESObjectMISC.h"
 #include "TESShared/TESSaveLoadGame.h"
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -393,6 +396,11 @@ void survival::Update()
     {
         // asleep in a bed: tiredness recovers instead
         const bool bAsleep = pPlayer->IsSleepingorResting() && pPlayer->IsSleeping();
+        // each whole hour slept outdoors may bring something to the camp
+        if (bAsleep)
+            for (double h = floor(dNow - dPassed) + 1.0; h <= dNow; h += 1.0)
+                if (camping::OnHourSlept())
+                    break;
         for (int n = 0; n < NEED_COUNT; ++n)
         {
             if (!NeedOn(n))
@@ -400,8 +408,9 @@ void survival::Update()
             float& r = s_kState.afNeed[n];
             if (n == SLEEP && bAsleep)
             {
+                // outdoors a night's sleep rests less, unless in a tent
                 const float fRestHours = fSurvivalSleepRestHours.uValue.f < 1.0f ? 1.0f : fSurvivalSleepRestHours.uValue.f;
-                r += (float)(dPassed * 100.0 / fRestHours);
+                r += (float)(dPassed * 100.0 / fRestHours) * camping::RestFactor();
             }
             else
                 r -= (float)(dPassed * 100.0 / HoursToEmpty(n));
@@ -412,7 +421,10 @@ void survival::Update()
     ApplyPenalties();
     UpdateBars();
     if (bSurvival.uValue.b)
+    {
         UpdateWater();
+        camping::Update();
+    }
 }
 
 void survival::OnConsumed(TESForm* apItem)
@@ -461,6 +473,7 @@ void survival::Save(OBSESerializationInterface* apIntfc)
     apIntfc->WriteRecordData(&s_kState.dLastHours, sizeof(s_kState.dLastHours));
     apIntfc->WriteRecordData(&s_kState.uiEmptyBottle, sizeof(UInt32));   // version 2
     apIntfc->WriteRecordData(&s_kState.uiWaterBottle, sizeof(UInt32));
+    camping::Save(apIntfc);
 }
 
 void survival::Load(OBSESerializationInterface* apIntfc, UInt32 auiLength)
@@ -497,4 +510,5 @@ void survival::Load(OBSESerializationInterface* apIntfc, UInt32 auiLength)
 void survival::Reset()
 {
     s_kState = State();
+    camping::Reset();
 }

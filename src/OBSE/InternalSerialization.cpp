@@ -9,6 +9,7 @@
 #include <string>
 #include "OBSE/Script.h"
 #include "Oblivion/AI/Survival.h"
+#include "Oblivion/AI/Camping.h"
 #include "OBSE/Hooks_Gameplay.h"
 
 void SaveModList(OBSESerializationInterface* obse)
@@ -199,6 +200,9 @@ void Core_LoadCallback(void * reserved)
 			break;
 		case 'IDKS':
 			survival::Load(intfc, length);
+			break;
+		case 'IDKC':
+			camping::Load(intfc, length);
 			break;
 		default:
 			_MESSAGE("Unhandled chunk type in LoadCallback: %d", type);
