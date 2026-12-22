@@ -5,7 +5,7 @@
 
 typedef Setting S;
 
-static const Setting kaPicture[] = {
+static const Setting kaDisplay[] = {
     {"Screen", S::TOGGLE, "Display", "bFull Screen", "Fullscreen", "", 1},
     {"Screen", S::TOGGLE, "Display", "bNativeResolution", "Use the screen's own resolution",
      "Turn off to use the size below.", 1},
@@ -40,9 +40,7 @@ static const Setting kaPicture[] = {
     {"Screen", S::NUMBER, "Display", "fDefaultFOV", "Field of view", "", 75, 55, 110, "%.0f degrees"},
     {"Screen", S::WHOLE, "Display", "iUIScale", "Menu and text size", "", 100, 75, 150, "%d%%"},
 
-    {"Speed", S::WHOLE, "Display", "iSceneScale", "Resolution scale", "Lower is faster and blurrier. Menus stay sharp.",
-     100, 50, 100, "%d%%"},
-    {"Speed",
+    {"Frame rate",
      S::CHOICE,
      "Display",
      "iMaxFPS",
@@ -54,13 +52,19 @@ static const Setting kaPicture[] = {
      nullptr,
      "None|30|60|90|120|144|165|240",
      {0, 30, 60, 90, 120, 144, 165, 240}},
-    {"Speed", S::TOGGLE, "Display", "iPresentInterval", "Vertical sync", "Stops tearing.", 1},
-    {"Speed", S::TOGGLE, "Display", "bAdaptiveResolution", "Lower the resolution when the game slows down", "", 0},
-    {"Speed",
+    {"Frame rate", S::TOGGLE, "Display", "iPresentInterval", "Vertical sync", "Stops screen tearing.", 1},
+    {"Frame rate", S::TOGGLE, "Display", "bShowFPS", "Show the frame rate", "", 0},
+};
+
+static const Setting kaGraphics[] = {
+    {"Resolution", S::WHOLE, "Display", "iSceneScale", "Resolution scale",
+     "Lower is faster but blurrier. Menus stay sharp.", 100, 50, 100, "%d%%"},
+    {"Resolution", S::TOGGLE, "Display", "bAdaptiveResolution", "Lower the resolution when the game slows down", "", 0},
+    {"Resolution",
      S::WHOLE,
      "Display",
      "iAdaptiveMinScale",
-     "Lowest it may go",
+     "Lowest scale it may use",
      "",
      60,
      50,
@@ -69,7 +73,118 @@ static const Setting kaPicture[] = {
      nullptr,
      {},
      "bAdaptiveResolution"},
-    {"Speed", S::TOGGLE, "Display", "bShowFPS", "Show the frame rate", "", 0},
+
+    {"Lighting", S::TOGGLE, "BlurShaderHDR", "bDoHighDynamicRange", "HDR lighting",
+     "Bright light glows and your eyes adjust between light and dark.", 1},
+    {"Lighting", S::TOGGLE, "BlurShader", "bUseBlurShader", "Bloom", "A softer glow, used when HDR is off.", 0},
+
+    {"Detail",
+     S::CHOICE,
+     "Display",
+     "iTexMipMapSkip",
+     "Texture size",
+     "",
+     0,
+     0,
+     0,
+     nullptr,
+     "Large|Medium|Small",
+     {0, 1, 2}},
+    {"Detail",
+     S::CHOICE,
+     "Display",
+     "iMaxAnisotropy",
+     "Texture filtering",
+     "Keeps floors and roads sharp at a distance.",
+     0,
+     0,
+     0,
+     nullptr,
+     "Off|2x|4x|8x|16x",
+     {0, 2, 4, 8, 16}},
+    {"Detail",
+     S::CHOICE,
+     "Display",
+     "iMultiSample",
+     "Anti-aliasing",
+     "Smooths jagged edges.",
+     0,
+     0,
+     0,
+     nullptr,
+     "Off|2x|4x|8x",
+     {0, 2, 4, 8}},
+
+    {"Shadows", S::TOGGLE, "Display", "bDoActorShadows", "Shadows of people and creatures", "", 1},
+    {"Shadows",
+     S::WHOLE,
+     "Display",
+     "iActorShadowCountExt",
+     "How many outdoors",
+     "",
+     2,
+     0,
+     10,
+     "%d",
+     nullptr,
+     {},
+     "bDoActorShadows"},
+    {"Shadows",
+     S::WHOLE,
+     "Display",
+     "iActorShadowCountInt",
+     "How many indoors",
+     "",
+     4,
+     0,
+     10,
+     "%d",
+     nullptr,
+     {},
+     "bDoActorShadows"},
+    {"Shadows", S::TOGGLE, "Display", "bDoCanopyShadowPass", "Tree shadows on the ground", "", 1},
+    {"Shadows",
+     S::CHOICE,
+     "Display",
+     "iShadowFilter",
+     "Shadow edges",
+     "",
+     0,
+     0,
+     0,
+     nullptr,
+     "Sharp|Soft|Softest",
+     {0, 1, 2}},
+
+    {"Water", S::TOGGLE, "Water", "bUseWaterReflections", "Reflections", "", 1},
+    {"Water",
+     S::TOGGLE,
+     "Water",
+     "bUseWaterHiRes",
+     "Detailed reflections",
+     "",
+     0,
+     0,
+     0,
+     nullptr,
+     nullptr,
+     {},
+     "bUseWaterReflections"},
+    {"Water", S::TOGGLE, "Water", "bUseWaterDisplacements", "Ripples", "", 1},
+
+    {"Grass and trees", S::WHOLE, "Grass", "fGrassEndDistance", "Grass distance", "", 3000, 2000, 12000, "%d"},
+    {"Grass and trees", S::TOGGLE, "Grass", "bGrassLOD", "Distant grass",
+     "Draws grass beyond the game's own grass distance, up to 8 land squares away, like the GrassLOD mod. In the "
+     "game, Shift+F9 turns it on and off, and Shift+F5 reloads Data\\OBSE\\Plugins\\GrassLOD.ini, which holds its "
+     "other settings.",
+     1},
+    {"Grass and trees", S::TOGGLE, "LOD", "bDisplayLODTrees", "Distant trees", "", 1},
+
+    {"Parallax", S::TOGGLE, "Display", "bAutoParallax", "Parallax on textures with a height map",
+     "Makes parallax texture packs work without patched meshes: an object gets parallax when the alpha channel of "
+     "its texture holds a height map. Transparent, glowing, skinned and hair textures are left alone, as are meshes "
+     "that already use parallax. Every texture checked is listed in AutoParallax.log in the game folder.",
+     1},
 };
 
 static const Setting kaCamera[] = {
@@ -107,7 +222,7 @@ static const Setting kaCamera[] = {
      "Camera",
      "fFirstPersonBodyOffset",
      "How far back the body sits",
-     "Raise it if your neck or chest gets in view.",
+     "Raise it if your neck or chest comes into view.",
      14,
      0,
      40,
@@ -129,7 +244,8 @@ static const Setting kaCamera[] = {
      {},
      "bFirstPersonBody"},
 
-    {"Third person", S::TOGGLE, "Movement", "bFreeCamera", "Free camera", "The mouse circles your character.", 1},
+    {"Third person", S::TOGGLE, "Movement", "bFreeCamera", "Free camera",
+     "The mouse moves the camera around your character.", 1},
     {"Third person",
      S::CHOICE,
      "Movement",
@@ -297,14 +413,8 @@ static const Setting kaMovement[] = {
 
 static const Setting kaCombat[] = {
     {"Archery", S::TOGGLE, "Combat", "bBowDrawCancel", "Ready Weapon lowers a drawn bow",
-     "Press it (R) while drawing to put the arrow back without shooting.", 1},
-    {"Visible weapons", S::TOGGLE, "Combat", "bVisibleWeapons", "Show hotkeyed weapons on your body",
-     "Weapons and a shield on your quick keys that you aren't using show on your body. Which spots, and where exactly: "
-     "the Visible weapons page.",
-     1},
-    {"Visible weapons", S::TOGGLE, "Combat", "bVisibleWeaponsNPC", "Show NPCs' other weapons too",
-     "People nearby carry their best other weapons the same way, such as a sword at the hip next to a bow.", 1},
-    {"Decapitation", S::TOGGLE, "Combat", "bDecapitation", "Killing blows can take the head", "", 1},
+     "Press Ready Weapon (R) while drawing to lower the bow without shooting.", 1},
+    {"Decapitation", S::TOGGLE, "Combat", "bDecapitation", "Killing blows can sever the head", "", 1},
     {"Decapitation",
      S::WHOLE,
      "Combat",
@@ -335,7 +445,7 @@ static const Setting kaCombat[] = {
      S::WHOLE,
      "Combat",
      "fDecapitationMinDamage",
-     "Least damage needed",
+     "Minimum damage",
      "",
      5,
      0,
@@ -348,7 +458,7 @@ static const Setting kaCombat[] = {
      S::WHOLE,
      "Combat",
      "fSeveredHeadLifetime",
-     "Heads stay for",
+     "Severed heads last",
      "",
      120,
      10,
@@ -365,7 +475,7 @@ static const Setting kaPhysics[] = {
      "Physics",
      "bPlayerPhysics",
      "Movement with momentum",
-     "Friction, steering in the air and landings that slow you down. Affects only you, on foot.",
+     "Adds friction, steering in the air and landings that slow you down. Affects only you, on foot.",
      0,
      0,
      0,
@@ -377,7 +487,7 @@ static const Setting kaPhysics[] = {
      "Physics",
      "iPhysicsPreset",
      "Feel",
-     "Responsive is quick and precise, Heavy is slow to start and stop.",
+     "Responsive is quick and precise; Heavy is slow to start and stop.",
      1,
      0,
      0,
@@ -390,7 +500,7 @@ static const Setting kaPhysics[] = {
      "Physics",
      "bPhysicsHopSpeed",
      "Gain speed by turning in the air",
-     "Hold forward and a side key, turn that way, and jump again as you land.",
+     "Hold forward and a side key, turn the same way, and jump again as you land.",
      1,
      0,
      0,
@@ -457,7 +567,7 @@ static const Setting kaPhysics[] = {
      "Physics",
      "fPhysicsAcceleration",
      "Acceleration",
-     "Never weaker than friction.",
+     "Always at least as strong as friction.",
      14,
      1,
      30,
@@ -485,7 +595,7 @@ static const Setting kaPhysics[] = {
      "Physics",
      "fPhysicsGravity",
      "Gravity",
-     "Jumps reach the same height but are quicker.",
+     "Jumps reach the same height but rise and fall faster.",
      1.4f,
      0.5f,
      3,
@@ -498,8 +608,8 @@ static const Setting kaPhysics[] = {
      S::WHOLE,
      "Physics",
      "fPhysicsLandingSpeed",
-     "Landing that halves your speed",
-     "Higher is more forgiving, 0 never slows you.",
+     "Landing speed that halves your momentum",
+     "Higher is more forgiving; 0 never slows you down.",
      1400,
      0,
      3000,
@@ -510,13 +620,23 @@ static const Setting kaPhysics[] = {
      0},
 };
 
-static const Setting kaWorld[] = {
-    {"Distant land", S::TOGGLE, "Display", "bLODSeamFix", "Hide the lines between squares of distant land", "", 1},
+static const Setting kaFixes[] = {
+    {"LOD Seam Be Gone", S::TOGGLE, "Display", "bLODSeamFix", "Hide the seams in distant land",
+     "Distant land is drawn in squares, and thin lines or gaps can show where two squares meet. This closes them.", 1},
+    {"Heads, bodies and clothes", S::TOGGLE, "Characters", "bBlockhead", "Support mods made for Blockhead",
+     "Separate heads and bodies for men and women, and custom looks and animations for individual characters. "
+     "Oblivion Character Overhaul 2 requires it.",
+     1},
+    {"Mod files", S::TOGGLE, "Archive", "bModFilesWin", "Mod files override the game's archives",
+     "Files load in a fixed order of priority, as in Skyrim: loose files take precedence over every archive, and a "
+     "plugin's archive (.bsa) takes precedence over the game's own archives and over those of plugins loaded before "
+     "it. File dates and archive invalidation are no longer needed. This replaces the SkyBSA plugin.",
+     1},
 };
 
 static const Setting kaHud[] = {
     {"HUD Framework", S::TOGGLE, "HUD", "bHUDFramework", "Spell bar and extra bars, texts and panels",
-     "Mods add theirs with script commands, you with HUDFramework_Layout.ini.", 1},
+     "Mods add their own through script commands, and you can add yours in HUDFramework_Layout.ini.", 1},
     {"HUD Framework",
      S::NUMBER,
      "HUD",
@@ -550,7 +670,8 @@ static const Setting kaHud[] = {
      "HUD",
      "bSpellBar",
      "Spell bar",
-     "Tap to cast. Hold to store the spell you have selected, or to clear the slot that has it.",
+     "Tap a slot's key to cast its spell. Hold it to store your selected spell there, or to clear the slot if it "
+     "already holds that spell.",
      1,
      0,
      0,
@@ -562,7 +683,7 @@ static const Setting kaHud[] = {
      S::CHOICE,
      "HUD",
      "iSpellBarShow",
-     "Show it",
+     "When to show it",
      "",
      0,
      0,
@@ -576,7 +697,7 @@ static const Setting kaHud[] = {
      "HUD",
      "bSpellBarTapCasts",
      "A tap casts the spell",
-     "Off: it only selects the spell.",
+     "When off, a tap only selects the spell.",
      1,
      0,
      0,
@@ -607,7 +728,7 @@ static const Setting kaHud[] = {
      "HUD",
      "iSpellBarRow1Key",
      "First row",
-     "Hold it and tap a slot's key. The left Shift, Ctrl and Alt also count for the right ones.",
+     "Hold this key and tap a slot's key. Left and right Shift, Ctrl and Alt both work.",
      42,
      0,
      0,
@@ -642,12 +763,16 @@ static const Setting kaHud[] = {
 };
 
 static const Setting kaVisibleWeapons[] = {
+    {"Visible weapons", S::TOGGLE, "Combat", "bVisibleWeapons", "Show your spare weapons on your body",
+     "Weapons and a shield on your quick keys that you aren't holding are shown on your body, in the spots below.", 1},
+    {"Visible weapons", S::TOGGLE, "Combat", "bVisibleWeaponsNPC", "Show NPCs' spare weapons too",
+     "People nearby carry their best other weapons the same way, such as a sword at the hip next to a bow.", 1},
     {"Left hip",
      S::TOGGLE,
      "VisibleWeapons",
      "bShowLeftHip",
      "Use this spot",
-     "One-handed weapon: where the game sheathes one, unless the weapon in use is one-handed.",
+     "For a one-handed weapon. The game sheathes one-handed weapons here, so it stays free for yours when you use one.",
      1,
      0,
      0,
@@ -660,7 +785,7 @@ static const Setting kaVisibleWeapons[] = {
      "VisibleWeapons",
      "fXLeftHip",
      "Move sideways",
-     "In game units, along the spot's own axes.",
+     "In game units, along the spot's own directions.",
      0,
      -30,
      30,
@@ -738,7 +863,7 @@ static const Setting kaVisibleWeapons[] = {
      "VisibleWeapons",
      "bShowRightHip",
      "Use this spot",
-     "Another one-handed weapon, mirrored from the left hip; the first one when the weapon in use is one-handed.",
+     "For a second one-handed weapon, mirrored from the left hip. Used first when the weapon in use is one-handed.",
      1,
      0,
      0,
@@ -751,7 +876,7 @@ static const Setting kaVisibleWeapons[] = {
      "VisibleWeapons",
      "fXRightHip",
      "Move sideways",
-     "In game units, along the spot's own axes.",
+     "In game units, along the spot's own directions.",
      0,
      -30,
      30,
@@ -829,7 +954,8 @@ static const Setting kaVisibleWeapons[] = {
      "VisibleWeapons",
      "bShowBack",
      "Use this spot",
-     "Two-handed weapon, staff or bow: where the game sheathes one, unless the weapon in use is one of those.",
+     "For a two-handed weapon, staff or bow. The game sheathes those here, so it stays free for yours when you use "
+     "one.",
      1,
      0,
      0,
@@ -842,7 +968,7 @@ static const Setting kaVisibleWeapons[] = {
      "VisibleWeapons",
      "fXBack",
      "Move sideways",
-     "In game units, along the spot's own axes.",
+     "In game units, along the spot's own directions.",
      0,
      -30,
      30,
@@ -920,7 +1046,7 @@ static const Setting kaVisibleWeapons[] = {
      "VisibleWeapons",
      "bShowBack2",
      "Use this spot",
-     "Another back weapon, mirrored from the first so the two cross.",
+     "For another back weapon, mirrored from the first spot so the two cross.",
      1,
      0,
      0,
@@ -933,7 +1059,7 @@ static const Setting kaVisibleWeapons[] = {
      "VisibleWeapons",
      "fXBack2",
      "Move sideways",
-     "In game units, along the spot's own axes.",
+     "In game units, along the spot's own directions.",
      0,
      -30,
      30,
@@ -1011,7 +1137,8 @@ static const Setting kaVisibleWeapons[] = {
      "VisibleWeapons",
      "bShowShield",
      "Use this spot",
-     "A shield on your quick keys that you aren't using. It starts from the back weapon's spot, so it may need moving.",
+     "For a shield on your quick keys that you aren't holding. It starts at the back weapon's spot, so you may need to "
+     "move it.",
      1,
      0,
      0,
@@ -1024,7 +1151,7 @@ static const Setting kaVisibleWeapons[] = {
      "VisibleWeapons",
      "fXShield",
      "Move sideways",
-     "In game units, along the spot's own axes.",
+     "In game units, along the spot's own directions.",
      0,
      -30,
      30,
@@ -1099,43 +1226,14 @@ static const Setting kaVisibleWeapons[] = {
      "bShowShield"},
 };
 
-static const Setting kaVisuals[] = {
-    {"Parallax", S::TOGGLE, "Display", "bAutoParallax", "Parallax wherever a texture has a height map",
-     "Parallax texture packs work without patched meshes: an object gets parallax when its texture's alpha holds "
-     "height. Transparent, glowing, skinned and hair textures are left alone, as are the meshes that set it "
-     "themselves. Each texture it checks is listed in AutoParallax.log in the game folder.",
-     1},
-};
-
-static const Setting kaGrass[] = {
-    {"Distant grass", S::TOGGLE, "Grass", "bGrassLOD", "Grass on distant land",
-     "Grass goes on beyond the game's own, out to 8 squares of land, as with GrassLOD. Shift+F9 turns it off in "
-     "the game, Shift+F5 reloads Data\\OBSE\\Plugins\\GrassLOD.ini, which has its other settings.",
-     1},
-};
-
-static const Setting kaFiles[] = {
-    {"Mod files", S::TOGGLE, "Archive", "bModFilesWin", "Mod files always win, like in Skyrim",
-     "Loose files beat every archive, and a plugin's .bsa beats the game's and those of plugins above it. No more "
-     "file dates or archive invalidation. Replaces SkyBSA.",
-     1},
-};
-
-static const Setting kaCharacters[] = {
-    {"Heads, bodies and clothes", S::TOGGLE, "Characters", "bBlockhead", "Mods made for Blockhead",
-     "Different heads for men and women, and other looks and animations for single characters. Oblivion Character "
-     "Overhaul 2 needs it.",
-     1},
-};
-
 static const Setting kaMenus[] = {
-    {"Sleeping and waiting", S::TOGGLE, "Menus", "bFasterSleepWait", "Faster hours", "", 1},
+    {"Sleeping and waiting", S::TOGGLE, "Menus", "bFasterSleepWait", "Make hours pass faster", "", 1},
     {"Sleeping and waiting",
      S::NUMBER,
      "Menus",
      "fSleepWaitHourSeconds",
      "Time for each hour",
-     "The original game takes a second.",
+     "The original game takes one second.",
      0.1f,
      0.0f,
      1.0f,
@@ -1144,14 +1242,15 @@ static const Setting kaMenus[] = {
      {},
      "bFasterSleepWait"},
     {"Magic menu", S::TOGGLE, "Menus", "bForgetSpell", "Forget spells",
-     "Point at a spell or power and press the key. With none under the cursor, the selected spell counts.", 1},
+     "Point at a spell or power and press the key. If nothing is under the cursor, the selected spell is forgotten.",
+     1},
     {"Magic menu", S::KEY, "Menus", "iForgetSpellKey", "Key", "", 211, 0, 0, nullptr, nullptr, {}, "bForgetSpell"},
     {"Magic menu",
      S::TOGGLE,
      "Menus",
      "bForgetSpellConfirm",
      "Ask first",
-     "A forgotten spell doesn't come back.",
+     "A forgotten spell is gone for good.",
      1,
      0,
      0,
@@ -1289,17 +1388,24 @@ static const Setting kaControls[] = {
      "bMenuKeyboardNav"},
 };
 
-#define PAGE(name, table, addition)                                    \
+#define PAGE(name, table, category)                                    \
     {                                                                  \
-        name, table, (int)(sizeof(table) / sizeof(table[0])), addition \
+        name, table, (int)(sizeof(table) / sizeof(table[0])), category \
     }
-const Page kaPages[] = {PAGE("Picture", kaPicture, false), PAGE("Controls", kaControls, false),
-                        PAGE("Camera", kaCamera, true),    PAGE("Movement", kaMovement, true),
-                        PAGE("Combat", kaCombat, true),    PAGE("Physics", kaPhysics, true),
-                        PAGE("World", kaWorld, true),      PAGE("HUD", kaHud, true),
-                        PAGE("Menus", kaMenus, true),      PAGE("Characters", kaCharacters, true),
-                        PAGE("Files", kaFiles, true),      PAGE("Distant grass", kaGrass, true),
-                        PAGE("Visuals", kaVisuals, true),  PAGE("Visible weapons", kaVisibleWeapons, true)};
+const char* const kaCategoryNames[] = {"General Settings", "idk64-additions"};
+const int kiCategoryCount = sizeof(kaCategoryNames) / sizeof(kaCategoryNames[0]);
+
+const Page kaPages[] = {PAGE("Display Settings", kaDisplay, 0),
+                        PAGE("Graphics", kaGraphics, 0),
+                        PAGE("Controls", kaControls, 0),
+                        PAGE("Camera", kaCamera, 1),
+                        PAGE("Movement", kaMovement, 1),
+                        PAGE("Combat", kaCombat, 1),
+                        PAGE("Visible Weapons", kaVisibleWeapons, 1),
+                        PAGE("Physics", kaPhysics, 1),
+                        PAGE("HUD", kaHud, 1),
+                        PAGE("Menus", kaMenus, 1),
+                        PAGE("General Fixes", kaFixes, 1)};
 const int kiPageCount = sizeof(kaPages) / sizeof(kaPages[0]);
 
 // Keyboard positions, as DirectInput numbers them.

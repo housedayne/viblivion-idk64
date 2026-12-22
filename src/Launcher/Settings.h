@@ -33,9 +33,11 @@ struct Page
     const char* pName;
     const Setting* pSettings;
     int iCount;
-    bool bAddition; // listed under idk64-additions: features this fork adds to the game
+    int iCategory; // the heading it is listed under, in kaCategoryNames; 1 is idk64-additions, the fork's own
 };
 
+extern const char* const kaCategoryNames[];
+extern const int kiCategoryCount;
 extern const Page kaPages[];
 extern const int kiPageCount;
 

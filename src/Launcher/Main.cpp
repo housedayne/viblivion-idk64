@@ -98,7 +98,7 @@ struct App
     } ePick = GAME; // what the file dialog is open for
     SDL_Renderer* pRenderer = nullptr;
     int iSettingsPage = 0; // the one the Settings tab goes back to
-    bool bAdditionsOpen = true; // in the list of settings pages
+    bool abCategoryOpen[4] = {true, true, true, true}; // the headings in the list of settings pages
     const Setting* pBinding = nullptr;
     char acFolder[1024] = "";
     float fZoom = 1.0f;
@@ -784,7 +784,7 @@ static void DrawSettingsPage(const Page& akPage)
                 Value(akPage.pSettings[i]) != akPage.pSettings[i].fDefault)
                 Store(akPage.pSettings[i], akPage.pSettings[i].fDefault);
     ImGui::EndDisabled();
-    if (!strcmp(akPage.pName, "Distant grass"))
+    if (!strcmp(akPage.pName, "Graphics"))
     {
         ImGui::Dummy(ImVec2(0, Px(6)));
         DrawBake();
@@ -1470,7 +1470,9 @@ static bool Tab(const char* apText, bool abOn, float afX, float afBottom)
 
 // One line of the list of settings pages. apOpen, for a line that holds others, gets a box with + or - and is flipped
 // by a press.
-static bool TreeLine(const char* apText, bool abOn, int aiLevel, bool abLast, bool* apOpen = nullptr)
+// abTrunk: the line of the level above goes on past this one, to a later heading.
+static bool TreeLine(const char* apText, bool abOn, int aiLevel, bool abLast, bool* apOpen = nullptr,
+                     bool abTrunk = false)
 {
     float fHeight = floorf(Px(25)), s = ImMax(1.0f, floorf(g.fZoom));
     bool bPressed = Press(apText, {ImGui::GetContentRegionAvail().x, fHeight});
@@ -1485,6 +1487,9 @@ static bool TreeLine(const char* apText, bool abOn, int aiLevel, bool abLast, bo
         pDraw->AddRectFilled({x, f}, {x + s, f + s}, kFaded);
     for (float f = x; f < x + Px(14); f += 2 * s)
         pDraw->AddRectFilled({f, y}, {f + s, y + s}, kFaded);
+    if (abTrunk && aiLevel > 0)
+        for (float f = a.y, xt = floorf(a.x + Px(12) + Px(20) * (float)(aiLevel - 1)); f < b.y; f += 2 * s)
+            pDraw->AddRectFilled({xt, f}, {xt + s, f + s}, kFaded);
     if (apOpen)
     {
         float r = floorf(Px(5));
@@ -1506,19 +1511,24 @@ static bool TreeLine(const char* apText, bool abOn, int aiLevel, bool abLast, bo
     return bPressed;
 }
 
-// The settings pages and, inside idk64-additions, the fork's own. When closed, it lights up for the page hidden in it.
+// The settings pages under their headings. A closed heading lights up for the page hidden in it.
 static void DrawTree()
 {
-    int iPage = g.iPage, iLast = 0;
-    for (int i = 0; i < kiPageCount; ++i)
-        if (kaPages[i].bAddition)
-            iLast = i;
-        else if (TreeLine(kaPages[i].pName, iPage == i, 0, false))
-            g.iPage = i;
-    TreeLine("idk64-additions", kaPages[iPage].bAddition && !g.bAdditionsOpen, 0, true, &g.bAdditionsOpen);
-    for (int i = 0; i < kiPageCount; ++i)
-        if (g.bAdditionsOpen && kaPages[i].bAddition && TreeLine(kaPages[i].pName, iPage == i, 1, i == iLast))
-            g.iPage = i;
+    const int iPage = g.iPage;
+    for (int c = 0; c < kiCategoryCount; ++c)
+    {
+        const bool bLastCategory = c == kiCategoryCount - 1;
+        bool& rOpen = g.abCategoryOpen[c];
+        TreeLine(kaCategoryNames[c], iPage >= 0 && kaPages[iPage].iCategory == c && !rOpen, 0, bLastCategory, &rOpen);
+        int iLast = -1;
+        for (int i = 0; i < kiPageCount; ++i)
+            if (kaPages[i].iCategory == c)
+                iLast = i;
+        for (int i = 0; i < kiPageCount; ++i)
+            if (rOpen && kaPages[i].iCategory == c &&
+                TreeLine(kaPages[i].pName, iPage == i, 1, i == iLast, nullptr, !bLastCategory))
+                g.iPage = i;
+    }
 }
 
 static void DrawLcd(ImVec2 akMin, ImVec2 akMax)
