@@ -2,6 +2,7 @@
 #ifdef VIBLIVION
 #include "GrassLOD/GrassLod.h"
 #include "Oblivion/AI/VisibleWeapons.h"
+#include "Oblivion/Misc/Reverb.h"
 #endif
 #include "BSShared/BSAssert.h"
 #include "BSHavok/bhkAvoidBox.h"
@@ -3052,6 +3053,7 @@ void Main::OnIdle()
 #ifdef VIBLIVION
     grasslod::Prepare();
     visibleweapons::Update();
+    reverb::Update();
 #endif
 #endif
     BodyPose::BeginDraw(Main::WorldRootCamera());

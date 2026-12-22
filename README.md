@@ -71,6 +71,12 @@ Every feature can be turned off or tuned on the launcher's **Settings** tab, or 
 | **LOD Seam Be Gone** | No more lines between the squares of distant land. |
 | **All graphics options in one place** | HDR, bloom, texture quality, anti-aliasing, shadows, water and draw distances on the launcher's Graphics page. |
 
+### 🔊 Sound
+
+| | |
+|---|---|
+| **Reverb** | Sounds echo like the place you're in: long and hollow in caves, stony in forts and ruins, short in houses, open outdoors. Each kind of place has its own strength. |
+
 ### 🧭 HUD and menus
 
 | | |

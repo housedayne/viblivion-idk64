@@ -146,6 +146,20 @@ namespace port
     // buffers and the listener map onto OpenAL sources, so the game's DirectSound calls stay as they are.
     long AudioCreateDevice(IDirectSound8** appDevice);
     UInt32 AudioErrorCount();   // OpenAL errors so far
+    // The reverb on 3D sounds for the kind of place the player is in. Called once a frame; a strength of 0 is dry, up
+    // to 1 the preset's own; a change of place fades out and back in.
+    enum AudioReverbKind
+    {
+        REVERB_OUTDOORS,
+        REVERB_CITY,
+        REVERB_HOUSE,
+        REVERB_HALL,
+        REVERB_DUNGEON,
+        REVERB_CAVE,
+        REVERB_SEWER,
+        REVERB_COUNT
+    };
+    void AudioSetReverb(int aiKind, float afStrength);
     // Music, DirectShow's job: one MP3 stream decoded by minimp3 on a worker into small queued OpenAL buffers.
     bool MusicOpen(const char* apPath);   // closes the current track
     bool MusicPlay(bool abPaused);        // from the start

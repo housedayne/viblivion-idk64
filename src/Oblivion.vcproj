@@ -1069,6 +1069,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Oblivion\Misc\Reverb.cpp"
+				>
+			</File>
+			<File
 				RelativePath="Oblivion\Misc\Main.cpp"
 				>
 			</File>

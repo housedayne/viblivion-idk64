@@ -108,3 +108,7 @@ Environment variables the port reads, apart from developer-only ones:
   The log goes to the debugger on Windows (DebugView), to stderr on Linux and macOS, and to viblivion.log on Switch.
 - VIBLIVION_MODS (Linux): a text file naming mod folders to lay over Data, written by the launcher; its lines are described
   in src/Port/Posix/ModFolders.h
+- [Audio] bReverb=1: reverb on the game's 3D sounds (not music or menus) for the kind of place: fReverbCave=1.0,
+  fReverbDungeon=0.8, fReverbSewer=0.9, fReverbHall=0.8, fReverbHouse=0.6, fReverbCity=0.4 and fReverbOutdoors=0.3, from 0
+  (dry) to 1. The kind comes from the cell's name and editor ID (cave, mine, fort, ruin, sewer, castle, temple, hall...),
+  then dungeon music; other interiors count as houses, the city worldspaces as cities, the rest as open land.

@@ -16,6 +16,8 @@
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <AL/alext.h>
+#include <AL/efx.h>
+#include <AL/efx-presets.h>
 #include <SDL.h>
 #include <atomic>
 #include <math.h>
@@ -34,6 +36,130 @@ namespace port
     static SDL_SpinLock s_iListLock;     // the 3D buffer list
     static std::atomic<UInt32> s_uiErrors;
     void AudioCloseForExit();
+
+    // Reverb (idk64): one reverb effect on an auxiliary slot that every 3D sound sends to, set to the kind of place
+    // the player is in (AudioSetReverb). Changes fade the slot out, swap the effect and fade it back in.
+    static LPALGENEFFECTS s_pfnGenEffects;
+    static LPALEFFECTI s_pfnEffecti;
+    static LPALEFFECTF s_pfnEffectf;
+    static LPALEFFECTFV s_pfnEffectfv;
+    static LPALGENAUXILIARYEFFECTSLOTS s_pfnGenSlots;
+    static LPALAUXILIARYEFFECTSLOTI s_pfnSloti;
+    static LPALAUXILIARYEFFECTSLOTF s_pfnSlotf;
+    static ALuint s_uiReverbEffect, s_uiReverbSlot;
+    static bool s_bEaxReverb;
+    static int s_iReverbKind = -1, s_iReverbWanted = -1;
+    static float s_fReverbGain, s_fReverbWanted;
+    static UInt32 s_uiReverbTicks;
+
+    static const EFXEAXREVERBPROPERTIES kaReverbs[REVERB_COUNT] = {
+        EFX_REVERB_PRESET_FOREST,      EFX_REVERB_PRESET_CITY,          EFX_REVERB_PRESET_LIVINGROOM,
+        EFX_REVERB_PRESET_CASTLE_HALL, EFX_REVERB_PRESET_STONECORRIDOR, EFX_REVERB_PRESET_CAVE,
+        EFX_REVERB_PRESET_SEWERPIPE,
+    };
+
+    static void ReverbInit()
+    {
+        if (!alcIsExtensionPresent(s_pDevice, "ALC_EXT_EFX"))
+            return;
+        s_pfnGenEffects = (LPALGENEFFECTS)alGetProcAddress("alGenEffects");
+        s_pfnEffecti = (LPALEFFECTI)alGetProcAddress("alEffecti");
+        s_pfnEffectf = (LPALEFFECTF)alGetProcAddress("alEffectf");
+        s_pfnEffectfv = (LPALEFFECTFV)alGetProcAddress("alEffectfv");
+        s_pfnGenSlots = (LPALGENAUXILIARYEFFECTSLOTS)alGetProcAddress("alGenAuxiliaryEffectSlots");
+        s_pfnSloti = (LPALAUXILIARYEFFECTSLOTI)alGetProcAddress("alAuxiliaryEffectSloti");
+        s_pfnSlotf = (LPALAUXILIARYEFFECTSLOTF)alGetProcAddress("alAuxiliaryEffectSlotf");
+        if (!s_pfnGenEffects || !s_pfnEffecti || !s_pfnEffectf || !s_pfnEffectfv || !s_pfnGenSlots || !s_pfnSloti ||
+            !s_pfnSlotf)
+            return;
+        alGetError();
+        s_pfnGenEffects(1, &s_uiReverbEffect);
+        s_pfnEffecti(s_uiReverbEffect, AL_EFFECT_TYPE, AL_EFFECT_EAXREVERB);
+        s_bEaxReverb = alGetError() == AL_NO_ERROR;
+        if (!s_bEaxReverb)
+            s_pfnEffecti(s_uiReverbEffect, AL_EFFECT_TYPE, AL_EFFECT_REVERB);
+        s_pfnGenSlots(1, &s_uiReverbSlot);
+        s_pfnSlotf(s_uiReverbSlot, AL_EFFECTSLOT_GAIN, 0.0f);
+        if (alGetError() != AL_NO_ERROR)
+            s_uiReverbSlot = 0;
+        PortLog("OpenAL: reverb %s\n", !s_uiReverbSlot ? "unavailable" : s_bEaxReverb ? "(EAX)" : "(standard)");
+    }
+
+    static void ReverbLoad(int aiKind)
+    {
+        const EFXEAXREVERBPROPERTIES& r = kaReverbs[aiKind];
+        const ALuint e = s_uiReverbEffect;
+        if (s_bEaxReverb)
+        {
+            s_pfnEffectf(e, AL_EAXREVERB_DENSITY, r.flDensity);
+            s_pfnEffectf(e, AL_EAXREVERB_DIFFUSION, r.flDiffusion);
+            s_pfnEffectf(e, AL_EAXREVERB_GAIN, r.flGain);
+            s_pfnEffectf(e, AL_EAXREVERB_GAINHF, r.flGainHF);
+            s_pfnEffectf(e, AL_EAXREVERB_GAINLF, r.flGainLF);
+            s_pfnEffectf(e, AL_EAXREVERB_DECAY_TIME, r.flDecayTime);
+            s_pfnEffectf(e, AL_EAXREVERB_DECAY_HFRATIO, r.flDecayHFRatio);
+            s_pfnEffectf(e, AL_EAXREVERB_DECAY_LFRATIO, r.flDecayLFRatio);
+            s_pfnEffectf(e, AL_EAXREVERB_REFLECTIONS_GAIN, r.flReflectionsGain);
+            s_pfnEffectf(e, AL_EAXREVERB_REFLECTIONS_DELAY, r.flReflectionsDelay);
+            s_pfnEffectfv(e, AL_EAXREVERB_REFLECTIONS_PAN, r.flReflectionsPan);
+            s_pfnEffectf(e, AL_EAXREVERB_LATE_REVERB_GAIN, r.flLateReverbGain);
+            s_pfnEffectf(e, AL_EAXREVERB_LATE_REVERB_DELAY, r.flLateReverbDelay);
+            s_pfnEffectfv(e, AL_EAXREVERB_LATE_REVERB_PAN, r.flLateReverbPan);
+            s_pfnEffectf(e, AL_EAXREVERB_ECHO_TIME, r.flEchoTime);
+            s_pfnEffectf(e, AL_EAXREVERB_ECHO_DEPTH, r.flEchoDepth);
+            s_pfnEffectf(e, AL_EAXREVERB_MODULATION_TIME, r.flModulationTime);
+            s_pfnEffectf(e, AL_EAXREVERB_MODULATION_DEPTH, r.flModulationDepth);
+            s_pfnEffectf(e, AL_EAXREVERB_AIR_ABSORPTION_GAINHF, r.flAirAbsorptionGainHF);
+            s_pfnEffectf(e, AL_EAXREVERB_HFREFERENCE, r.flHFReference);
+            s_pfnEffectf(e, AL_EAXREVERB_LFREFERENCE, r.flLFReference);
+            s_pfnEffectf(e, AL_EAXREVERB_ROOM_ROLLOFF_FACTOR, r.flRoomRolloffFactor);
+            s_pfnEffecti(e, AL_EAXREVERB_DECAY_HFLIMIT, r.iDecayHFLimit);
+        }
+        else
+        {
+            s_pfnEffectf(e, AL_REVERB_DENSITY, r.flDensity);
+            s_pfnEffectf(e, AL_REVERB_DIFFUSION, r.flDiffusion);
+            s_pfnEffectf(e, AL_REVERB_GAIN, r.flGain);
+            s_pfnEffectf(e, AL_REVERB_GAINHF, r.flGainHF);
+            s_pfnEffectf(e, AL_REVERB_DECAY_TIME, r.flDecayTime);
+            s_pfnEffectf(e, AL_REVERB_DECAY_HFRATIO, r.flDecayHFRatio);
+            s_pfnEffectf(e, AL_REVERB_REFLECTIONS_GAIN, r.flReflectionsGain);
+            s_pfnEffectf(e, AL_REVERB_REFLECTIONS_DELAY, r.flReflectionsDelay);
+            s_pfnEffectf(e, AL_REVERB_LATE_REVERB_GAIN, r.flLateReverbGain);
+            s_pfnEffectf(e, AL_REVERB_LATE_REVERB_DELAY, r.flLateReverbDelay);
+            s_pfnEffectf(e, AL_REVERB_AIR_ABSORPTION_GAINHF, r.flAirAbsorptionGainHF);
+            s_pfnEffectf(e, AL_REVERB_ROOM_ROLLOFF_FACTOR, r.flRoomRolloffFactor);
+            s_pfnEffecti(e, AL_REVERB_DECAY_HFLIMIT, r.iDecayHFLimit);
+        }
+        s_pfnSloti(s_uiReverbSlot, AL_EFFECTSLOT_EFFECT, (ALint)e);
+        AudioCheck("reverb");
+    }
+
+    void AudioSetReverb(int aiKind, float afStrength)
+    {
+        if (!s_uiReverbSlot || aiKind < 0 || aiKind >= REVERB_COUNT)
+            return;
+        s_iReverbWanted = aiKind;
+        s_fReverbWanted = afStrength < 0.0f ? 0.0f : afStrength;
+        const UInt32 uiNow = SDL_GetTicks();
+        const float fStep = s_uiReverbTicks ? (uiNow - s_uiReverbTicks) / 400.0f : 1.0f;  // 0.4 s fades
+        s_uiReverbTicks = uiNow;
+        // another place: fade out first, then load it
+        const float fTarget = s_iReverbKind == s_iReverbWanted ? s_fReverbWanted : 0.0f;
+        float fGain = s_fReverbGain;
+        fGain = fGain < fTarget ? (fGain + fStep > fTarget ? fTarget : fGain + fStep)
+                                : (fGain - fStep < fTarget ? fTarget : fGain - fStep);
+        if (s_iReverbKind != s_iReverbWanted && fGain <= 0.0f)
+        {
+            s_iReverbKind = s_iReverbWanted;
+            ReverbLoad(s_iReverbKind);
+        }
+        if (fGain != s_fReverbGain)
+        {
+            s_fReverbGain = fGain;
+            s_pfnSlotf(s_uiReverbSlot, AL_EFFECTSLOT_GAIN, fGain > 1.0f ? 1.0f : fGain);
+        }
+    }
 
     bool AudioCheck(const char* apWhere)
     {
@@ -319,6 +445,8 @@ namespace port
                 alSourcef(p->uiSource, AL_ROLLOFF_FACTOR, s_fRolloff);
                 alSourcef(p->uiSource, AL_REFERENCE_DISTANCE, p->fMin);
                 alSourcef(p->uiSource, AL_MAX_DISTANCE, p->fMax);
+                if (s_uiReverbSlot)  // the room's reverb: 3D sounds only, not music or the interface
+                    alSource3i(p->uiSource, AL_AUXILIARY_SEND_FILTER, (ALint)s_uiReverbSlot, 0, AL_FILTER_NULL);
                 SDL_AtomicLock(&s_iListLock);
                 p->pNext3D = s_pFirst3D;
                 if (s_pFirst3D)
@@ -747,6 +875,7 @@ namespace port
             PortLog("OpenAL: %s, %d Hz, linear resampler %d\n", alcGetString(s_pDevice, ALC_ALL_DEVICES_SPECIFIER), iRate,
                 s_iResampler);
             AudioCheck("device setup");
+            ReverbInit();
             MusicInit();
             static bool s_bAtExit;
             if (!s_bAtExit)  // exit() paths skip ShutdownPlatform
