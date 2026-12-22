@@ -298,6 +298,8 @@ bool DecodeDDS(const std::string& akData, int& aiWidth, int& aiHeight, std::stri
     return true;
 }
 
+NiPointer<NiTexture> s_spRibbonGlow;   // the ribbon's whitish part, laid untinted over the fill
+
 NiTexture* GreyRibbon()
 {
     static NiPointer<NiTexture> s_sp;
@@ -333,6 +335,24 @@ NiTexture* GreyRibbon()
             pPixel[0] = pPixel[1] = pPixel[2] = (UInt8)(iL * 255 / iTop);
             pPixel[3] = (UInt8)kRGBA[i + 3];
         }
+        // the glow at the ends is the ribbon going white, which a tint can't give: keep it as white with the
+        // ribbon's whiteness (its dimmest channel) as alpha
+        NiPixelData* pGlow = new NiPixelData(iWidth, iHeight, NiPixelFormat::RGBA32);
+        UInt8* pG = pGlow->GetPixels();
+        for (size_t i = 0; i < kRGBA.size(); i += 4, pG += 4)
+        {
+            int iMin = 255;
+            for (int c = 0; c < 3; ++c)
+                iMin = (UInt8)kRGBA[i + c] < iMin ? (UInt8)kRGBA[i + c] : iMin;
+            pG[0] = pG[1] = pG[2] = 255;
+            pG[3] = (UInt8)(iMin * (UInt8)kRGBA[i + 3] / 255);
+        }
+        pGlow->MarkAsChanged();
+        NiTexture::FormatPrefs kGlowPrefs;
+        kGlowPrefs.m_ePixelLayout = NiTexture::FormatPrefs::TRUE_COLOR_32;
+        kGlowPrefs.m_eAlphaFmt = NiTexture::FormatPrefs::SMOOTH;
+        kGlowPrefs.m_eMipMapped = NiTexture::FormatPrefs::NO;
+        s_spRibbonGlow = NiSourceTexture::Create(pGlow, kGlowPrefs);
         printf("Survival: bar fill from the stamina ribbon, %dx%d\n", iWidth, iHeight);
     }
     else
@@ -372,14 +392,23 @@ void ApplyBarColor(Tile* apFull, UInt32 auiColor)
 }
 
 // Every frame: the tile puts its own texture back when it reloads it.
-void UseGreyRibbon(Tile* apFull)
+void UseTexture(Tile* apTile, NiTexture* apTexture)
 {
-    NiNode* pNode = apFull->GetModel();
+    NiNode* pNode = apTile ? apTile->GetModel() : 0;
     NiAVObject* pShape = pNode && pNode->GetChildCount() ? pNode->GetAt(0) : 0;
     NiTexturingProperty* pTex = pShape ? (NiTexturingProperty*)pShape->GetProperty(NiProperty::TEXTURING) : 0;
-    NiTexture* pGrey = GreyRibbon();
-    if (pTex && pGrey && pTex->GetBaseTexture() && pTex->GetBaseTexture() != pGrey)
-        pTex->SetBaseTexture(pGrey);
+    if (pTex && apTexture && pTex->GetBaseTexture() && pTex->GetBaseTexture() != apTexture)
+        pTex->SetBaseTexture(apTexture);
+}
+
+void UseGreyRibbon(Tile* apFull, Tile* apGlow)
+{
+    UseTexture(apFull, GreyRibbon());
+    if (apGlow)
+    {
+        apGlow->Set(Tile::eVisible, s_spRibbonGlow ? 2.0f : 1.0f);
+        UseTexture(apGlow, s_spRibbonGlow);
+    }
 }
 
 // A tile's tint goes into its material's emissive colour, but the HUD's lighting adds the ambient and diffuse ones on
@@ -424,12 +453,16 @@ const char* GameBarXML()
                  "<visible><copy src=\"me()\" trait=\"user0\"/><gt>0</gt></visible><depth>1</depth>"
                  "<width><copy src=\"me()\" trait=\"user0\"/><max>0</max><min>1</min><mul>163</mul></width>"
                  "<height>11</height><locus>2</locus><x>11</x><y>2</y><user0>1.0</user0>"
-                 "<red>%d</red><green>%d</green><blue>%d</blue></image>"
+                 "<red>%d</red><green>%d</green><blue>%d</blue>"
+                 "<image name=\"idk64_need%d_glow\"><filename>Menus\\HUD\\hud_ribbon_%s_full.dds</filename>"
+                 "<visible>1</visible><depth>1</depth><locus>2</locus><x>0</x><y>0</y>"
+                 "<width><copy src=\"parent()\" trait=\"width\"/></width>"
+                 "<height><copy src=\"parent()\" trait=\"height\"/></height></image></image>"
                  "<image name=\"idk64_need%d_edge\"><filename>Menus\\Shared\\ribbon_slider.dds</filename><visible>2</visible>"
                  "<depth>2</depth><width>12</width><height>14</height>"
                  "<x><copy src=\"idk64_need%d_full\" trait=\"x\"/><add src=\"idk64_need%d_full\" trait=\"width\"/></x>"
                  "<y>0</y></image></image>",
-                 n, k.pcRibbon, n, k.pcRibbon, k.iRed, k.iGreen, k.iBlue, n, n, n);
+                 n, k.pcRibbon, n, k.pcRibbon, k.iRed, k.iGreen, k.iBlue, n, k.pcRibbon, n, n, n);
         s_k += acBuf;
     }
     s_k += "</rect>";
@@ -516,7 +549,8 @@ bool UpdateGameBars(bool abUse)
             ApplyBarColor(pFull, s_auiColor[n]);
         }
         TintOnly(pFull);   // every frame: a new texture can bring a new shape
-        UseGreyRibbon(pFull);
+        snprintf(acName, sizeof(acName), "idk64_need%d_glow", n);
+        UseGreyRibbon(pFull, pRoot->GetChildByName(acName));
         pFull->Set(Tile::eUser0, s_kState.afNeed[n] / 100.0f);
     }
     return true;
