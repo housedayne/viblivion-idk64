@@ -1662,8 +1662,8 @@ static bool AutoParallaxForMesh(NiGeometry* apGeometry, NiTexturingProperty* apT
     if (pcMaterial && (!_strnicmp(pcMaterial, "skin", 4) || !_strnicmp(pcMaterial, "hair", 4) ||
                        !_strnicmp(pcMaterial, "dynalpha", 7)))
         return false;
-    NiAlphaProperty* pAlpha = (NiAlphaProperty*)apGeometry->GetProperty(NiProperty::ALPHA);
-    if (pAlpha && (pAlpha->GetAlphaBlending() || pAlpha->GetAlphaTesting()))
+    // none at all: the parallax shader's setup takes a mesh's alpha property away, the usual one keeps it
+    if (apGeometry->GetProperty(NiProperty::ALPHA) || apGeometry->GetControllers())
         return false;
     return HeightCached(apDiffuse->GetPlatformSpecificFilename());
 }
