@@ -97,12 +97,44 @@ bool IsGameForm(TESObject* apObject)
     return !apObject->GetDelete() && (apObject->GetFormID() >> 24) != 0xFF;
 }
 
-// A file name in a model path that starts with a word: "...\tent01.nif" has "tent", "...\content.nif" doesn't.
+// The file name of a model path, as "camptent01.nif".
+std::string FileOf(const std::string& akModel)
+{
+    const size_t i = akModel.find_last_of("\\/");
+    return i == std::string::npos ? akModel : akModel.substr(i + 1);
+}
+
+// A tent's model: "tent" in its file name, as in "camptent01.nif", not in "tentacle" or "content".
+bool IsTentModel(const std::string& akModel)
+{
+    const std::string kFile = FileOf(akModel);
+    if (kFile.find("tent") == std::string::npos)
+        return false;
+    static const char* const kaNot[] = {"tentacle", "content", "potent", "extent", "portent", "intent", "attent", 0};
+    for (const char* const* p = kaNot; *p; ++p)
+        if (kFile.find(*p) != std::string::npos)
+            return false;
+    return true;
+}
+
+bool IsBedrollModel(const std::string& akModel)
+{
+    const std::string kFile = FileOf(akModel);
+    return kFile.find("bedroll") != std::string::npos || kFile.find("sleepingbag") != std::string::npos ||
+           kFile.find("bed_roll") != std::string::npos;
+}
+
+bool IsCampfireModel(const std::string& akModel)
+{
+    const std::string kFile = FileOf(akModel);
+    return kFile.find("campfire") != std::string::npos || kFile.find("firepit") != std::string::npos ||
+           kFile.find("fire_pit") != std::string::npos;
+}
+
+// Kept for the firewood and sack looks: the file name starts with the word.
 bool FileStartsWith(const std::string& akModel, const char* apWord)
 {
-    const size_t i = akModel.rfind('\\');
-    const size_t uiStart = i == std::string::npos ? 0 : i + 1;
-    return akModel.compare(uiStart, strlen(apWord), apWord) == 0 && akModel.compare(uiStart, 8, "tentacle") != 0;
+    return FileOf(akModel).compare(0, strlen(apWord), apWord) == 0;
 }
 
 // The game's own objects to put up: a tent, a bedroll to sleep on, and a campfire (a light, so it glows).
@@ -125,11 +157,11 @@ void FindWorldObjects()
         const std::string kModel = ModelOf(p);
         if (kModel.empty())
             continue;
-        if (!s_apWorld[PLACED_TENT] && eType == STAT_ID && FileStartsWith(kModel, "tent"))
+        if (!s_apWorld[PLACED_TENT] && eType == STAT_ID && IsTentModel(kModel))
             s_apWorld[PLACED_TENT] = (TESBoundObject*)p;
-        else if (!s_apWorld[PLACED_BEDROLL] && eType == FURN_ID && kModel.find("bedroll") != std::string::npos)
+        else if (!s_apWorld[PLACED_BEDROLL] && eType == FURN_ID && IsBedrollModel(kModel))
             s_apWorld[PLACED_BEDROLL] = (TESBoundObject*)p;
-        else if (kModel.find("campfire") != std::string::npos || kModel.find("firepit") != std::string::npos)
+        else if (IsCampfireModel(kModel))
         {
             if (eType == LIGH_ID && !s_apWorld[PLACED_FIRE])
                 s_apWorld[PLACED_FIRE] = (TESBoundObject*)p;
@@ -139,6 +171,29 @@ void FindWorldObjects()
     }
     if (!s_apWorld[PLACED_FIRE])
         s_apWorld[PLACED_FIRE] = pFireStatic;
+    // in the game's output, to find the right ones when a game or mod names them otherwise
+    static const char* const kaKind[3] = {"tent", "bedroll", "campfire"};
+    for (int i = 0; i < 3; ++i)
+        printf("Camping: %s: %s\n", kaKind[i], s_apWorld[i] ? ModelOf(s_apWorld[i]).c_str() : "none found");
+    if (!s_apWorld[PLACED_TENT] || !s_apWorld[PLACED_BEDROLL] || !s_apWorld[PLACED_FIRE])
+    {
+        int iShown = 0;
+        for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p && iShown < 60; p = p->GetNext())
+        {
+            const UInt8 eType = p->GetFormType();
+            if (!IsGameForm(p) || (eType != STAT_ID && eType != FURN_ID && eType != LIGH_ID))
+                continue;
+            const std::string kFile = FileOf(ModelOf(p));
+            if (kFile.find("tent") != std::string::npos || kFile.find("camp") != std::string::npos ||
+                kFile.find("bed") != std::string::npos || kFile.find("fire") != std::string::npos)
+            {
+                printf("Camping:   candidate %s %s (%s)\n", eType == STAT_ID ? "static" : eType == FURN_ID ? "furniture" : "light",
+                       ModelOf(p).c_str(), GetEditorID(p));
+                ++iShown;
+            }
+        }
+    }
+    fflush(stdout);
 }
 
 TESForm* MadeForm(UInt32 auiID, UInt8 aeType)
@@ -317,9 +372,7 @@ bool NearWorld(int aiKind, float afRange)
                                            [](TESObjectREFR* apRef, intptr_t aiData) -> bool {
                                                NearSearch* pSearch = (NearSearch*)aiData;
                                                const std::string kModel = ModelOf(apRef->GetObjectReference());
-                                               if (pSearch->iKind == PLACED_TENT ? FileStartsWith(kModel, "tent")
-                                                                                 : (kModel.find("campfire") != std::string::npos ||
-                                                                                    kModel.find("firepit") != std::string::npos))
+                                               if (pSearch->iKind == PLACED_TENT ? IsTentModel(kModel) : IsCampfireModel(kModel))
                                                    pSearch->bFound = true;
                                                return !pSearch->bFound;
                                            },
