@@ -205,10 +205,12 @@ bool DecodeDDS(const std::string& akData, int& aiWidth, int& aiHeight, std::stri
     UInt8* pOut = (UInt8*)&akRGBA[0];
     const UInt8* pIn = p + 128;
     const UInt8* pEnd = p + akData.size();
-    if (!(kuiFlags & 4) && kuiBits == 32)
+    if (!(kuiFlags & 4) && (kuiBits == 16 || kuiBits == 24 || kuiBits == 32))
     {
-        const UInt32 kuiR = auiHeader[22], kuiG = auiHeader[23], kuiB = auiHeader[24], kuiA = auiHeader[25];
-        if (pIn + (size_t)aiWidth * aiHeight * 4 > pEnd)
+        const UInt32 kuiR = auiHeader[22], kuiG = auiHeader[23], kuiB = auiHeader[24];
+        const UInt32 kuiA = (kuiFlags & 1) ? auiHeader[25] : 0;
+        const int kiBytes = (int)kuiBits / 8;
+        if (pIn + (size_t)aiWidth * aiHeight * kiBytes > pEnd)
             return false;
         auto Channel = [](UInt32 v, UInt32 m) -> UInt8 {
             if (!m)
@@ -218,10 +220,10 @@ bool DecodeDDS(const std::string& akData, int& aiWidth, int& aiHeight, std::stri
                 ++iShift;
             return (UInt8)(((v & m) >> iShift) * 255 / (m >> iShift));
         };
-        for (int i = 0; i < aiWidth * aiHeight; ++i, pIn += 4, pOut += 4)
+        for (int i = 0; i < aiWidth * aiHeight; ++i, pIn += kiBytes, pOut += 4)
         {
-            UInt32 v;
-            memcpy(&v, pIn, 4);
+            UInt32 v = 0;
+            memcpy(&v, pIn, kiBytes);
             pOut[0] = Channel(v, kuiR);
             pOut[1] = Channel(v, kuiG);
             pOut[2] = Channel(v, kuiB);
@@ -229,7 +231,16 @@ bool DecodeDDS(const std::string& akData, int& aiWidth, int& aiHeight, std::stri
         }
         return true;
     }
-    const bool kbDXT1 = kuiFourCC == 0x31545844, kbDXT3 = kuiFourCC == 0x33545844, kbDXT5 = kuiFourCC == 0x35545844;
+    bool kbDXT1 = kuiFourCC == 0x31545844, kbDXT3 = kuiFourCC == 0x33545844, kbDXT5 = kuiFourCC == 0x35545844;
+    if ((kuiFlags & 4) && kuiFourCC == 0x30315844 && pIn + 20 <= pEnd)   // "DX10": a further header names the format
+    {
+        UInt32 uiFormat;
+        memcpy(&uiFormat, pIn, 4);
+        pIn += 20;
+        kbDXT1 = uiFormat == 71 || uiFormat == 72;
+        kbDXT3 = uiFormat == 74 || uiFormat == 75;
+        kbDXT5 = uiFormat == 77 || uiFormat == 78;
+    }
     if (!(kuiFlags & 4) || !(kbDXT1 || kbDXT3 || kbDXT5))
         return false;
     const int kiBlock = kbDXT1 ? 8 : 16;
@@ -309,7 +320,8 @@ NiTexture* GreyRibbon()
     s_bTried = true;
     int iWidth = 0, iHeight = 0;
     std::string kFile, kRGBA;
-    BSFile* pFile = FileFinder::GetBSFile("Data\\Textures\\Menus\\HUD\\hud_ribbon_fatigue_full.dds", NiFile::READ_ONLY,
+    // lower case, as the HUD Framework asks for its icons: loose files are looked up by name as given
+    BSFile* pFile = FileFinder::GetBSFile("Data\\textures\\menus\\hud\\hud_ribbon_fatigue_full.dds", NiFile::READ_ONLY,
                                           0x2800, 0x80);
     if (pFile && (bool)*pFile && pFile->GetSize())
     {
@@ -357,7 +369,11 @@ NiTexture* GreyRibbon()
     }
     else
     {
-        printf("Survival: can't read the stamina ribbon; the bar fill is plain grey\n");
+        UInt32 auiHead[32] = {};
+        memcpy(auiHead, kFile.data(), kFile.size() < sizeof(auiHead) ? kFile.size() : sizeof(auiHead));
+        printf("Survival: can't read the stamina ribbon (%u bytes, flags %08x, fourcc %08x, bits %u); the bar fill is "
+               "plain grey\n",
+               (unsigned)kFile.size(), auiHead[20], auiHead[21], auiHead[22]);
         const int kiWidth = 8, kiHeight = 16;
         pData = new NiPixelData(kiWidth, kiHeight, NiPixelFormat::RGBA32);
         UInt8* pPixel = pData->GetPixels();
