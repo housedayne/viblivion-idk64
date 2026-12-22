@@ -6,6 +6,8 @@
 #include "OBSE/PluginAPI.h"
 #include "Oblivion/AI/PlayerCharacter.h"
 #include "Oblivion/Interface/Interface.h"
+#include "Oblivion/Interface/Menus/HUDMainMenu.h"
+#include "Oblivion/Interface/Tile.h"
 #include "Oblivion/Misc/calendar.h"
 #include "TESShared/ActorValue.h"
 #include "TESShared/Magic/AlchemyItem.h"
@@ -39,6 +41,9 @@ SettingT<INISettingCollection> fSurvivalSleepRestHours("fSleepRestHours:Survival
 SettingT<INISettingCollection> fSurvivalPenalty("fPenalty:Survival", 1.0f);
 SettingT<INISettingCollection> fSurvivalFood("fFood:Survival", 1.0f);
 SettingT<INISettingCollection> iSurvivalBars("iBars:Survival", 0);   // 0 always, 1 when below half, 2 never
+SettingT<INISettingCollection> iSurvivalBarStyle("iBarStyle:Survival", 0); // 0 with the game's own bars, 1 movable (F10)
+SettingT<INISettingCollection> fSurvivalBarX("fBarX:Survival", 0.0f);      // nudge for the game-style bars, for HUD mods
+SettingT<INISettingCollection> fSurvivalBarY("fBarY:Survival", 0.0f);
 SettingT<INISettingCollection> bSurvivalMessages("bMessages:Survival", true);
 SettingT<INISettingCollection> bSurvivalWater("bWater:Survival", true);
 SettingT<INISettingCollection> iSurvivalDrinkKey("iDrinkKey:Survival", 18);   // E
@@ -153,16 +158,109 @@ void UpdateStages(bool abAnnounce)
     }
 }
 
-// Three thin bars above the game's own, which the HUD editor (F10) can move.
+bool ShowBar(int aiNeed)
+{
+    return bSurvival.uValue.b && NeedOn(aiNeed) && iSurvivalBars.uValue.i != 2 &&
+           (iSurvivalBars.uValue.i == 0 || s_kState.afNeed[aiNeed] < 50.0f);
+}
+
+// The game-style bars: the HUD's own ribbon art, built from menu XML into the HUD next to health, magicka and fatigue,
+// so they scale, fade and hide with it. Each sits one row above the last.
+const char* GameBarXML()
+{
+    static std::string s_k;
+    if (!s_k.empty())
+        return s_k.c_str();
+    struct Look { const char* pcRibbon; int iRed, iGreen, iBlue; };
+    static const Look kaLook[NEED_COUNT] = {{"health", 255, 205, 140}, {"magic", 150, 230, 255}, {"magic", 215, 165, 255}};
+    char acBuf[2048];
+    s_k = "<rect name=\"idk64_survival\"><locus>2</locus><x>0</x><y>0</y>";
+    for (int n = 0; n < NEED_COUNT; ++n)
+    {
+        const Look& k = kaLook[n];
+        snprintf(acBuf, sizeof(acBuf),
+                 "<image name=\"idk64_need%d\"><filename>Menus\\HUD\\hud_ribbon_%s_empty.dds</filename><depth>1</depth>"
+                 "<width>189</width><height>16</height><locus>2</locus><x>0</x><y>0</y><visible>1</visible>"
+                 "<image name=\"idk64_need%d_full\"><filename>Menus\\HUD\\hud_ribbon_%s_full.dds</filename>"
+                 "<visible><copy src=\"me()\" trait=\"user0\"/><gt>0</gt></visible><depth>1</depth>"
+                 "<width><copy src=\"me()\" trait=\"user0\"/><max>0</max><min>1</min><mul>163</mul></width>"
+                 "<height>11</height><locus>2</locus><x>11</x><y>2</y><user0>1.0</user0>"
+                 "<red>%d</red><green>%d</green><blue>%d</blue></image>"
+                 "<image name=\"idk64_need%d_edge\"><filename>Menus\\Shared\\ribbon_slider.dds</filename><visible>2</visible>"
+                 "<depth>2</depth><width>12</width><height>14</height>"
+                 "<x><copy src=\"idk64_need%d_full\" trait=\"x\"/><add src=\"idk64_need%d_full\" trait=\"width\"/></x>"
+                 "<y>0</y></image></image>",
+                 n, k.pcRibbon, n, k.pcRibbon, k.iRed, k.iGreen, k.iBlue, n, n, n);
+        s_k += acBuf;
+    }
+    s_k += "</rect>";
+    return s_k.c_str();
+}
+
+void UpdateGameBars(bool abUse)
+{
+    HUDMainMenu* pHud = (HUDMainMenu*)Tile::GetMenuByClass(Interface::eHUDMainMenu);
+    Tile* pHealth = pHud ? pHud->GetHealthBar() : 0;
+    Tile* pBar = pHealth ? pHealth->GetParent() : 0;
+    Tile* pBars = pBar ? pBar->GetParent() : 0;
+    if (!pBars)
+        return;
+    Tile* pRoot = pBars->GetChildByName("idk64_survival");
+    bool bAny = false;
+    for (int n = 0; n < NEED_COUNT && !bAny; ++n)
+        bAny = abUse && ShowBar(n);
+    if (!bAny)
+    {
+        if (pRoot)
+            pRoot->Set(Tile::eVisible, 1.0f);
+        return;
+    }
+    if (!pRoot)
+    {
+        static bool s_bFailed = false;
+        if (s_bFailed)
+            return;
+        pRoot = pBars->ReadXMLText("idk64_survival.xml", GameBarXML());
+        if (!pRoot)
+        {
+            s_bFailed = true;
+            printf("Survival: can't make the HUD bars; using the movable ones\n");
+            return;
+        }
+    }
+    pRoot->Set(Tile::eVisible, 2.0f);
+    pRoot->Set(Tile::eX, fSurvivalBarX.uValue.f);
+    pRoot->Set(Tile::eY, fSurvivalBarY.uValue.f);
+    char acName[32];
+    int iRow = 0;
+    for (int n = 0; n < NEED_COUNT; ++n)
+    {
+        snprintf(acName, sizeof(acName), "idk64_need%d", n);
+        Tile* pNeed = pRoot->GetChildByName(acName);
+        snprintf(acName, sizeof(acName), "idk64_need%d_full", n);
+        Tile* pFull = pRoot->GetChildByName(acName);
+        if (!pNeed || !pFull)
+            continue;
+        const bool bShow = ShowBar(n);
+        pNeed->Set(Tile::eVisible, bShow ? 2.0f : 1.0f);
+        if (!bShow)
+            continue;
+        pNeed->Set(Tile::eY, -18.0f * (float)++iRow);
+        pFull->Set(Tile::eUser0, s_kState.afNeed[n] / 100.0f);
+    }
+}
+
+// Three thin bars above the game's own, which the HUD editor (F10) can move; or, by default, bars in the game's style.
 void UpdateBars()
 {
+    const bool bGameStyle = iSurvivalBarStyle.uValue.i == 0;
+    UpdateGameBars(bGameStyle);
     hfw::WidgetManager& rWidgets = hfw::WidgetManager::Get();
     static const hfw::Color kaColor[NEED_COUNT] = {{205, 145, 60, 230}, {70, 145, 225, 230}, {160, 115, 210, 230}};
     for (int n = 0; n < NEED_COUNT; ++n)
     {
         const std::string kId = std::string("Survival.") + kaName[n];
-        const bool bShow = bSurvival.uValue.b && NeedOn(n) && iSurvivalBars.uValue.i != 2 &&
-                           (iSurvivalBars.uValue.i == 0 || s_kState.afNeed[n] < 50.0f);
+        const bool bShow = !bGameStyle && ShowBar(n);
         if (!bShow)
         {
             rWidgets.Remove(kId);

@@ -145,6 +145,10 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x005A55A0 XB1.2.1 ? PC1.2 0x005A5410 PC1.1 0x00597BF0 PC1.0 0x00597DB0 XB1.0 ?.
     bool IsWellFormedMenu();
+#ifdef VIBLIVION
+    // The health bar's fill; its parent is the bar, and the bar's parent holds the three bars.
+    Tile* GetHealthBar() { return pHealth; }
+#endif
     // Name & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x005A66A0 XB1.2.1 0x823149C0 PC1.2 0x005A6570 PC1.1 0x00598CA0 PC1.0 0x00598E60 XB1.0 ?.
     void DeleteActiveEffectIcons();
