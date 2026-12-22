@@ -116,7 +116,7 @@ struct Entry {
 static std::unordered_map<std::string, Entry> s_textures;
 
 static bool ReadGameFile(const std::string& path, std::string& out) {
-    BSFile* file = FileFinder::GetBSFile(path.c_str(), NiFile::READ_ONLY, 0x2800, 0x80);
+    BSFile* file = FileFinder::GetBSFile(path.c_str(), NiFile::READ_ONLY, 0x2800, ARCHIVE_TYPE_ALL);   // 0x80 was fonts only
     bool read = file && (bool)*file;
     if (read) {
         out.resize(file->GetSize());

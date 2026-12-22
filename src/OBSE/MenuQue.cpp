@@ -582,7 +582,7 @@ static bool Cmd_SetMenuGlobalFloat_Execute(COMMAND_ARGS)
 
 static bool ReadGameText(const std::string& path, std::string& out)
 {
-	BSFile* file = FileFinder::GetBSFile(path.c_str(), NiFile::READ_ONLY, 0x2800, 0x80);
+	BSFile* file = FileFinder::GetBSFile(path.c_str(), NiFile::READ_ONLY, 0x2800, ARCHIVE_TYPE_ALL);   // 0x80 was fonts only
 	bool read = file && (bool)*file;
 	if (read)
 	{
