@@ -40,7 +40,7 @@ static std::string s_fontName;
 static float s_textScale = 1;               // the piece laid out now is resized afterwards
 
 ImFont* FontAt(float size) {
-    int px = std::max(6, std::min(128, (int)std::lround(size * s_textScale)));
+    int px = (std::max)(6, (std::min)(128, (int)std::lround(size * s_textScale)));
     auto it = s_fonts.find(px);
     if (it != s_fonts.end()) return it->second;
     if (std::find(s_wanted.begin(), s_wanted.end(), px) == s_wanted.end()) s_wanted.push_back(px);
@@ -168,7 +168,7 @@ static void DrawText(ImDrawList* dl, float size, ImVec2 pos, const Color& color,
                      bool drawOutline, float alpha, float scale, const char* text) {
     ImFont* font = FontAt(size);
     if (drawOutline) {
-        float o = std::max(1.0f, std::floor(scale + 0.5f));
+        float o = (std::max)(1.0f, std::floor(scale + 0.5f));
         ImU32 oc = Col(outline, alpha);
         static const float dirs[8][2] = {{-1,-1},{0,-1},{1,-1},{-1,0},{1,0},{-1,1},{0,1},{1,1}};
         for (const auto& d : dirs)
@@ -182,7 +182,7 @@ static void DrawWidget(ImDrawList* dl, const Widget& w, float sw, float sh, floa
     AnchorFactors(w.anchor, fx, fy);
 
     float ww = w.w * scale, hh = w.h * scale;
-    float fontPx = std::max(6.0f, std::floor(w.fontSize * scale + 0.5f));
+    float fontPx = (std::max)(6.0f, std::floor(w.fontSize * scale + 0.5f));
     if (w.type == WidgetType::Text) {
         if (w.text.empty()) return;
         ImVec2 ts = FontAt(fontPx)->CalcTextSizeA(fontPx, FLT_MAX, 0.0f, w.text.c_str());
@@ -216,7 +216,7 @@ static void DrawWidget(ImDrawList* dl, const Widget& w, float sw, float sh, floa
             char buf[64];
             if (w.maximum > 0.0f) snprintf(buf, sizeof(buf), "%.0f / %.0f", w.current, w.maximum);
             else                  snprintf(buf, sizeof(buf), "%.0f%%", w.value * 100.0f);
-            float size = std::max(8.0f, std::floor(hh * 0.85f));
+            float size = (std::max)(8.0f, std::floor(hh * 0.85f));
             ImVec2 ts = FontAt(size)->CalcTextSizeA(size, FLT_MAX, 0.0f, buf);
             ImVec2 tp(std::floor(mn.x + (ww - ts.x) * 0.5f), std::floor(mn.y + (hh - ts.y) * 0.5f));
             DrawText(dl, size, tp, Color{255, 255, 255, 255}, Color{0, 0, 0, 255}, true, a, scale, buf);
@@ -251,8 +251,8 @@ static void Placed(ImDrawList* dl, const std::string& id, const std::string& lab
         ImDrawVert& v = dl->VtxBuffer[i];
         v.pos = ImVec2(v.pos.x * t.scale + t.x, v.pos.y * t.scale + t.y);
         if (hidden) v.col = (v.col & ~IM_COL32_A_MASK) | (v.col >> IM_COL32_A_SHIFT) * 2 / 5 << IM_COL32_A_SHIFT;
-        mn = ImVec2(std::min(mn.x, v.pos.x), std::min(mn.y, v.pos.y));
-        mx = ImVec2(std::max(mx.x, v.pos.x), std::max(mx.y, v.pos.y));
+        mn = ImVec2(std::min(mn.x, v.pos.x), (std::min)(mn.y, v.pos.y));
+        mx = ImVec2(std::max(mx.x, v.pos.x), (std::max)(mx.y, v.pos.y));
     }
     if (editing) editor::AddPiece(id, label, mn.x, mn.y, mx.x, mx.y);
 }
@@ -291,15 +291,15 @@ static void Keep(const ImDrawData* data) {
         const ImDrawList* list = data->CmdLists[n];
         for (const ImDrawCmd& cmd : list->CmdBuffer) {
             if (cmd.UserCallback || cmd.ElemCount < 3) continue;
-            RECT clip = {(LONG)std::max(0.0f, cmd.ClipRect.x), (LONG)std::max(0.0f, cmd.ClipRect.y),
-                         (LONG)std::min(data->DisplaySize.x, cmd.ClipRect.z),
-                         (LONG)std::min(data->DisplaySize.y, cmd.ClipRect.w)};
+            RECT clip = {(LONG)(std::max)(0.0f, cmd.ClipRect.x), (LONG)(std::max)(0.0f, cmd.ClipRect.y),
+                         (LONG)(std::min)(data->DisplaySize.x, cmd.ClipRect.z),
+                         (LONG)(std::min)(data->DisplaySize.y, cmd.ClipRect.w)};
             if (clip.right <= clip.left || clip.bottom <= clip.top) continue;
             const ImDrawIdx* idx = list->IdxBuffer.Data + cmd.IdxOffset;
             UInt32 low = ~0u, high = 0;
             for (unsigned i = 0; i < cmd.ElemCount; ++i) {
-                low = std::min(low, (UInt32)idx[i]);
-                high = std::max(high, (UInt32)idx[i]);
+                low = (std::min)(low, (UInt32)idx[i]);
+                high = (std::max)(high, (UInt32)idx[i]);
             }
             Command c = {(rhi::Texture*)(intptr_t)cmd.GetTexID(), (UINT)s_vertices.size(), high - low + 1,
                          (UINT)s_indices.size(), cmd.ElemCount / 3, clip};

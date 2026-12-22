@@ -171,7 +171,7 @@ void GrassField::DropGpu(GpuCells& gpu)
 
 int GrassField::WantedLod(int dx, int dy) const
 {
-    int d = std::max(std::abs(dx), std::abs(dy));
+    int d = (std::max)(std::abs(dx), std::abs(dy));
     if (d >= settings.veryCoarseFrom)
         return 2;
     if (d >= settings.coarseFrom)
@@ -185,7 +185,7 @@ void GrassField::Update(const GrassMap& map, GpuCells& gpu, int px, int py, floa
     jobs.clear();
     pcx = px;
     pcy = py;
-    const int D = std::max(1, settings.maxDistanceCells);
+    const int D = (std::max)(1, settings.maxDistanceCells);
 
     // Free cells that are well out of range.
     for (auto it = cells.begin(); it != cells.end();)
@@ -214,8 +214,8 @@ void GrassField::Update(const GrassMap& map, GpuCells& gpu, int px, int py, floa
             if (!map.HasCell(x, y))
                 continue;
             float x0 = x * 4096.f, y0 = y * 4096.f;
-            float fx = std::max(std::fabs(camX - x0), std::fabs(camX - x0 - 4096.f));
-            float fy = std::max(std::fabs(camY - y0), std::fabs(camY - y0 - 4096.f));
+            float fx = (std::max)(std::fabs(camX - x0), std::fabs(camX - x0 - 4096.f));
+            float fy = (std::max)(std::fabs(camY - y0), std::fabs(camY - y0 - 4096.f));
             if (fx * fx + fy * fy < nearStart * nearStart)
                 continue;
             wanted.push_back({dx * dx + dy * dy, CellKey(x, y)});
@@ -327,7 +327,7 @@ void GrassField::Collect(const Mat4& vp, float maxDepth, std::vector<DrawCell>& 
                 ++outside[4];
             if (q[2] > q[3])
                 ++outside[5];
-            minW = std::min(minW, q[3]);
+            minW = (std::min)(minW, q[3]);
         }
         bool culled = false;
         for (int i = 0; i < 6; ++i)

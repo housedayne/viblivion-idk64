@@ -232,6 +232,8 @@ def main():
             results.append(r)
             if not r['ok']:
                 print(f"  FAIL {r['file']}: {r['errors']} errors {r['error_codes']}", flush=True)
+                for e in r['first_errors']:
+                    print(f'      {e}', flush=True)
             if i % 100 == 0:
                 print(f'  {i}/{len(todo)}', flush=True)
 

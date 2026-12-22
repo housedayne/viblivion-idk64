@@ -77,7 +77,7 @@ bool GrassMap::LoadCell(int x, int y, CellBlock& out) const
 
 float CellHeight(const CellBlock& c, float lx, float ly)
 {
-    float fx = std::max(0.f, std::min(31.999f, lx / 128.f)), fy = std::max(0.f, std::min(31.999f, ly / 128.f));
+    float fx = (std::max)(0.f, (std::min)(31.999f, lx / 128.f)), fy = (std::max)(0.f, (std::min)(31.999f, ly / 128.f));
     int ix = int(fx), iy = int(fy);
     float tx = fx - ix, ty = fy - iy;
     auto H = [&](int x, int y) { return float(c.heights[y * kVerts + x]); };
@@ -117,7 +117,7 @@ float U(uint32_t h) { return (h & 0xFFFFFF) / float(0x1000000); }
 
 uint32_t Pack(float r, float g, float b)
 {
-    auto c = [](float v) { return uint32_t(std::max(0.f, std::min(255.f, v * 255.f + 0.5f))); };
+    auto c = [](float v) { return uint32_t(std::max(0.f, (std::min)(255.f, v * 255.f + 0.5f))); };
     return 0xFF000000u | (c(r) << 16) | (c(g) << 8) | c(b);
 }
 }  // namespace
@@ -129,12 +129,12 @@ static const float kBillboardWidth = 1.25f;
 void BuildCell(const CellBlock& cell, int cellX, int cellY, const std::vector<TypeEntry>& types, const CardParams& p,
                int lodLevel, float margin, BuiltCell& out)
 {
-    lodLevel = std::max(0, std::min(2, lodLevel));
+    lodLevel = (std::max)(0, (std::min)(2, lodLevel));
     const int s = 1 << lodLevel;
     const float ox = cellX * kCellSize, oy = cellY * kCellSize;
     const float baseR = ((p.baseColor >> 16) & 0xFF) / 255.f, baseG = ((p.baseColor >> 8) & 0xFF) / 255.f,
                 baseB = (p.baseColor & 0xFF) / 255.f;
-    const float lt = std::max(0.f, std::min(1.f, p.landTint));
+    const float lt = (std::max)(0.f, (std::min)(1.f, p.landTint));
     out.x = cellX;
     out.y = cellY;
     out.lod = lodLevel;
@@ -163,14 +163,14 @@ void BuildCell(const CellBlock& cell, int cellX, int cellY, const std::vector<Ty
                 continue;
             float coverage = sumDensity / 100.f / float(s * s) * p.densityScale;
             uint32_t h0 = Hash(uint32_t(cellX * 32 + i), uint32_t(cellY * 32 + j), uint32_t(lodLevel));
-            if (U(h0) >= std::min(1.f, coverage))
+            if (U(h0) >= (std::min)(1.f, coverage))
                 continue;
             if (out.cards >= p.maxCardsPerCell)
                 continue;
 
             const TypeEntry* t = cell.type[pick] < types.size() ? &types[cell.type[pick]] : nullptr;
-            float heightRange = t ? std::min(0.8f, std::max(0.f, t->heightRange)) : 0.3f;
-            float colorRange = t ? std::min(0.6f, std::max(0.f, t->colorRange)) : 0.2f;
+            float heightRange = t ? (std::min)(0.8f, (std::max)(0.f, t->heightRange)) : 0.3f;
+            float colorRange = t ? (std::min)(0.6f, (std::max)(0.f, t->colorRange)) : 0.2f;
 
             uint32_t h1 = Hash(h0, 1, 2), h2 = Hash(h0, 3, 4), h4 = Hash(h0, 7, 8);
             float lx = (i + U(h1) * s) * 128.f, ly = (j + U(h2) * s) * 128.f;
@@ -178,10 +178,10 @@ void BuildCell(const CellBlock& cell, int cellX, int cellY, const std::vector<Ty
             float sizeK = 1.f + (U(h4) * 2 - 1) * heightRange;
             float typeK = 1.f;
             if (p.referenceHeight > 0 && t && t->modelHeight > 0)
-                typeK = std::max(0.5f, std::min(2.5f, t->modelHeight / p.referenceHeight));
+                typeK = (std::max)(0.5f, (std::min)(2.5f, t->modelHeight / p.referenceHeight));
             float height = p.cardHeight * typeK * sizeK * (1.f + 0.15f * lodLevel);
             float halfW = 0.5f * p.cardWidth * kBillboardWidth * s * (0.8f + 0.4f * U(Hash(h0, 9, 10)));
-            halfW = std::max(1.f, std::min(16000.f, halfW));
+            halfW = (std::max)(1.f, (std::min)(16000.f, halfW));
 
             // Colour: the grass type's texture colour (or the default), tinted
             // by the landscape colour and a little per-card variation.
@@ -206,13 +206,13 @@ void BuildCell(const CellBlock& cell, int cellX, int cellY, const std::vector<Ty
             CellNormal(cell, lx, ly, n);
             if (n[2] < 0.3f)
             {
-                float k = std::sqrt((1 - 0.09f) / std::max(1e-6f, n[0] * n[0] + n[1] * n[1]));
+                float k = std::sqrt((1 - 0.09f) / (std::max)(1e-6f, n[0] * n[0] + n[1] * n[1]));
                 n[0] *= k;
                 n[1] *= k;
                 n[2] = 0.3f;
             }
             auto b8 = [](float v) {
-                return uint32_t(std::max(0.f, std::min(255.f, (v * 0.5f + 0.5f) * 255.f + 0.5f)));
+                return uint32_t(std::max(0.f, (std::min)(255.f, (v * 0.5f + 0.5f) * 255.f + 0.5f)));
             };
             uint32_t key = 1 + Hash(h0, 21, 22) % 254;  // fade threshold, never 0 or 255
             uint32_t normalKey = (key << 24) | (b8(n[0]) << 16) | (b8(n[1]) << 8) | b8(n[2]);
@@ -228,12 +228,12 @@ void BuildCell(const CellBlock& cell, int cellX, int cellY, const std::vector<Ty
             // follows the slope by up to halfWidth * slope.
             float slope = std::sqrt(n[0] * n[0] + n[1] * n[1]) / n[2];
             float r = halfW + margin;
-            bmin[0] = std::min(bmin[0], cx - r);
-            bmax[0] = std::max(bmax[0], cx + r);
-            bmin[1] = std::min(bmin[1], cy - r);
-            bmax[1] = std::max(bmax[1], cy + r);
-            bmin[2] = std::min(bmin[2], gz - halfW * slope - 50.f);
-            bmax[2] = std::max(bmax[2], gz + halfW * slope + height + 10.f);
+            bmin[0] = (std::min)(bmin[0], cx - r);
+            bmax[0] = (std::max)(bmax[0], cx + r);
+            bmin[1] = (std::min)(bmin[1], cy - r);
+            bmax[1] = (std::max)(bmax[1], cy + r);
+            bmin[2] = (std::min)(bmin[2], gz - halfW * slope - 50.f);
+            bmax[2] = (std::max)(bmax[2], gz + halfW * slope + height + 10.f);
         }
     }
     if (out.cards == 0)
@@ -288,7 +288,7 @@ void MakeGrassTexture(int W, int H, uint32_t seed, GrassTexture& tex)
             {
                 int x = (int(std::floor(cxp)) + dx + W) % W;
                 float d = std::fabs((std::floor(cxp) + dx + 0.5f) - cxp);
-                float cov = std::max(0.f, std::min(1.f, half - d + 0.5f));
+                float cov = (std::max)(0.f, (std::min)(1.f, half - d + 0.5f));
                 size_t idx = size_t(y) * W + x;
                 if (cov > alpha[idx])
                 {
@@ -316,7 +316,7 @@ void MakeGrassTexture(int W, int H, uint32_t seed, GrassTexture& tex)
         tex.levels.push_back(std::move(px));
         if (w == 1 && hgt == 1)
             break;
-        int nw = std::max(1, w / 2), nh = std::max(1, hgt / 2);
+        int nw = (std::max)(1, w / 2), nh = (std::max)(1, hgt / 2);
         std::vector<float> na(size_t(nw) * nh), nc(size_t(nw) * nh);
         for (int y = 0; y < nh; ++y)
             for (int x = 0; x < nw; ++x)
@@ -326,7 +326,7 @@ void MakeGrassTexture(int W, int H, uint32_t seed, GrassTexture& tex)
                 for (int dy = 0; dy < 2; ++dy)
                     for (int dx = 0; dx < 2; ++dx)
                     {
-                        int sx = std::min(w - 1, x * 2 + dx), sy = std::min(hgt - 1, y * 2 + dy);
+                        int sx = (std::min)(w - 1, x * 2 + dx), sy = (std::min)(hgt - 1, y * 2 + dy);
                         sa += a[size_t(sy) * w + sx];
                         sc += c[size_t(sy) * w + sx] * a[size_t(sy) * w + sx];
                         ++n;

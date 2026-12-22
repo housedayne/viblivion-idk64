@@ -6936,7 +6936,7 @@ void PlayerCharacter::ApplyWeaponInertia(NiMatrix3& arRot, float afHeading)
         fTurn -= 6.2831855f;
     while (fTurn < -3.1415927f)
         fTurn += 6.2831855f;
-    const float fStrength = std::max(0.0f, std::min(3.0f, fWeaponInertia.uValue.f));
+    const float fStrength = (std::max)(0.0f, (std::min)(3.0f, fWeaponInertia.uValue.f));
     const float fLimit = 0.12f * fStrength;  // about 7 degrees at 1
     s_fYaw -= fTurn * 0.35f * fStrength;
     s_fPitch -= (fPitch - s_fLastPitch) * 0.35f * fStrength;
@@ -6944,28 +6944,28 @@ void PlayerCharacter::ApplyWeaponInertia(NiMatrix3& arRot, float afHeading)
     const float fStiff = 180.0f, fDamp = 2.0f * 0.8f * sqrtf(fStiff);
     for (float fLeft = fDt; fLeft > 0.0f; fLeft -= 1.0f / 120.0f)
     {
-        const float fStep = std::min(fLeft, 1.0f / 120.0f);
+        const float fStep = (std::min)(fLeft, 1.0f / 120.0f);
         s_fYawSpeed += (-fStiff * s_fYaw - fDamp * s_fYawSpeed) * fStep;
         s_fPitchSpeed += (-fStiff * s_fPitch - fDamp * s_fPitchSpeed) * fStep;
         s_fYaw += s_fYawSpeed * fStep;
         s_fPitch += s_fPitchSpeed * fStep;
     }
-    s_fYaw = std::max(-fLimit, std::min(fLimit, s_fYaw));
-    s_fPitch = std::max(-fLimit, std::min(fLimit, s_fPitch));
+    s_fYaw = (std::max)(-fLimit, (std::min)(fLimit, s_fYaw));
+    s_fPitch = (std::max)(-fLimit, (std::min)(fLimit, s_fPitch));
 
     // walking: speed along and across the view
-    const float fSway = std::max(0.0f, std::min(3.0f, fWeaponSway.uValue.f));
+    const float fSway = (std::max)(0.0f, (std::min)(3.0f, fWeaponSway.uValue.f));
     const float fDX = (kPos.x - s_kLastPos.x) / fDt, fDY = (kPos.y - s_kLastPos.y) / fDt;
     const float fAcross = fDX * cosf(afHeading) - fDY * sinf(afHeading);
-    const float fSpeed = std::min(sqrtf(fDX * fDX + fDY * fDY), 600.0f);
+    const float fSpeed = (std::min)(sqrtf(fDX * fDX + fDY * fDY), 600.0f);
     const bool bGround = !IsSwimming() && !IsJumping();
-    const float fRollWant = bGround ? std::max(-1.0f, std::min(1.0f, fAcross / 300.0f)) * 0.05f * fSway : 0.0f;
-    s_fRoll += (fRollWant - s_fRoll) * std::min(1.0f, fDt * 8.0f);
+    const float fRollWant = bGround ? (std::max)(-1.0f, (std::min)(1.0f, fAcross / 300.0f)) * 0.05f * fSway : 0.0f;
+    s_fRoll += (fRollWant - s_fRoll) * (std::min)(1.0f, fDt * 8.0f);
     s_fPhase += fDt * (bGround ? 4.0f + fSpeed / 60.0f : 0.0f);
     if (s_fPhase > 6.2831855f)
         s_fPhase -= 6.2831855f;
-    const float fBob = bGround ? sinf(s_fPhase * 2.0f) * std::min(1.0f, fSpeed / 250.0f) * 0.012f * fSway : 0.0f;
-    const float fBobYaw = bGround ? sinf(s_fPhase) * std::min(1.0f, fSpeed / 250.0f) * 0.008f * fSway : 0.0f;
+    const float fBob = bGround ? sinf(s_fPhase * 2.0f) * (std::min)(1.0f, fSpeed / 250.0f) * 0.012f * fSway : 0.0f;
+    const float fBobYaw = bGround ? sinf(s_fPhase) * (std::min)(1.0f, fSpeed / 250.0f) * 0.008f * fSway : 0.0f;
 
     s_fLastHeading = afHeading;
     s_fLastPitch = fPitch;

@@ -81,8 +81,8 @@ void AddPiece(const std::string& id, const std::string& label, float x0, float y
     if (!s_open || x1 <= x0 || y1 <= y0) return;
     for (Piece& p : s_pieces)
         if (p.id == id) {
-            p.mn = ImVec2(std::min(p.mn.x, x0), std::min(p.mn.y, y0));
-            p.mx = ImVec2(std::max(p.mx.x, x1), std::max(p.mx.y, y1));
+            p.mn = ImVec2(std::min(p.mn.x, x0), (std::min)(p.mn.y, y0));
+            p.mx = ImVec2(std::max(p.mx.x, x1), (std::max)(p.mx.y, y1));
             return;
         }
     s_pieces.push_back(Piece{id, label, ImVec2(x0, y0), ImVec2(x1, y1)});
@@ -97,9 +97,9 @@ void FeedMouse(float screenW, float screenH) {
         return;
     }
     if (s_mouse.x < 0) s_mouse = ImVec2(screenW * 0.5f, screenH * 0.75f);
-    const float speed = std::max(1.0f, screenH / 1080.0f);
-    s_mouse.x = std::max(0.0f, std::min(screenW - 1, s_mouse.x + s_moveX * speed));
-    s_mouse.y = std::max(0.0f, std::min(screenH - 1, s_mouse.y + s_moveY * speed));
+    const float speed = (std::max)(1.0f, screenH / 1080.0f);
+    s_mouse.x = (std::max)(0.0f, (std::min)(screenW - 1, s_mouse.x + s_moveX * speed));
+    s_mouse.y = (std::max)(0.0f, (std::min)(screenH - 1, s_mouse.y + s_moveY * speed));
     io.AddMousePosEvent(s_mouse.x, s_mouse.y);
     io.AddMouseButtonEvent(0, Down(kLeft));
     io.AddMouseWheelEvent(0, s_wheel);
@@ -123,8 +123,8 @@ static Placement& Edit(const Piece& piece, float sw, float sh) {
 static void Move(Piece& piece, float x, float y, float sw, float sh) {
     Placement& p = Edit(piece, sw, sh);
     const float unit = sh / 1080.0f, w = piece.mx.x - piece.mn.x, h = piece.mx.y - piece.mn.y, keep = 24 * unit;
-    x = std::max(keep - w, std::min(sw - keep, x));   // some of it stays on the screen
-    y = std::max(keep - h, std::min(sh - keep, y));
+    x = (std::max)(keep - w, (std::min)(sw - keep, x));   // some of it stays on the screen
+    y = (std::max)(keep - h, (std::min)(sh - keep, y));
     p.dx += (x - piece.mn.x) / unit;
     p.dy += (y - piece.mn.y) / unit;
     piece.mn = ImVec2(x, y);
@@ -134,7 +134,7 @@ static void Move(Piece& piece, float x, float y, float sw, float sh) {
 // Grows away from the nearest edges of the screen.
 static void Resize(Piece& piece, float scale, float sw, float sh) {
     Placement& p = Edit(piece, sw, sh);
-    scale = std::max(0.3f, std::min(4.0f, scale));
+    scale = (std::max)(0.3f, (std::min)(4.0f, scale));
     if (std::fabs(scale - 1) < 0.02f) scale = 1;
     const float unit = sh / 1080.0f, k = scale / p.scale;
     if (k == 1) return;
@@ -365,7 +365,7 @@ void Draw(ImDrawList* dl, float sw, float sh) {
     style.FrameRounding = 2;
     style.Colors[ImGuiCol_WindowBg] = ImVec4(0.07f, 0.07f, 0.08f, 0.94f);
     style.ScaleAllSizes(unit);
-    style.MouseCursorScale = std::max(1.0f, unit);
+    style.MouseCursorScale = (std::max)(1.0f, unit);
 
     Capture();
     const bool overPanel = ImGui::GetIO().WantCaptureMouse && !s_dragging;
@@ -410,7 +410,7 @@ void Draw(ImDrawList* dl, float sw, float sh) {
         if (!strong && !hidden) continue;
         const std::string text = hidden ? p.label + " (hidden)" : p.label;
         const ImVec2 size = font->CalcTextSizeA(14 * unit, FLT_MAX, 0, text.c_str());
-        ImVec2 at(std::max(0.0f, std::min(sw - size.x - 8 * unit, mn.x)), mn.y - size.y - 4 * unit);
+        ImVec2 at(std::max(0.0f, (std::min)(sw - size.x - 8 * unit, mn.x)), mn.y - size.y - 4 * unit);
         if (at.y < 0) at.y = mx.y + 2 * unit;
         dl->AddRectFilled(at, ImVec2(at.x + size.x + 8 * unit, at.y + size.y + 2 * unit), IM_COL32(0, 0, 0, 190));
         dl->AddText(font, 14 * unit, ImVec2(at.x + 4 * unit, at.y + unit), color, text.c_str());

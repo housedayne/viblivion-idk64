@@ -290,7 +290,7 @@ void Tick(bool inMenuMode) {
         }
         show = s_combat || now - g_messageTime < 3.0;
     }
-    g_shown = show ? 1.0f : std::max(0.0f, g_shown - static_cast<float>(now - s_last) * 2.5f);
+    g_shown = show ? 1.0f : (std::max)(0.0f, g_shown - static_cast<float>(now - s_last) * 2.5f);
     s_last = now;
 }
 
@@ -412,7 +412,7 @@ void Draw(ImDrawList* dl, float sw, float sh, float scale) {
     if (cfg.showRowLabels && cfg.vertical)
         labelH = std::floor(labelSize + sp * 2);
     else if (cfg.showRowLabels) {
-        for (int i = 0; i < n; ++i) labelW = std::max(labelW, TextSize(labelSize, RowLabel(rows[i]).c_str()).x);
+        for (int i = 0; i < n; ++i) labelW = (std::max)(labelW, TextSize(labelSize, RowLabel(rows[i]).c_str()).x);
         labelW = std::floor(labelW + sp * 3);
     }
     const float across = cfg.slots * S + (cfg.slots - 1) * sp, along = n * S + (n - 1) * sp;
@@ -502,19 +502,19 @@ void Draw(ImDrawList* dl, float sw, float sh, float scale) {
                             st.slotTextureBorder, st.slotBorderSize * scale, texTint);
             } else if (st.borderThickness > 0) {
                 const RGBA& bc = rowActive ? st.activeRowBorder : (empty ? st.emptyBorder : st.border);
-                dl->AddRect(mn, mx, C(bc, op), round, 0, std::max(1.0f, st.borderThickness * scale));
+                dl->AddRect(mn, mx, C(bc, op), round, 0, (std::max)(1.0f, st.borderThickness * scale));
             }
             if (isSelected && st.selectedBorderThickness > 0)
-                dl->AddRect(mn, mx, C(st.selectedBorder, op), round, 0, std::max(1.0f, st.selectedBorderThickness * scale));
+                dl->AddRect(mn, mx, C(st.selectedBorder, op), round, 0, (std::max)(1.0f, st.selectedBorderThickness * scale));
             else if (frameTex && rowActive && st.borderThickness > 0)
-                dl->AddRect(mn, mx, C(st.activeRowBorder, op), round, 0, std::max(1.0f, st.borderThickness * scale));
+                dl->AddRect(mn, mx, C(st.activeRowBorder, op), round, 0, (std::max)(1.0f, st.borderThickness * scale));
 
             // Key number (top-left) and cost (bottom-right)
             if (st.showKeyNumbers && cfg.slotKeys[c]) {
                 const std::string label = SlotLabel(c);
                 float size = keySize;
                 const float room = S - 2 * inset, width = TextSize(size, label.c_str()).x;
-                if (width > room) size = std::max(6.0f, std::floor(size * room / width));
+                if (width > room) size = (std::max)(6.0f, std::floor(size * room / width));
                 Text(dl, size, ImVec2(mn.x + inset + 1.0f, mn.y + inset * 0.5f),
                      C(empty ? st.emptyKeyText : st.keyText, op), op, label.c_str());
             }
@@ -528,7 +528,7 @@ void Draw(ImDrawList* dl, float sw, float sh, float scale) {
 
             // Hold-to-store progress
             if (r == pressRow && c == pressCol && progress > 0.15f) {
-                float h = std::max(3.0f, std::floor(S * 0.08f));
+                float h = (std::max)(3.0f, std::floor(S * 0.08f));
                 dl->AddRectFilled(ImVec2(mn.x, mx.y - h), ImVec2(mn.x + S * progress, mx.y), C(st.holdProgress, op));
             }
 

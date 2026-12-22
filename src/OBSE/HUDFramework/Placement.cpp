@@ -21,7 +21,7 @@ static void Load() {
     if (!ReadFile(FileName(), text)) return;
     size_t pos = 0;
     while (pos < text.size()) {
-        size_t end = std::min(text.find('\n', pos), text.size());
+        size_t end = (std::min)(text.find('\n', pos), text.size());
         std::string line = text.substr(pos, end - pos);
         pos = end + 1;
         size_t eq = line.rfind('=');

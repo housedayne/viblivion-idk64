@@ -88,13 +88,13 @@ static void LoadConfig()
         Log("No GrassLOD.ini found, using defaults");
     Settings c;
     c.grass = ini.GetInt("Grass", "bEnabled", 1) != 0;
-    c.field.maxDistanceCells = std::max(2, std::min(32, ini.GetInt("Grass", "iMaxDistanceCells", 8)));
-    c.field.coarseFrom = std::max(1, ini.GetInt("Grass", "iCoarseFromCells", 5));
-    c.field.veryCoarseFrom = std::max(c.field.coarseFrom + 1, ini.GetInt("Grass", "iVeryCoarseFromCells", 10));
-    c.uploadsPerFrame = std::max(1, std::min(64, ini.GetInt("Grass", "iCellsBuiltPerFrame", 4)));
-    c.card.densityScale = std::max(0.05f, ini.GetFloat("Grass", "fDensity", 1.6f));
-    c.card.cardWidth = std::max(10.f, ini.GetFloat("Grass", "fCardWidth", 220.f));
-    c.card.cardHeight = std::max(5.f, ini.GetFloat("Grass", "fCardHeight", 60.f));
+    c.field.maxDistanceCells = (std::max)(2, (std::min)(32, ini.GetInt("Grass", "iMaxDistanceCells", 8)));
+    c.field.coarseFrom = (std::max)(1, ini.GetInt("Grass", "iCoarseFromCells", 5));
+    c.field.veryCoarseFrom = (std::max)(c.field.coarseFrom + 1, ini.GetInt("Grass", "iVeryCoarseFromCells", 10));
+    c.uploadsPerFrame = (std::max)(1, (std::min)(64, ini.GetInt("Grass", "iCellsBuiltPerFrame", 4)));
+    c.card.densityScale = (std::max)(0.05f, ini.GetFloat("Grass", "fDensity", 1.6f));
+    c.card.cardWidth = (std::max)(10.f, ini.GetFloat("Grass", "fCardWidth", 220.f));
+    c.card.cardHeight = (std::max)(5.f, ini.GetFloat("Grass", "fCardHeight", 60.f));
     c.typeHeights = ini.GetInt("Grass", "bTypeHeights", 1) != 0;
     c.card.useTypeColors = ini.GetInt("Grass", "bTextureColors", 1) != 0;
     c.card.typeColorGain = ini.GetFloat("Grass", "fTextureColorGain", 1.0f);
@@ -108,14 +108,14 @@ static void LoadConfig()
     c.bottomBrightness = ini.GetFloat("Grass", "fBottomBrightness", 0.65f);
     c.topBrightness = ini.GetFloat("Grass", "fTopBrightness", 1.25f);
     c.nearStart = ini.GetFloat("Grass", "fStartDistance", 0.f);
-    c.fadeLength = std::max(100.f, ini.GetFloat("Grass", "fFadeLength", 1500.f));
+    c.fadeLength = (std::max)(100.f, ini.GetFloat("Grass", "fFadeLength", 1500.f));
     c.fadeOffset = ini.GetFloat("Grass", "fFadeOffset", 0.f);
-    c.farFadeLength = std::max(100.f, ini.GetFloat("Grass", "fFarFadeLength", 3000.f));
-    c.alphaRef = std::max(1, std::min(254, ini.GetInt("Grass", "iAlphaRef", 110)));
+    c.farFadeLength = (std::max)(100.f, ini.GetFloat("Grass", "fFarFadeLength", 3000.f));
+    c.alphaRef = (std::max)(1, (std::min)(254, ini.GetInt("Grass", "iAlphaRef", 110)));
     c.fog = ini.GetInt("Grass", "bFog", 1) != 0;
-    c.fogScale = std::max(0.1f, ini.GetFloat("Grass", "fFogScale", 1.0f));
-    c.windStrength = std::max(0.f, std::min(60.f, ini.GetFloat("Grass", "fWindStrength", 8.f)));
-    c.windSpeed = std::max(0.f, std::min(5.f, ini.GetFloat("Grass", "fWindSpeed", 0.3f)));
+    c.fogScale = (std::max)(0.1f, ini.GetFloat("Grass", "fFogScale", 1.0f));
+    c.windStrength = (std::max)(0.f, (std::min)(60.f, ini.GetFloat("Grass", "fWindStrength", 8.f)));
+    c.windSpeed = (std::max)(0.f, (std::min)(5.f, ini.GetFloat("Grass", "fWindSpeed", 0.3f)));
     s_cfg = c;
     Log("Settings: distance %d cells (coarser from %d and %d), density %.2f, card %.0fx%.0f, brightness %.2f, fog %d, "
         "wind %.0f",
@@ -167,10 +167,10 @@ static void NearFade(float& start, float& end)
         if (!(start >= 100.f && start <= 1e6f))
             start = end - 1000.f;
         if (start > end - 200.f)
-            start = std::max(500.f, end - 1000.f);
+            start = (std::max)(500.f, end - 1000.f);
     }
-    start = std::max(500.f, start + s_cfg.fadeOffset);
-    end = std::max(start + 100.f, end + s_cfg.fadeOffset);
+    start = (std::max)(500.f, start + s_cfg.fadeOffset);
+    end = (std::max)(start + 100.f, end + s_cfg.fadeOffset);
 }
 
 static void SkyLight(Frame& f)
@@ -219,7 +219,7 @@ static void SunDirection(Frame& f, const float cam[3])
         up = 0;
     }
     f.sunUp = up;
-    const float k = std::max(0.f, std::min(1.f, up / 0.08f));
+    const float k = (std::max)(0.f, (std::min)(1.f, up / 0.08f));
     for (int i = 0; i < 3; ++i)
         f.sun[i] *= k;
     if (f.toSun[2] < 0.05f)
@@ -239,9 +239,9 @@ static bool SkyFog(float rgb[3], float& start, float& end)
     if (!fog)
         return false;
     const NiColor& c = fog->GetFogColor();
-    rgb[0] = std::max(0.f, std::min(1.f, c.r));
-    rgb[1] = std::max(0.f, std::min(1.f, c.g));
-    rgb[2] = std::max(0.f, std::min(1.f, c.b));
+    rgb[0] = (std::max)(0.f, (std::min)(1.f, c.r));
+    rgb[1] = (std::max)(0.f, (std::min)(1.f, c.g));
+    rgb[2] = (std::max)(0.f, (std::min)(1.f, c.b));
     start = fog->Start;
     end = fog->End;
     return end > start && end > 0 && end < 1e7f;
@@ -299,12 +299,12 @@ void Prepare()
     {
         f.fog = true;
         f.fogStart = fs * s_cfg.fogScale;
-        f.fogEnd = std::max(f.fogStart + 1.f, fe * s_cfg.fogScale);
+        f.fogEnd = (std::max)(f.fogStart + 1.f, fe * s_cfg.fogScale);
     }
     float windMax = fGrassWindMagnitudeMax.uValue.f;
     if (!(windMax >= 0.f && windMax <= 10000.f))
         windMax = 125.f;
-    f.wind = s_cfg.windStrength * std::min(4.f, windMax / 125.f);
+    f.wind = s_cfg.windStrength * (std::min)(4.f, windMax / 125.f);
     // The sway repeats every 1/speed seconds: one wrapped cycle is seamless and keeps the float precise.
     f.time = s_cfg.windSpeed > 0 ? float(std::fmod(Seconds() * s_cfg.windSpeed, 1.0) / s_cfg.windSpeed) : 0.f;
     f.reload = s_reloadAsked;
@@ -380,8 +380,8 @@ bool Renderer::Init(rhi::Device* d, std::string& err)
                 memcpy(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch, &t.levels[l][size_t(y) * w * 4], size_t(w) * 4);
             tex->UnlockRect(UINT(l));
         }
-        w = std::max(1, w / 2);
-        h = std::max(1, h / 2);
+        w = (std::max)(1, w / 2);
+        h = (std::max)(1, h / 2);
     }
     const UINT n = UINT(kMaxCardsPerCell) * 6;
     uint16_t* idx = nullptr;
@@ -488,7 +488,7 @@ int Renderer::Draw(const float vp[4][4], const Frame& f, const float cam[3], con
     d->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
     d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
     d->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
-    d->SetRenderState(D3DRS_ALPHAREF, DWORD(std::max(1, std::min(254, s_cfg.alphaRef))));
+    d->SetRenderState(D3DRS_ALPHAREF, DWORD(std::max(1, (std::min)(254, s_cfg.alphaRef))));
     d->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
     d->SetRenderState(D3DRS_STENCILENABLE, FALSE);
     d->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
@@ -505,13 +505,13 @@ int Renderer::Draw(const float vp[4][4], const Frame& f, const float cam[3], con
         for (int row = 0; row < 4; ++row)
             c[col][row] = vp[row][col];
     auto set = [&](int i, float a, float b, float x, float w) { c[i][0] = a, c[i][1] = b, c[i][2] = x, c[i][3] = w; };
-    const float nearLen = std::max(1.f, f.nearEnd - f.nearStart);
+    const float nearLen = (std::max)(1.f, f.nearEnd - f.nearStart);
     const float farEnd = (float(s_cfg.field.maxDistanceCells) - 0.5f) * 4096.f;
-    const float farLen = std::max(1.f, std::min(s_cfg.farFadeLength, farEnd * 0.5f));
-    const float fogLen = std::max(1.f, f.fogEnd - f.fogStart);
+    const float farLen = (std::max)(1.f, (std::min)(s_cfg.farFadeLength, farEnd * 0.5f));
+    const float fogLen = (std::max)(1.f, f.fogEnd - f.fogStart);
     set(4, cam[0], cam[1], cam[2], f.time);
     set(5, f.nearStart, 1.f / nearLen, farEnd, 1.f / farLen);
-    set(6, f.toSun[0], f.toSun[1], f.toSun[2], std::max(0.f, std::min(1.f, s_cfg.uprightNormal)));
+    set(6, f.toSun[0], f.toSun[1], f.toSun[2], (std::max)(0.f, (std::min)(1.f, s_cfg.uprightNormal)));
     set(7, f.sun[0], f.sun[1], f.sun[2], s_cfg.bottomBrightness);
     set(8, f.ambient[0], f.ambient[1], f.ambient[2], s_cfg.topBrightness);
     set(9, f.wind * 0.8f, f.wind * 0.6f, s_cfg.windSpeed, 6.f);

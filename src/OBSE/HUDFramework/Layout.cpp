@@ -55,7 +55,7 @@ static bool ParseColor(const std::string& s, Color& out) {
             if (n >= 4) return false;
             float f;
             if (!ParseFloat(cur, f)) return false;
-            v[n++] = std::max(0, std::min(255, static_cast<int>(f)));
+            v[n++] = (std::max)(0, (std::min)(255, static_cast<int>(f)));
             cur.clear();
         } else {
             cur += c;

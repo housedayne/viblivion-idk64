@@ -186,9 +186,9 @@ void LoadConfig() {
     auto Key = [](const Setting& s) { return s.uValue.i > 0 && s.uValue.i < 264 ? s.uValue.i : 0; };
     c.tapCasts = ini::bSpellBarTapCasts.uValue.b;
     c.showWhen = ini::iSpellBarShow.uValue.i;
-    c.slots = std::max(1, std::min(10, (int)ini::iSpellBarSlots.uValue.i));
+    c.slots = (std::max)(1, (std::min)(10, (int)ini::iSpellBarSlots.uValue.i));
     c.vertical = ini::bSpellBarVertical.uValue.b;
-    c.spellBarOpacity *= std::max(0.1f, std::min(1.0f, ini::fSpellBarOpacity.uValue.f));
+    c.spellBarOpacity *= (std::max)(0.1f, (std::min)(1.0f, ini::fSpellBarOpacity.uValue.f));
     c.style.showCost &= ini::bSpellBarCosts.uValue.b;
     c.style.showKeyNumbers &= ini::bSpellBarKeys.uValue.b;
     c.showRowLabels &= ini::bSpellBarRowNames.uValue.b;
@@ -197,7 +197,7 @@ void LoadConfig() {
 
     if (c.uiScale <= 0.05f) c.uiScale = 1.0f;
     if (c.referenceHeight < 100.0f) c.referenceHeight = 1080.0f;
-    c.uiScale *= std::max(0.25f, std::min(4.0f, fHUDScale.uValue.f));
+    c.uiScale *= (std::max)(0.25f, (std::min)(4.0f, fHUDScale.uValue.f));
 }
 
 void ReloadConfigIfChanged() {

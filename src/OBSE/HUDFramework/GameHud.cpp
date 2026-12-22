@@ -37,11 +37,11 @@ struct Box {
     bool Empty() const { return x1 <= x0 || y1 <= y0; }
     void Add(const Box& b) {
         if (b.Empty()) return;
-        x0 = std::min(x0, b.x0); y0 = std::min(y0, b.y0);
-        x1 = std::max(x1, b.x1); y1 = std::max(y1, b.y1);
+        x0 = (std::min)(x0, b.x0); y0 = (std::min)(y0, b.y0);
+        x1 = (std::max)(x1, b.x1); y1 = (std::max)(y1, b.y1);
     }
     float Overlap(const Box& b) const {
-        float w = std::min(x1, b.x1) - std::max(x0, b.x0), h = std::min(y1, b.y1) - std::max(y0, b.y0);
+        float w = (std::min)(x1, b.x1) - (std::max)(x0, b.x0), h = (std::min)(y1, b.y1) - (std::max)(y0, b.y0);
         return w > 0 && h > 0 ? w * h : 0;
     }
 };
