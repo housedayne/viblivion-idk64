@@ -11,7 +11,9 @@
 #include "Gamebryo2.0/CORELIBS/NiMain/NiTriBasedGeom.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/WorldSnap.h"
 #include "TESShared/Settings/XINISetting.h"
+#include "TESShared/Sky/Sky.h"
 #include "TESShared/Sky/Sun.h"
+#include "TESShared/TES.h"
 #include <math.h>
 #include <stdio.h>
 #include <vector>
@@ -20,6 +22,8 @@ SettingT<INISettingCollection> bSunShadows("bSunShadows:Display", true);
 SettingT<INISettingCollection> fSunShadowStrength("fSunShadowStrength:Display", 0.55f);
 SettingT<INISettingCollection> fSunShadowDistance("fSunShadowDistance:Display", 4000.0f);
 SettingT<INISettingCollection> iSunShadowResolution("iSunShadowResolution:Display", 4096);
+// smaller things are left to the contact shadows: each caster is a draw
+SettingT<INISettingCollection> fSunShadowMinSize("fSunShadowMinSize:Display", 40.0f);
 
 void RtHoldUntilMainWaits(NiRefObject* apObject);   // Main.cpp
 
@@ -36,6 +40,7 @@ struct Frame
     float fStrength = 0.0f;
 };
 Frame s_kFrame;
+NiAVObject* s_pSkip = 0;   // the sky: it sits around the camera and would shade everything
 std::vector<NiGeometry*> s_kCasters;   // held by RtHoldUntilMainWaits until main's next wait, after this frame
 
 rhi::VertexShader* s_pVS = 0;
@@ -52,7 +57,7 @@ void Release() { s_kCasters.clear(); }
 
 void Walk(NiAVObject* apObject)
 {
-    if (!apObject || apObject->GetAppCulled())
+    if (!apObject || apObject->GetAppCulled() || apObject == s_pSkip)
         return;
     const Frame& f = s_kFrame;
     const NiBound& kBound = apObject->GetWorldBound();
@@ -74,7 +79,8 @@ void Walk(NiAVObject* apObject)
     if (!pTri)
         return;
     NiGeometry* pGeom = pTri;
-    if (pGeom->GetSkinInstance() || pGeom->GetConsistency() == NiGeometryData::VOLATILE || fR < 8.0f)
+    if (pGeom->GetSkinInstance() || pGeom->GetConsistency() == NiGeometryData::VOLATILE ||
+        fR < fSunShadowMinSize.uValue.f)
         return;   // characters have the game's own shadows; small things the contact shadows
     NiAlphaProperty* pAlpha = (NiAlphaProperty*)pGeom->GetProperty(NiProperty::ALPHA);
     if (pAlpha && (pAlpha->GetAlphaBlending() || pAlpha->GetAlphaTesting()))
@@ -178,6 +184,7 @@ void sunshadows::Collect(NiCamera* apCamera, NiNode* apScene, Sun* apSun)
     const float fCf = Dot(afCam, f.afF);
     for (int i = 0; i < 3; ++i)
         f.afCenter[i] = f.afX[i] * fCx + f.afY[i] * fCy + f.afF[i] * fCf;
+    s_pSkip = tes && tes->GetSky() ? (NiAVObject*)tes->GetSky()->GetRoot() : 0;
     for (UInt32 i = 0; i < apScene->GetArrayCount(); ++i)
         Walk(apScene->GetAt(i));
     f.bOn = !s_kCasters.empty();
@@ -329,10 +336,9 @@ rhi::Surface* sunshadows::Draw(NiCamera* apCamera, rhi::Device::ScreenShadowPara
                                                                  apOldVB[0], apOldVB[1], apOldVB[2], apOldVB[3]})
         if (p)
             p->Release();
-    static UInt32 s_uiLogged = 0;
-    if (s_uiLogged < 3)
+    static UInt32 s_uiFrame = 0;
+    if (s_uiFrame++ % 1000 == 0)   // now and then, to see what a scene costs
     {
-        ++s_uiLogged;
         fprintf(stderr, "SunShadows: %u casters drawn into a %ux%u map over %.0f units\n", uiDrawn, kuiRes, kuiRes,
                 2.0f * f.fRadius);
     }
