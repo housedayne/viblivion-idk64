@@ -40,7 +40,10 @@ struct Frame
     float fStrength = 0.0f;
 };
 Frame s_kFrame;
-NiAVObject* s_pSkip = 0;   // the sky: it sits around the camera and would shade everything
+// the sky and the sun's disc: they sit between the camera and the sun, and shaded a disc that followed it around
+NiAVObject* s_pSkip = 0;
+NiAVObject* s_pSkipSun = 0;
+float s_afCam[3];
 std::vector<NiGeometry*> s_kCasters;   // held by RtHoldUntilMainWaits until main's next wait, after this frame
 
 rhi::VertexShader* s_pVS = 0;
@@ -57,13 +60,20 @@ void Release() { s_kCasters.clear(); }
 
 void Walk(NiAVObject* apObject)
 {
-    if (!apObject || apObject->GetAppCulled() || apObject == s_pSkip)
+    if (!apObject || apObject->GetAppCulled() || apObject == s_pSkip || apObject == s_pSkipSun)
         return;
     const Frame& f = s_kFrame;
     const NiBound& kBound = apObject->GetWorldBound();
     const float fR = kBound.GetRadius();
     if (fR > 20000.0f && !apObject->IsNode())
         return;   // the sky and the like
+    // anything holding the camera: a dome or billboard around it can't cast a sensible shadow from the sun
+    {
+        const NiPoint3& c0 = kBound.GetCenter();
+        const float dx = c0.x - s_afCam[0], dy = c0.y - s_afCam[1], dz = c0.z - s_afCam[2];
+        if (!apObject->IsNode() && dx * dx + dy * dy + dz * dz < fR * fR * 0.25f && fR > 2000.0f)
+            return;
+    }
     const NiPoint3& c = kBound.GetCenter();
     const float d[3] = {c.x - f.afCenter[0], c.y - f.afCenter[1], c.z - f.afCenter[2]};
     if (fR < 1e6f && (fabsf(Dot(d, f.afX)) > f.fRadius + fR || fabsf(Dot(d, f.afY)) > f.fRadius + fR ||
@@ -185,6 +195,8 @@ void sunshadows::Collect(NiCamera* apCamera, NiNode* apScene, Sun* apSun)
     for (int i = 0; i < 3; ++i)
         f.afCenter[i] = f.afX[i] * fCx + f.afY[i] * fCy + f.afF[i] * fCf;
     s_pSkip = tes && tes->GetSky() ? (NiAVObject*)tes->GetSky()->GetRoot() : 0;
+    s_pSkipSun = pNode;
+    s_afCam[0] = kCam.x, s_afCam[1] = kCam.y, s_afCam[2] = kCam.z;
     for (UInt32 i = 0; i < apScene->GetArrayCount(); ++i)
         Walk(apScene->GetAt(i));
     f.bOn = !s_kCasters.empty();
