@@ -39,8 +39,8 @@ game data is included.
 - **Visible weapons:** weapons and a shield on your quick keys that you aren't using show on your body: both hips,
   two spots on the back and a shield on the back, each one optional and adjustable. NPCs carry their best other weapons
   the same way.
-- **Update button:** on the launcher's Start page, when it was built from a git checkout: gets the latest changes,
-  builds the game and launcher again, and restarts the launcher.
+- **Update button:** on the launcher's Start page: a download gets the latest release from GitHub; a build from a
+  git checkout pulls and builds again. Then it restarts the launcher.
 - **Parallax everywhere:** parallax texture packs work without patched meshes. An object gets parallax when the alpha of
   its texture holds a height map; masks, glow maps, skin and hair are left alone.
 - **Distant grass:** grass goes on past the game's own, out to 8 squares of land, from the author's GrassLOD mod. Make
@@ -96,10 +96,15 @@ viblivion also runs on Windows, macOS and Nintendo Switch. idk64 keeps that code
 there. For ready-made downloads of the original port, see
 [viblivion's releases](https://github.com/new-coke/viblivion/releases). They don't include anything idk64 adds.
 
+## Download
+
+Linux downloads are on the [releases page](https://github.com/housedayne/viblivion-idk64/releases). Extract one into
+your Oblivion folder and run `./idk64-launcher`; its Update button gets new versions.
+
 ## Build and play on Linux
 
-There are no downloads yet, so you build it yourself. You need Vulkan 1.2, Git, Python 3, CMake, Ninja, Clang, LLD, SDL2,
-OpenAL Soft, FFmpeg and shaderc, with their development files.
+To build it yourself, you need Vulkan 1.2, Git, Python 3, CMake, Ninja, Clang, LLD, SDL2, OpenAL Soft, FFmpeg and
+shaderc, with their development files. The launcher's Update button then pulls and rebuilds.
 
 ```sh
 git clone https://github.com/housedayne/viblivion-idk64.git

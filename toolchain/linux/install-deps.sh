@@ -9,7 +9,7 @@ apt-get install -y --no-install-recommends ca-certificates curl gnupg software-p
     binutils gcc python3 python3-pip ninja-build nasm pkg-config make \
     libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev \
-    libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libegl1-mesa-dev
+    libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libegl1-mesa-dev zlib1g-dev
 
 add-apt-repository -y ppa:ubuntu-toolchain-r/test
 LLVM_KEY_FPR=6084F3CF814B57C1CF12EFD515CF4D18AF4F7421

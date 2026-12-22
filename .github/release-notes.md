@@ -1,32 +1,22 @@
-A native 64-bit port of Oblivion for Windows, Linux, macOS and Switch, on Vulkan.
+idk64: a fork of viblivion, the native 64-bit port of Oblivion on Vulkan, with features of its own.
 
-- Big mod lists no longer run out of memory.
-- Fewer open-world stutters.
-- No frame cap, stable physics at any frame rate.
-- Video settings apply live, with resolution scale, adaptive resolution and UI scale.
-- HDR and anti-aliasing together.
-- Controller support in every menu, with an on-screen keyboard and Xbox, PlayStation, Switch or Steam Deck button prompts.
-- OBSE script mods work without OBSE. OBSE plugins (.dll) won't load because they patch the original 32-bit exe. I'll look to port over the most popular plugins' features.
-- 45 to 60 fps handheld on Switch.
+- A launcher that sets up Mod Organizer 2 profiles and settings, starts the game and updates idk64.
+- Distant grass, parallax on texture packs without patched meshes, mod files that win over the game's archives.
+- Visible weapons on the body, bow draw cancel, first person weapon inertia, a movable HUD.
+- Everything viblivion has: big mod lists, no frame cap, live video settings, controller support, OBSE script mods.
 
 Needs the original 2006 Oblivion (Game of the Year Deluxe, Steam or GOG), not Oblivion Remastered, and Vulkan 1.2.
 
-### Windows
-
-Extract into your Oblivion folder and run Oblivion64.exe.
-
-### macOS (Apple silicon)
-
-Needs macOS 13.3 or newer. Extract into a folder holding the game's Data, run this once in Terminal, then double-click Oblivion64.
-
-```
-xattr -dr com.apple.quarantine /path/to/that/folder
-```
-
 ### Linux
 
-Extract into your Oblivion folder and run ./Oblivion64. Needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36 or later.
+Extract into your Oblivion folder and run ./idk64-launcher (or ./Oblivion64 to start the game directly). Needs glibc
+2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36 or later. The launcher's Update button gets new versions.
 
-### Switch (Atmosphere)
+```
+tar -xzf idk64-<version>-linux-x86_64.tar.gz -C /path/to/Oblivion
+```
 
-Extract to the SD card root and copy your Data folder to /switch/oblivion/Data. Launch from the Homebrew Menu, opened by holding R while starting a game.
+### Windows
+
+When a Windows download is listed: extract into your Oblivion folder and run Oblivion64.exe. idk64 is made and tried
+on Linux; its additions haven't been tried on Windows, and the launcher is Linux only.

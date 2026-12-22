@@ -820,12 +820,150 @@ static std::string CurrentVersion(const fs::path& akSource)
     return k;
 }
 
+// A release download: the latest release on GitHub, and its archive for this machine.
+#ifndef IDK64_VERSION
+#define IDK64_VERSION "dev"
+#endif
+static const char kRepository[] = "housedayne/viblivion-idk64";
+
+static struct
+{
+    std::atomic<bool> bChecking{false};
+    std::mutex kLock;
+    bool bChecked = false;
+    std::string kTag, kUrl, kError;
+} s_latest;
+
+// The text of a "key": "value" pair in GitHub's answer, from aPos on.
+static std::string JsonString(const std::string& akText, const char* apKey, size_t& arPos)
+{
+    const std::string kKey = std::string("\"") + apKey + "\"";
+    size_t i = akText.find(kKey, arPos);
+    if (i == std::string::npos)
+        return std::string();
+    i = akText.find('"', akText.find(':', i + kKey.size()) + 1);
+    size_t j = akText.find('"', i + 1);
+    if (i == std::string::npos || j == std::string::npos)
+        return std::string();
+    arPos = j + 1;
+    return akText.substr(i + 1, j - i - 1);
+}
+
+static void CheckLatest()
+{
+    if (s_latest.bChecking.exchange(true))
+        return;
+    std::thread([] {
+        std::string kAnswer;
+        // IDK64_LATEST_URL stands in for GitHub's answer (a file:// one too), for trying the updater out
+        const char* pOverride = getenv("IDK64_LATEST_URL");
+        const std::string kApi = pOverride && *pOverride
+                                     ? std::string(pOverride)
+                                     : std::string("https://api.github.com/repos/") + kRepository + "/releases/latest";
+        FILE* p = popen(
+            ("curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' " + Quoted(kApi) + " 2>&1").c_str(),
+            "r");
+        char ac[4096];
+        size_t n;
+        while (p && (n = fread(ac, 1, sizeof(ac), p)) > 0)
+            kAnswer.append(ac, n);
+        const int iStatus = p ? pclose(p) : -1;
+#if defined(__aarch64__)
+        const std::string kSuffix = "-linux-aarch64.tar.gz";
+#else
+        const std::string kSuffix = "-linux-x86_64.tar.gz";
+#endif
+        size_t iPos = 0;
+        std::string kTag = JsonString(kAnswer, "tag_name", iPos), kUrl;
+        for (size_t i = 0;;)
+        {
+            std::string k = JsonString(kAnswer, "browser_download_url", i);
+            if (k.empty())
+                break;
+            if (k.size() > kSuffix.size() && !k.compare(k.size() - kSuffix.size(), kSuffix.size(), kSuffix))
+                kUrl = k;
+        }
+        std::lock_guard<std::mutex> kGuard(s_latest.kLock);
+        s_latest.kTag = kTag;
+        s_latest.kUrl = kUrl;
+        s_latest.kError = kAnswer.find("404") != std::string::npos ? "No version has been released yet."
+                          : iStatus != 0 || kTag.empty()           ? "Couldn't reach GitHub to check for a new version."
+                                                                   : "";
+        s_latest.bChecked = true;
+        s_latest.bChecking = false;
+    }).detach();
+}
+
+static void DrawRestart()
+{
+    if (Button("Restart the launcher"))
+    {
+        const std::string kSelf = (SelfFolder() / "idk64-launcher").string();
+        execl(kSelf.c_str(), kSelf.c_str(), (char*)nullptr);
+    }
+}
+
+// Updating a release: the latest release's archive, extracted over the folder the launcher runs from.
+static void DrawReleaseUpdate()
+{
+    static bool s_bAsked = false;
+    if (!s_bAsked)
+    {
+        s_bAsked = true;
+        CheckLatest();
+    }
+    BeginGroup("Updates");
+    ImGui::TextWrapped("This version: %s", IDK64_VERSION);
+    std::string kTag, kUrl, kError;
+    bool bChecked;
+    {
+        std::lock_guard<std::mutex> kGuard(s_latest.kLock);
+        kTag = s_latest.kTag;
+        kUrl = s_latest.kUrl;
+        kError = s_latest.kError;
+        bChecked = s_latest.bChecked;
+    }
+    const bool bRunning = s_update.bRunning;
+    if (s_latest.bChecking)
+        ImGui::TextWrapped("Checking for a new version...");
+    else if (bChecked && !kError.empty())
+        ImGui::TextWrapped("%s", kError.c_str());
+    else if (bChecked && kTag == IDK64_VERSION)
+        ImGui::TextWrapped("This is the latest version.");
+    else if (bChecked && kUrl.empty())
+        ImGui::TextWrapped("Version %s is out, but not for this system.", kTag.c_str());
+    else if (bChecked)
+    {
+        ImGui::TextWrapped("Version %s is out.", kTag.c_str());
+        ImGui::BeginDisabled(bRunning || g.bRunning);
+        if (Button(bRunning ? "Updating..." : "Update"))
+            RunJob(s_update, "cd " + Quoted(SelfFolder().string()) + " && echo '== Downloading " + kTag + "' && " +
+                                 "curl -fsSL -o .idk64-update.tar.gz " + Quoted(kUrl) +
+                                 " && echo '== Installing' && tar -xzf .idk64-update.tar.gz && " +
+                                 "rm -f .idk64-update.tar.gz && echo '== Done'");
+        ImGui::EndDisabled();
+        if (g.bRunning)
+            ImGui::TextWrapped("Close the game first.");
+    }
+    ImGui::BeginDisabled(s_latest.bChecking || bRunning);
+    if (Button("Check again"))
+        CheckLatest();
+    ImGui::EndDisabled();
+    if (DrawJob(s_update, "update", "Updated. Restart the launcher to use the new version.",
+                "curl could not be started.") == 0)
+        DrawRestart();
+    EndGroup("Updates");
+}
+
 static void DrawUpdate()
 {
     static const fs::path s_kSource = SourceFolder();
     static std::string s_kVersion = s_kSource.empty() ? std::string() : CurrentVersion(s_kSource);
     if (s_kSource.empty())
+    {
+        DrawReleaseUpdate();
         return;
+    }
     BeginGroup("Updates");
     ImGui::TextWrapped("This version: %s", s_kVersion.empty() ? "unknown" : s_kVersion.c_str());
     const bool bRunning = s_update.bRunning;
@@ -846,11 +984,7 @@ static void DrawUpdate()
             s_iShownFor = (int)s_update.kOutput.size();
             s_kVersion = CurrentVersion(s_kSource);
         }
-        if (Button("Restart the launcher"))
-        {
-            const std::string kSelf = (SelfFolder() / "idk64-launcher").string();
-            execl(kSelf.c_str(), kSelf.c_str(), (char*)nullptr);
-        }
+        DrawRestart();
     }
     EndGroup("Updates");
 }

@@ -8,7 +8,7 @@
 # Linux and macOS link SDL2, OpenAL Soft and glslang statically (toolchain/tools/build_deps.sh): Linux needs only glibc
 # 2.35, macOS 13.3. macOS bundles MoltenVK as libvulkan.1.dylib (the loader finds no ICD on a Mac without Homebrew) and
 # any other Homebrew dylib the binary links, with install names rewritten to @loader_path.
-# Writes <out>/viblivion-<version>-<platform>.zip (.tar.gz on Linux), laid out to extract straight into the game folder:
+# Writes <out>/idk64-<version>-<platform>.zip (.tar.gz on Linux), laid out to extract straight into the game folder:
 # Oblivion64.exe (Oblivion64 on Linux and macOS), its libraries, VIBLIVION-README.txt and viblivion-licenses/.
 # Windows DLLs go in viblivion/, the only folder besides System32 the exe loads DLLs from.
 import argparse, glob, hashlib, os, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request, zipfile
@@ -20,7 +20,7 @@ PLATFORMS = ('windows-x64', 'linux-x86_64', 'linux-aarch64', 'macos-arm64')
 
 # What a player does with the archive, per platform.
 HOW_TO = {
-    'windows': """viblivion {version}
+    'windows': """idk64 {version}
 
 Needs the original 2006 Oblivion, not Oblivion Remastered.
 
@@ -29,18 +29,19 @@ Needs the original 2006 Oblivion, not Oblivion Remastered.
 
 Saves are the original game's. Needs Vulkan 1.2.
 """,
-    'linux': """viblivion {version}
+    'linux': """idk64 {version}
 
 Needs the original 2006 Oblivion, not Oblivion Remastered.
 
 1. Extract this archive into your Oblivion folder, next to Data:
-     tar -xzf viblivion-{version}-{platform}.tar.gz -C /path/to/Oblivion
-2. Run ./Oblivion64 in that folder.
+     tar -xzf idk64-{version}-{platform}.tar.gz -C /path/to/Oblivion
+2. Run ./idk64-launcher in that folder: it sets up mods and settings, starts the game and updates idk64.
+   ./Oblivion64 starts the game without it.
 
 Saves are the original game's in a Steam install (its Proton prefix), otherwise in the game folder.
 Needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36) and Vulkan 1.2.
 """,
-    'macos': """viblivion {version}
+    'macos': """idk64 {version}
 
 Needs the original 2006 Oblivion, not Oblivion Remastered.
 
@@ -160,7 +161,7 @@ def main():
     a = ap.parse_args()
     if not re.fullmatch(r'[\w.+-]+', a.version):
         sys.exit(f'bad version {a.version!r}')
-    name = f'viblivion-{a.version}-{a.platform}'
+    name = f'idk64-{a.version}-{a.platform}'
     family = a.platform.split('-')[0]
     exe = 'Oblivion64.exe' if family == 'windows' else 'Oblivion64'
     tmp = tempfile.mkdtemp(prefix='package-')
@@ -191,6 +192,8 @@ def main():
             ffmpeg = os.path.join(TC, 'ffmpeg-' + a.platform)
             soname = r'lib\w+\.so\.\d+' if a.platform.startswith('linux') else r'lib\w+\.\d+\.dylib'
             files = [os.path.join(build, 'Oblivion')]
+            if a.platform.startswith('linux'):   # idk64's launcher and the distant grass map maker
+                files += [os.path.join(build, 'idk64-launcher'), os.path.join(build, 'glodbake')]
             files += sorted(p for p in glob.glob(os.path.join(ffmpeg, 'lib', 'lib*'))
                             if re.fullmatch(soname, os.path.basename(p)))
         shutil.copyfile(os.path.join(ffmpeg, 'LICENSE.txt'), os.path.join(lic, 'FFmpeg-LICENSE.txt'))
@@ -216,7 +219,8 @@ def main():
             HOW_TO[family].format(version=a.version, platform=a.platform))
 
         if a.platform.startswith('linux'):
-            run('strip', os.path.join(stage, exe))
+            for f in (exe, 'idk64-launcher', 'glodbake'):
+                run('strip', os.path.join(stage, f))
         elif a.platform == 'macos-arm64':
             run('strip', '-S', os.path.join(stage, exe))   # debug map: object paths of the build machine
             bundle_macos(stage, lic)

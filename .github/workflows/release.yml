@@ -179,9 +179,10 @@ jobs:
       - run: docker exec build sh toolchain/tools/build_deps.sh linux
       - name: Build
         run: |
+          v=$GITHUB_REF_NAME; [ "$GITHUB_REF_TYPE" = tag ] || v=dev-$(git rev-parse --short=7 HEAD)
           docker exec build cmake -G Ninja -B build/linux -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-            -DVIBLIVION_STATIC_DEPS="$PWD/build/linux-deps"
-          docker exec build ninja -C build/linux Oblivion
+            -DVIBLIVION_STATIC_DEPS="$PWD/build/linux-deps" -DIDK64_VERSION="$v"
+          docker exec build ninja -C build/linux Oblivion idk64-launcher glodbake
       - name: Package
         run: |
           v=$GITHUB_REF_NAME; [ "$GITHUB_REF_TYPE" = tag ] || v=dev-$(git rev-parse --short=7 HEAD)
@@ -277,8 +278,9 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # Published once Linux is built: Windows and Switch are added when they build, and left out when they don't.
   release:
-    if: github.ref_type == 'tag'
+    if: always() && github.ref_type == 'tag' && needs.linux.result == 'success'
     needs: [windows, linux, switch]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
