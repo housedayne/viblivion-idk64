@@ -233,20 +233,26 @@ NiNode* FindAncestor(NiNode* apNode, const char* apcName)
     return 0;
 }
 
-// The body's left-to-right direction in a node's own frame, from where the thighs are.
-bool SideAxis(NiNode* apParent, NiPoint3& arAxis)
+// The body's left-to-right and front-to-back directions in a node's own frame, from where the thighs are.
+bool BodyAxes(NiNode* apParent, NiPoint3& arSide, NiPoint3& arFront)
 {
     NiNode* pRoot = FindAncestor(apParent, "Bip01");
     NiAVObject* pLeft = pRoot ? BSUtilities::GetObjectByName(pRoot, "Bip01 L Thigh") : 0;
     NiAVObject* pRight = pRoot ? BSUtilities::GetObjectByName(pRoot, "Bip01 R Thigh") : 0;
     if (!pLeft || !pRight)
         return false;
-    NiPoint3 kWorld = pRight->GetWorldTranslate() - pLeft->GetWorldTranslate();
-    NiPoint3 kLocal = apParent->GetWorldRotate().Transpose() * kWorld;
-    const float fLength = sqrtf(kLocal.x * kLocal.x + kLocal.y * kLocal.y + kLocal.z * kLocal.z);
-    if (fLength < 0.001f)
-        return false;
-    arAxis = NiPoint3(kLocal.x / fLength, kLocal.y / fLength, kLocal.z / fLength);
+    NiPoint3 kSide = pRight->GetWorldTranslate() - pLeft->GetWorldTranslate();
+    NiPoint3 kFront(kSide.y, -kSide.x, 0.0f);   // across the side direction, level
+    const NiMatrix3 kToLocal = apParent->GetWorldRotate().Transpose();
+    arSide = kToLocal * kSide;
+    arFront = kToLocal * kFront;
+    for (NiPoint3* p : {&arSide, &arFront})
+    {
+        const float fLength = sqrtf(p->x * p->x + p->y * p->y + p->z * p->z);
+        if (fLength < 0.001f)
+            return false;
+        *p = NiPoint3(p->x / fLength, p->y / fLength, p->z / fLength);
+    }
     return true;
 }
 
@@ -254,17 +260,24 @@ void PlaceHolder(NiNode* apHolder, NiNode* apBone, int aiSpot)
 {
     NiPoint3 kPos = apBone->GetTranslate();
     NiMatrix3 kRot = apBone->GetRotate();
-    NiPoint3 n;
-    if (kaSpots[aiSpot].bMirrored && SideAxis(apBone->GetParent(), n))
+    NiPoint3 n, kFront;
+    if (kaSpots[aiSpot].bMirrored && BodyAxes(apBone->GetParent(), n, kFront))
     {
-        // reflect across the body's middle: H = I - 2nn'; a reflection on both sides keeps it a rotation
+        // The mirror image across the body's middle, H = I - 2nn', is a reflection; a model can't be shown
+        // reflected, so it is reflected once more through its own front-to-back axis (the axis of the node most
+        // along the body's front), which for a weapon lying against the body is its own plane of symmetry.
         NiMatrix3 kH;
         const float a[3] = {n.x, n.y, n.z};
         for (int r = 0; r < 3; ++r)
             for (int c = 0; c < 3; ++c)
                 kH.SetEntry(r, c, (r == c ? 1.0f : 0.0f) - 2.0f * a[r] * a[c]);
+        const NiPoint3 kOwnFront = kRot.Transpose() * kFront;
+        const float af[3] = {fabsf(kOwnFront.x), fabsf(kOwnFront.y), fabsf(kOwnFront.z)};
+        const int k = af[0] >= af[1] && af[0] >= af[2] ? 0 : (af[1] >= af[2] ? 1 : 2);
+        NiMatrix3 kFlip = NiMatrix3::IDENTITY;
+        kFlip.SetEntry(k, k, -1.0f);
         kPos = kH * kPos;
-        kRot = kH * kRot * kH;
+        kRot = kH * kRot * kFlip;
     }
     const float fDeg = 3.1415927f / 180.0f;
     NiMatrix3 kTurn;
