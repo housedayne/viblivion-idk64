@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/Actor.cpp).
+#ifdef VIBLIVION
+#include "Oblivion/AI/Survival.h"
+#endif
 #include "BSShader/GethitShader.h"
 #ifdef VIBLIVION_OBSE
 #include "OBSE/Hooks.h"
@@ -13784,6 +13787,10 @@ void Actor::EquipObject(TESBoundObject* apObject, SInt32 aiNumber, ExtraDataList
         {
             Eat(apObject, apExtra, this != pPlayer);
             PlayPickUpSound(apObject, 1, 1);
+#ifdef VIBLIVION
+            if (this == pPlayer)
+                survival::OnConsumed(apObject);
+#endif
         }
         else if (IsPc())
             Interface::ShowText(sNoEatQuestItem.uValue.str, 0, 1, -1.0f);
@@ -13799,7 +13806,13 @@ void Actor::EquipObject(TESBoundObject* apObject, SInt32 aiNumber, ExtraDataList
         }
         Script::SetActionFlag(this, apExtra, 2);
         if (DrinkPotion((AlchemyItem*)apObject, apExtra, this != pPlayer))
+        {
             PlayPickUpSound(apObject, 1, 1);
+#ifdef VIBLIVION
+            if (this == pPlayer)
+                survival::OnConsumed(apObject);
+#endif
+        }
         return;
     case APPA_ID:
     {

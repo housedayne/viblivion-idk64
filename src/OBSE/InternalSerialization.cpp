@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <string>
 #include "OBSE/Script.h"
+#include "Oblivion/AI/Survival.h"
 #include "OBSE/Hooks_Gameplay.h"
 
 void SaveModList(OBSESerializationInterface* obse)
@@ -170,11 +171,13 @@ void Core_SaveCallback(void * reserved)
 	g_StringMap.Save(&g_OBSESerializationInterface);
 	g_ArrayMap.Save(&g_OBSESerializationInterface);
 	SaveGlobals (&g_OBSESerializationInterface);
+	survival::Save(&g_OBSESerializationInterface);
 }
 
 void Core_LoadCallback(void * reserved)
 {
 	ResetGlobals ();
+	survival::Reset();
 
 	OBSESerializationInterface* intfc = &g_OBSESerializationInterface;
 	UInt32 type, version, length;
@@ -194,6 +197,9 @@ void Core_LoadCallback(void * reserved)
 		case 'GLOB':
 			ReadGlobals (intfc, length);
 			break;
+		case 'IDKS':
+			survival::Load(intfc, length);
+			break;
 		default:
 			_MESSAGE("Unhandled chunk type in LoadCallback: %d", type);
 			continue;
@@ -204,6 +210,7 @@ void Core_LoadCallback(void * reserved)
 void Core_NewGameCallback(void * reserved)
 {
 	ResetGlobals ();
+	survival::Reset();
 	g_ArrayMap.Clean();
 	g_StringMap.Clean();
 

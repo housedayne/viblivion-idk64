@@ -1,0 +1,294 @@
+#include "Oblivion/AI/Survival.h"
+
+#include "OBSE/HUDFramework/WidgetManager.h"
+#include "OBSE/PluginAPI.h"
+#include "Oblivion/AI/PlayerCharacter.h"
+#include "Oblivion/Interface/Interface.h"
+#include "Oblivion/Misc/calendar.h"
+#include "TESShared/ActorValue.h"
+#include "TESShared/Magic/AlchemyItem.h"
+#include "TESShared/Settings/XINISetting.h"
+#include "TESShared/TESFormDef.h"
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+#include <string>
+
+SettingT<INISettingCollection> bSurvival("bSurvival:Survival", false);
+SettingT<INISettingCollection> bSurvivalHunger("bHunger:Survival", true);
+SettingT<INISettingCollection> bSurvivalThirst("bThirst:Survival", true);
+SettingT<INISettingCollection> bSurvivalSleep("bSleep:Survival", true);
+SettingT<INISettingCollection> fSurvivalHungerHours("fHungerHours:Survival", 72.0f);
+SettingT<INISettingCollection> fSurvivalThirstHours("fThirstHours:Survival", 36.0f);
+SettingT<INISettingCollection> fSurvivalSleepHours("fSleepHours:Survival", 40.0f);
+SettingT<INISettingCollection> fSurvivalSleepRestHours("fSleepRestHours:Survival", 8.0f);
+SettingT<INISettingCollection> fSurvivalPenalty("fPenalty:Survival", 1.0f);
+SettingT<INISettingCollection> fSurvivalFood("fFood:Survival", 1.0f);
+SettingT<INISettingCollection> iSurvivalBars("iBars:Survival", 0);   // 0 always, 1 when below half, 2 never
+SettingT<INISettingCollection> bSurvivalMessages("bMessages:Survival", true);
+
+namespace
+{
+enum Need
+{
+    HUNGER,
+    THIRST,
+    SLEEP,
+    NEED_COUNT
+};
+
+// How full each need is, 100 satisfied to 0 empty; the attribute points taken now; the game hour last counted from.
+struct State
+{
+    float afNeed[NEED_COUNT] = {100.0f, 100.0f, 100.0f};
+    SInt32 aiTaken[8] = {};
+    double dLastHours = -1.0;
+    int aiStage[NEED_COUNT] = {};
+};
+State s_kState;
+
+const char* const kaName[NEED_COUNT] = {"Hunger", "Thirst", "Sleep"};
+
+// The attributes a need lowers: hunger the body's strength and endurance (fatigue regeneration), thirst the mind's
+// intelligence and willpower (magicka regeneration), tiredness agility and speed.
+const ActorValue::Index kaaAttributes[NEED_COUNT][2] = {
+    {ActorValue::STRENGTH, ActorValue::ENDURANCE},
+    {ActorValue::INTELLIGENCE, ActorValue::WILLPOWER},
+    {ActorValue::AGILITY, ActorValue::SPEED},
+};
+
+// Stage 0 fine (half or more), 1 at a quarter, 2 at a tenth, 3 empty.
+int StageOf(float afNeed)
+{
+    return afNeed >= 50.0f ? 0 : afNeed >= 25.0f ? 1 : afNeed >= 10.0f ? 2 : 3;
+}
+
+const char* StageMessage(int aiNeed, int aiStage, bool abWorse)
+{
+    static const char* const kaaWorse[NEED_COUNT][4] = {
+        {"", "You are hungry.", "You are very hungry.", "You are starving."},
+        {"", "You are thirsty.", "You are very thirsty.", "You are parched."},
+        {"", "You are tired.", "You are very tired.", "You are exhausted."},
+    };
+    static const char* const kaBetter[NEED_COUNT] = {"You are no longer hungry.", "Your thirst is quenched.",
+                                                     "You feel rested."};
+    return abWorse ? kaaWorse[aiNeed][aiStage] : (aiStage == 0 ? kaBetter[aiNeed] : "");
+}
+
+bool NeedOn(int aiNeed)
+{
+    switch (aiNeed)
+    {
+    case HUNGER: return bSurvivalHunger.uValue.b;
+    case THIRST: return bSurvivalThirst.uValue.b;
+    default: return bSurvivalSleep.uValue.b;
+    }
+}
+
+float HoursToEmpty(int aiNeed)
+{
+    const float f = aiNeed == HUNGER ? fSurvivalHungerHours.uValue.f
+                    : aiNeed == THIRST ? fSurvivalThirstHours.uValue.f
+                                       : fSurvivalSleepHours.uValue.f;
+    return f < 1.0f ? 1.0f : f;
+}
+
+double GameHours()
+{
+    return (double)appCalendar.GetDaysPassed() * 24.0 + (double)appCalendar.GetHour();
+}
+
+// Moves the player's attributes to what the needs ask for, through the script modifier (as ModAV), so that a save
+// keeps them and the co-save knows how much was taken.
+void ApplyPenalties()
+{
+    SInt32 aiWant[8] = {};
+    if (bSurvival.uValue.b)
+    {
+        static const int kaPoints[4] = {0, 5, 10, 20};
+        for (int n = 0; n < NEED_COUNT; ++n)
+            if (NeedOn(n))
+                for (ActorValue::Index eAttribute : kaaAttributes[n])
+                    aiWant[eAttribute] += (SInt32)(kaPoints[s_kState.aiStage[n]] * fSurvivalPenalty.uValue.f + 0.5f);
+    }
+    for (int a = 0; a < 8; ++a)
+        if (aiWant[a] != s_kState.aiTaken[a])
+        {
+            pPlayer->ScriptModActorValue((ActorValue::Index)a, (SInt32)(s_kState.aiTaken[a] - aiWant[a]), 0);
+            s_kState.aiTaken[a] = aiWant[a];
+        }
+}
+
+void UpdateStages(bool abAnnounce)
+{
+    for (int n = 0; n < NEED_COUNT; ++n)
+    {
+        const int iStage = NeedOn(n) ? StageOf(s_kState.afNeed[n]) : 0;
+        if (iStage == s_kState.aiStage[n])
+            continue;
+        const bool bWorse = iStage > s_kState.aiStage[n];
+        s_kState.aiStage[n] = iStage;
+        const char* pcText = StageMessage(n, iStage, bWorse);
+        if (abAnnounce && bSurvivalMessages.uValue.b && *pcText)
+            Interface::ShowText(pcText, 0, 1, -1.0f);
+    }
+}
+
+// Three thin bars above the game's own, which the HUD editor (F10) can move.
+void UpdateBars()
+{
+    hfw::WidgetManager& rWidgets = hfw::WidgetManager::Get();
+    static const hfw::Color kaColor[NEED_COUNT] = {{205, 145, 60, 230}, {70, 145, 225, 230}, {160, 115, 210, 230}};
+    for (int n = 0; n < NEED_COUNT; ++n)
+    {
+        const std::string kId = std::string("Survival.") + kaName[n];
+        const bool bShow = bSurvival.uValue.b && NeedOn(n) && iSurvivalBars.uValue.i != 2 &&
+                           (iSurvivalBars.uValue.i == 0 || s_kState.afNeed[n] < 50.0f);
+        if (!bShow)
+        {
+            rWidgets.Remove(kId);
+            continue;
+        }
+        if (!rWidgets.Exists(kId) && rWidgets.Create(kId, hfw::WidgetType::Bar, 26.0f, -108.0f + 12.0f * n, 150.0f, 7.0f))
+            rWidgets.Modify(kId, [&](hfw::Widget& w) {
+                w.anchor = hfw::Anchor::BottomLeft;
+                w.color = kaColor[n];
+                w.bgColor = {0, 0, 0, 150};
+                w.borderColor = {0, 0, 0, 200};
+                w.borderThickness = 1.0f;
+                w.smoothTime = 0.4f;
+                w.hideInMenus = true;
+            });
+        const float fValue = s_kState.afNeed[n] / 100.0f;
+        rWidgets.Modify(kId, [&](hfw::Widget& w) {
+            w.value = fValue;
+            w.current = s_kState.afNeed[n];
+            w.maximum = 100.0f;
+        });
+    }
+}
+
+std::string Lower(const char* apText)
+{
+    std::string k = apText ? apText : "";
+    for (char& c : k)
+        c = (char)tolower((unsigned char)c);
+    return k;
+}
+
+void Restore(int aiNeed, float afAmount)
+{
+    float& r = s_kState.afNeed[aiNeed];
+    r = r + afAmount * fSurvivalFood.uValue.f;
+    if (r > 100.0f)
+        r = 100.0f;
+}
+}   // namespace
+
+void survival::Update()
+{
+    if (!pPlayer || !pPlayer->Get3D(false))
+        return;
+    const double dNow = GameHours();
+    double dPassed = s_kState.dLastHours < 0.0 ? 0.0 : dNow - s_kState.dLastHours;
+    // a save from another time, or a clock set back: start counting from here
+    if (dPassed < 0.0 || dPassed > 24.0 * 14)
+        dPassed = 0.0;
+    s_kState.dLastHours = dNow;
+    if (bSurvival.uValue.b && dPassed > 0.0)
+    {
+        // asleep in a bed: tiredness recovers instead
+        const bool bAsleep = pPlayer->IsSleepingorResting() && pPlayer->IsSleeping();
+        for (int n = 0; n < NEED_COUNT; ++n)
+        {
+            if (!NeedOn(n))
+                continue;
+            float& r = s_kState.afNeed[n];
+            if (n == SLEEP && bAsleep)
+            {
+                const float fRestHours = fSurvivalSleepRestHours.uValue.f < 1.0f ? 1.0f : fSurvivalSleepRestHours.uValue.f;
+                r += (float)(dPassed * 100.0 / fRestHours);
+            }
+            else
+                r -= (float)(dPassed * 100.0 / HoursToEmpty(n));
+            r = r < 0.0f ? 0.0f : (r > 100.0f ? 100.0f : r);
+        }
+    }
+    UpdateStages(true);
+    ApplyPenalties();
+    UpdateBars();
+}
+
+void survival::OnConsumed(TESForm* apItem)
+{
+    if (!bSurvival.uValue.b || !apItem)
+        return;
+    if (apItem->GetFormType() == INGR_ID)
+    {
+        IngredientItem* pIngredient = (IngredientItem*)apItem;
+        if (!pIngredient->IsFood())
+            return;
+        // heavier food fills more: an apple about a fifth, a leg of mutton about a third
+        float fAmount = pIngredient->GetFormWeight() * 40.0f;
+        Restore(HUNGER, fAmount < 8.0f ? 8.0f : (fAmount > 35.0f ? 35.0f : fAmount));
+    }
+    else if (apItem->GetFormType() == ALCH_ID)
+    {
+        AlchemyItem* pPotion = (AlchemyItem*)apItem;
+        if (!pPotion->IsFood())
+        {
+            Restore(THIRST, 5.0f);   // a potion is a sip
+        }
+        else
+        {
+            static const char* const kaDrinks[] = {"water", "wine",    "ale",    "mead", "beer",   "milk",
+                                                   "brandy", "tea",    "juice",  "flin", "shein",  "sujamma",
+                                                   "surilie", "tamika", "cider",  "rum",  "grog",   "drink", 0};
+            const std::string kName = Lower(pPotion->GetFullName());
+            bool bDrink = false;
+            for (const char* const* p = kaDrinks; *p && !bDrink; ++p)
+                bDrink = kName.find(*p) != std::string::npos;
+            if (bDrink)
+            {
+                Restore(THIRST, 35.0f);
+                Restore(HUNGER, 3.0f);
+            }
+            else
+                Restore(HUNGER, 15.0f);
+        }
+    }
+    UpdateStages(true);
+    ApplyPenalties();
+}
+
+void survival::Save(OBSESerializationInterface* apIntfc)
+{
+    apIntfc->OpenRecord('IDKS', 1);
+    apIntfc->WriteRecordData(s_kState.afNeed, sizeof(s_kState.afNeed));
+    apIntfc->WriteRecordData(s_kState.aiTaken, sizeof(s_kState.aiTaken));
+    apIntfc->WriteRecordData(&s_kState.dLastHours, sizeof(s_kState.dLastHours));
+}
+
+void survival::Load(OBSESerializationInterface* apIntfc, UInt32 auiLength)
+{
+    Reset();
+    State kRead;
+    if (auiLength < sizeof(kRead.afNeed) + sizeof(kRead.aiTaken) + sizeof(kRead.dLastHours))
+        return;
+    apIntfc->ReadRecordData(kRead.afNeed, sizeof(kRead.afNeed));
+    apIntfc->ReadRecordData(kRead.aiTaken, sizeof(kRead.aiTaken));
+    apIntfc->ReadRecordData(&kRead.dLastHours, sizeof(kRead.dLastHours));
+    for (int n = 0; n < NEED_COUNT; ++n)
+    {
+        float f = kRead.afNeed[n];
+        s_kState.afNeed[n] = !(f == f) ? 100.0f : (f < 0.0f ? 0.0f : (f > 100.0f ? 100.0f : f));
+        s_kState.aiStage[n] = StageOf(s_kState.afNeed[n]);
+    }
+    memcpy(s_kState.aiTaken, kRead.aiTaken, sizeof(kRead.aiTaken));   // already in the save's attributes
+    s_kState.dLastHours = -1.0;   // counted again from the loaded game's time
+}
+
+void survival::Reset()
+{
+    s_kState = State();
+}

@@ -51,6 +51,12 @@ Every feature can be turned off or tuned on the launcher's **Settings** tab, or 
 | **Bow draw cancel** | Press Ready Weapon (R) while drawing a bow to lower it without shooting. |
 | **Decapitation** | A killing blow can sever the head. Choose the chance, which weapons can do it, and how long heads last. |
 
+### 🍖 Survival mode
+
+| | |
+|---|---|
+| **Hunger, thirst and tiredness** | Optional. Eat, drink and sleep, or your attributes drop, and with them your fatigue and magicka regeneration. It never kills you. Vanilla food and drinks count, and every rate and penalty can be changed. |
+
 ### 🎥 Camera and movement
 
 | | |

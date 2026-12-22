@@ -112,3 +112,9 @@ Environment variables the port reads, apart from developer-only ones:
   fReverbDungeon=0.8, fReverbSewer=0.9, fReverbHall=0.8, fReverbHouse=0.6, fReverbCity=0.4 and fReverbOutdoors=0.3, from 0
   (dry) to 1. The kind comes from the cell's name and editor ID (cave, mine, fort, ruin, sewer, castle, temple, hall...),
   then dungeon music; other interiors count as houses, the city worldspaces as cities, the rest as open land.
+- [Survival] bSurvival=0: survival mode. bHunger, bThirst and bSleep=1 choose the needs. fHungerHours=72, fThirstHours=36 and
+  fSleepHours=40 are the game hours from full to empty, fSleepRestHours=8 those of sleep in a bed for a full rest.
+  Below half, a quarter and a tenth a need takes 5, 10 and 20 points (times fPenalty=1) from two attributes each: hunger
+  Strength and Endurance, thirst Intelligence and Willpower, tiredness Agility and Speed. Food ingredients restore hunger
+  by weight, drinks (food potions with a drink's name) thirst, other potions a little thirst; fFood=1 scales them.
+  iBars=0 shows the bars always (1 below half, 2 never), bMessages=1 says when a need changes. Kept in the co-save.
