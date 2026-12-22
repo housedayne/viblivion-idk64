@@ -10,6 +10,9 @@
 #include "Oblivion/Interface/Tile.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiMaterialProperty.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiNode.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiPixelData.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiSourceTexture.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTexturingProperty.h"
 #include "Oblivion/Misc/calendar.h"
 #include "TESShared/ActorValue.h"
 #include "TESShared/Magic/AlchemyItem.h"
@@ -171,20 +174,53 @@ UInt32 BarColor(int aiNeed)
     return (UInt32)kapColor[aiNeed]->uValue.i & 0xFFFFFF;
 }
 
-// The game has a red, a green and a blue ribbon: the one nearest the colour, tinted with it. A tint only darkens, so
-// a colour far from all three (yellow, say) comes out as a darker shade of the nearest.
-void ApplyBarColor(Tile* apEmpty, Tile* apFull, UInt32 auiColor)
+// The game's ribbons are red, green and blue, and a tint can't turn one into another colour. So the fill is drawn with
+// a grey ribbon made here (rounded shading and a highlight, like the game's) and the tint is its colour.
+NiTexture* GreyRibbon()
 {
-    const int iRed = (auiColor >> 16) & 0xFF, iGreen = (auiColor >> 8) & 0xFF, iBlue = auiColor & 0xFF;
-    const char* pcRibbon = iRed >= iGreen && iRed >= iBlue ? "health" : (iGreen >= iBlue ? "fatigue" : "magic");
-    char acPath[96];
-    snprintf(acPath, sizeof(acPath), "Menus\\HUD\\hud_ribbon_%s_empty.dds", pcRibbon);
-    apEmpty->Set(Tile::eFilename, acPath);
-    snprintf(acPath, sizeof(acPath), "Menus\\HUD\\hud_ribbon_%s_full.dds", pcRibbon);
-    apFull->Set(Tile::eFilename, acPath);
-    apFull->Set(Tile::eRed, (float)iRed);
-    apFull->Set(Tile::eGreen, (float)iGreen);
-    apFull->Set(Tile::eBlue, (float)iBlue);
+    static NiPointer<NiTexture> s_sp;
+    if (s_sp)
+        return s_sp;
+    const int kiWidth = 8, kiHeight = 16;
+    NiPixelData* pData = new NiPixelData(kiWidth, kiHeight, NiPixelFormat::RGBA32);
+    UInt8* pPixel = pData->GetPixels();
+    for (int y = 0; y < kiHeight; ++y)
+    {
+        const float t = (y + 0.5f) / kiHeight;
+        float f = 0.92f - 0.42f * t + 0.22f * expf(-((t - 0.22f) / 0.12f) * ((t - 0.22f) / 0.12f));
+        if (t < 0.1f || t > 0.9f)
+            f *= 0.6f;
+        const UInt8 kuc = (UInt8)(255.0f * (f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f)));
+        for (int x = 0; x < kiWidth; ++x, pPixel += 4)
+        {
+            pPixel[0] = pPixel[1] = pPixel[2] = kuc;
+            pPixel[3] = 255;
+        }
+    }
+    pData->MarkAsChanged();
+    NiTexture::FormatPrefs kPrefs;
+    kPrefs.m_ePixelLayout = NiTexture::FormatPrefs::TRUE_COLOR_32;
+    kPrefs.m_eMipMapped = NiTexture::FormatPrefs::NO;
+    s_sp = NiSourceTexture::Create(pData, kPrefs);
+    return s_sp;
+}
+
+void ApplyBarColor(Tile* apFull, UInt32 auiColor)
+{
+    apFull->Set(Tile::eRed, (float)((auiColor >> 16) & 0xFF));
+    apFull->Set(Tile::eGreen, (float)((auiColor >> 8) & 0xFF));
+    apFull->Set(Tile::eBlue, (float)(auiColor & 0xFF));
+}
+
+// Every frame: the tile puts its own texture back when it reloads it.
+void UseGreyRibbon(Tile* apFull)
+{
+    NiNode* pNode = apFull->GetModel();
+    NiAVObject* pShape = pNode && pNode->GetChildCount() ? pNode->GetAt(0) : 0;
+    NiTexturingProperty* pTex = pShape ? (NiTexturingProperty*)pShape->GetProperty(NiProperty::TEXTURING) : 0;
+    NiTexture* pGrey = GreyRibbon();
+    if (pTex && pGrey && pTex->GetBaseTexture() && pTex->GetBaseTexture() != pGrey)
+        pTex->SetBaseTexture(pGrey);
 }
 
 // A tile's tint goes into its material's emissive colour, but the HUD's lighting adds the ambient and diffuse ones on
@@ -318,9 +354,10 @@ bool UpdateGameBars(bool abUse)
         {
             s_apColored[n] = pFull;
             s_auiColor[n] = BarColor(n);
-            ApplyBarColor(pNeed, pFull, s_auiColor[n]);
+            ApplyBarColor(pFull, s_auiColor[n]);
         }
         TintOnly(pFull);   // every frame: a new texture can bring a new shape
+        UseGreyRibbon(pFull);
         pFull->Set(Tile::eUser0, s_kState.afNeed[n] / 100.0f);
     }
     return true;

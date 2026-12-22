@@ -1577,7 +1577,7 @@ static const Setting kaSurvival[] = {
      "Survival",
      "iHungerColor",
      "Hunger colour",
-     "Game-style bars use the nearest of the red, green and blue ribbons, tinted.",
+     "",
      16764300.0f,
      0,
      0,
