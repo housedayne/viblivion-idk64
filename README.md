@@ -64,6 +64,7 @@ Every feature can be turned off or tuned on the launcher's **Settings** tab, or 
 | **Hunger, thirst and tiredness** | Optional. Eat, drink and sleep, or your attributes drop, and with them your fatigue and magicka regeneration. It never kills you. Vanilla food and drinks count, and every rate and penalty can be changed. |
 | **Water and bottles** | Drink from lakes and rivers with a key, and fill the empty bottles your drinks leave behind. |
 | **Camping** | Gather firewood, build campfires, pitch tents and lay out bedrolls, made from wood and pelts or bought from merchants. Sleeping outside rests you less and can bring trouble; a tent and a fire help. |
+| **Cooking** | At a campfire or fireplace, cook raw food into meals with recipes, as at Fallout: New Vegas's campfires. Meals fill hunger far better than raw food; soups and stews quench thirst too. |
 
 ### 🎥 Camera and movement
 

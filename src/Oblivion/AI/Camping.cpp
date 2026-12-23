@@ -1,4 +1,5 @@
 #include "Oblivion/AI/Camping.h"
+#include "Oblivion/AI/Cooking.h"
 
 #include "OBSE/HUDFramework/Game.h"
 #include "OBSE/PluginAPI.h"
@@ -143,6 +144,15 @@ bool IsCampfireModel(const std::string& akModel)
     const std::string kFile = FileOf(akModel);
     return IsFireLogsModel(akModel) || kFile.find("fireopensmall") != std::string::npos ||
            kFile.find("firepit") != std::string::npos;
+}
+
+// A fire to cook at: a campfire, or a fireplace, hearth or cooking fire indoors.
+bool IsCookingFireModel(const std::string& akModel)
+{
+    const std::string kFile = FileOf(akModel);
+    return IsCampfireModel(akModel) || kFile.find("fireplace") != std::string::npos ||
+           kFile.find("hearth") != std::string::npos || kFile.find("cookfire") != std::string::npos ||
+           kFile.find("cookingfire") != std::string::npos;
 }
 
 // Kept for the firewood and sack looks: the file name starts with the word.
@@ -403,7 +413,9 @@ bool NearWorld(int aiKind, float afRange)
                                            [](TESObjectREFR* apRef, intptr_t aiData) -> bool {
                                                NearSearch* pSearch = (NearSearch*)aiData;
                                                const std::string kModel = ModelOf(apRef->GetObjectReference());
-                                               if (pSearch->iKind == PLACED_TENT ? IsTentModel(kModel) : IsCampfireModel(kModel))
+                                               if (pSearch->iKind == PLACED_TENT ? IsTentModel(kModel)
+                                                   : pSearch->iKind == PLACED_FIRE ? IsCampfireModel(kModel)
+                                                                                   : IsCookingFireModel(kModel))
                                                    pSearch->bFound = true;
                                                return !pSearch->bFound;
                                            },
@@ -580,6 +592,7 @@ enum Choice
     CHOICE_FIRE,
     CHOICE_TENT,
     CHOICE_BEDROLL,
+    CHOICE_COOK,
     CHOICE_PACK,
     CHOICE_CANCEL,
     CHOICE_COUNT
@@ -588,14 +601,23 @@ enum Choice
 void OnMenuChoice()
 {
     s_iChoice = Interface::GetMessageMenuResult();
+    if (!cooking::On() && s_iChoice >= CHOICE_COOK)
+        ++s_iChoice;   // the menu was shown without the cooking button
 }
+
+const int kCookingFire = 3;          // NearWorld's kind for any fire to cook at
+const float kCookingRange = 350.0f;
 
 void OpenMenu()
 {
     TESObjectCELL* pCell = pPlayer->GetParentCell();
     if (!pCell || pCell->GetInterior())
     {
-        Say("You can only make camp outdoors.");
+        // indoors the camp key cooks at a fireplace
+        if (pCell && cooking::On() && NearWorld(kCookingFire, kCookingRange))
+            cooking::OpenMenu();
+        else
+            Say("You can only make camp outdoors.");
         return;
     }
     const int iWood = Count(FIREWOOD), iPelts = CountPelts(0), iTents = Count(TENT_KIT), iBedrolls = Count(BEDROLL_KIT);
@@ -612,8 +634,12 @@ void OpenMenu()
     else
         snprintf(szBedroll, sizeof(szBedroll), "Make a bedroll (%d pelts)", kPeltsForBedroll);
     s_iChoice = -1;
-    Interface::CreateMessageMenu(szText, OnMenuChoice, 0, "Gather firewood", szFire, szTent, szBedroll, "Pack up camp",
-                                 "Cancel", (const char*)0);
+    if (cooking::On())
+        Interface::CreateMessageMenu(szText, OnMenuChoice, 0, "Gather firewood", szFire, szTent, szBedroll,
+                                     "Cook at the fire", "Pack up camp", "Cancel", (const char*)0);
+    else
+        Interface::CreateMessageMenu(szText, OnMenuChoice, 0, "Gather firewood", szFire, szTent, szBedroll,
+                                     "Pack up camp", "Cancel", (const char*)0);
 }
 
 void HandleChoice(int aiChoice)
@@ -697,6 +723,12 @@ void HandleChoice(int aiChoice)
             Say("You make a bedroll.");
         }
         return;
+    case CHOICE_COOK:
+        if (NearWorld(kCookingFire, kCookingRange))
+            cooking::OpenMenu();
+        else
+            Say("You need to be next to a fire to cook.");
+        return;
     case CHOICE_PACK:
     {
         int aiBack[3] = {};
@@ -733,6 +765,7 @@ void HandleChoice(int aiChoice)
 
 void camping::Update()
 {
+    cooking::Update();
     UpdatePlacing();
     if (s_iChoice >= 0)
     {

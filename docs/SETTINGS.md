@@ -140,3 +140,8 @@ Environment variables the port reads, apart from developer-only ones:
   coming (a third in a tent, half by a fire), which wakes you. Uses the game's own tent, bedroll and campfire objects.
   A tent, bedroll or campfire follows your view until set down: arrows turn and raise it, Page Up and Down move it
   nearer or farther, E sets it down, Backspace or the camp key cancels.
+- [Survival] bCooking=1: next to a campfire (yours or the world's) the camp menu has "Cook at the fire"; indoors the
+  camp key cooks at a fireplace or hearth. Twelve recipes turn raw food into meals: roasts from one piece of meat,
+  Hunter's Stew (any meat, a potato, a carrot and water), Vegetable Soup, Baked Bread, Apple Pie, Toasted Cheese Bread
+  and Honey Cakes. Meals fill 20 to 70 percent of hunger, soups and stews some thirst too, and restore fatigue. Water
+  is any bottle of water, filled at a lake (see bBottles). Ingredients are found by name, so English names only.

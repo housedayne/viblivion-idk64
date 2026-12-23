@@ -1,6 +1,7 @@
 #include "Oblivion/AI/Survival.h"
 
 #include "Oblivion/AI/Camping.h"
+#include "Oblivion/AI/Cooking.h"
 
 #include "OBSE/HUDFramework/WidgetManager.h"
 #include "OBSE/PluginAPI.h"
@@ -868,6 +869,7 @@ void survival::OnConsumed(TESForm* apItem)
 {
     if (!bSurvival.uValue.b || !apItem)
         return;
+    float fMealHunger = 0.0f, fMealThirst = 0.0f;
     if (apItem->GetFormType() == INGR_ID)
     {
         IngredientItem* pIngredient = (IngredientItem*)apItem;
@@ -876,6 +878,11 @@ void survival::OnConsumed(TESForm* apItem)
         // heavier food fills more: an apple about a fifth, a leg of mutton about a third
         float fAmount = pIngredient->GetFormWeight() * 40.0f;
         Restore(HUNGER, fAmount < 8.0f ? 8.0f : (fAmount > 35.0f ? 35.0f : fAmount));
+    }
+    else if (cooking::Eaten(apItem, fMealHunger, fMealThirst))
+    {
+        Restore(HUNGER, fMealHunger);
+        Restore(THIRST, fMealThirst);
     }
     else if (apItem->GetFormType() == ALCH_ID)
     {
@@ -911,6 +918,7 @@ void survival::Save(OBSESerializationInterface* apIntfc)
     apIntfc->WriteRecordData(&s_kState.uiEmptyBottle, sizeof(UInt32));   // version 2
     apIntfc->WriteRecordData(&s_kState.uiWaterBottle, sizeof(UInt32));
     camping::Save(apIntfc);
+    cooking::Save(apIntfc);
 }
 
 void survival::Load(OBSESerializationInterface* apIntfc, UInt32 auiLength)
@@ -948,4 +956,5 @@ void survival::Reset()
 {
     s_kState = State();
     camping::Reset();
+    cooking::Reset();
 }

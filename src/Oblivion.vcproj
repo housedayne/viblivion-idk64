@@ -2093,6 +2093,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Oblivion\AI\Cooking.cpp"
+				>
+			</File>
+			<File
 				RelativePath="Oblivion\AI\Camping.cpp"
 				>
 			</File>
