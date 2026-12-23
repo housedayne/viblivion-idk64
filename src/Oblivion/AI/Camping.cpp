@@ -146,13 +146,39 @@ bool IsCampfireModel(const std::string& akModel)
            kFile.find("firepit") != std::string::npos;
 }
 
-// A fire to cook at: a campfire, or a fireplace, hearth or cooking fire indoors.
+// A fire to cook at: any campfire the game or a mod puts in the world (the flames and logs in its "fire" folder, or a
+// model named like one), or a fireplace or hearth indoors; but no torch, candle, lamp or brazier.
 bool IsCookingFireModel(const std::string& akModel)
 {
     const std::string kFile = FileOf(akModel);
-    return IsCampfireModel(akModel) || kFile.find("fireplace") != std::string::npos ||
-           kFile.find("hearth") != std::string::npos || kFile.find("cookfire") != std::string::npos ||
-           kFile.find("cookingfire") != std::string::npos;
+    static const char* const kaNot[] = {"torch", "candle", "sconce", "lamp", "lantern", "chandelier", "brazier",
+                                        "firefly", "fireflies", "trap", "spell", "magic", 0};
+    for (const char* const* p = kaNot; *p; ++p)
+        if (akModel.find(*p) != std::string::npos)
+            return false;
+    static const char* const kaFire[] = {"campfire", "firepit", "fireplace", "hearth", "firelogs", "logpile",
+                                         "fireopen", "cookfire", "cookingfire", "embers", "bonfire", "firecamp", 0};
+    for (const char* const* p = kaFire; *p; ++p)
+        if (kFile.find(*p) != std::string::npos)
+            return true;
+    return akModel.compare(0, 5, "fire\\") == 0 || akModel.compare(0, 5, "fire/") == 0 ||
+           akModel.find("\\fire\\") != std::string::npos;
+}
+
+// What is near the player, in the game's output: a fire that doesn't count can be added from it.
+void LogNearby(float afRange)
+{
+    printf("Cooking: no fire found within %.0f units; nearby:\n", afRange);
+    int iShown = 0;
+    pDataHandler->EnumReferencesCloseToRef(pPlayer, afRange, pPlayer->GetLocationOnReference(), afRange,
+                                           [](TESObjectREFR* apRef, intptr_t aiShown) -> bool {
+                                               TESForm* pBase = apRef->GetObjectReference();
+                                               const std::string kModel = ModelOf(pBase);
+                                               if (!kModel.empty())
+                                                   printf("Cooking:   %s (%s)\n", kModel.c_str(), GetEditorID(pBase));
+                                               return ++*(int*)aiShown < 60;
+                                           },
+                                           (intptr_t)&iShown);
 }
 
 // Kept for the firewood and sack looks: the file name starts with the word.
@@ -383,14 +409,24 @@ float DistanceTo(TESObjectREFR* apRef)
     return sqrtf((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
 }
 
+// In the player's cell, or outdoors in the same world: a camp by a cell's edge is in the next cell.
+bool SameSpace(TESObjectREFR* apRef)
+{
+    TESObjectCELL* pCell = apRef->GetParentCell();
+    TESObjectCELL* pHere = pPlayer->GetParentCell();
+    if (pCell == pHere)
+        return true;
+    return pCell && pHere && !pCell->GetInterior() && !pHere->GetInterior() &&
+           apRef->GetWorldSpace() == pPlayer->GetWorldSpace();
+}
+
 // The player's own camp things within a distance, of a kind (-1 any).
 TESObjectREFR* NearPlaced(int aiKind, float afRange)
 {
     for (const PlacedRef& r : s_kState.kPlaced)
     {
         TESObjectREFR* pRef = RefOf(r);
-        if (pRef && (aiKind < 0 || (int)r.uiKind == aiKind) && pRef->GetParentCell() == pPlayer->GetParentCell() &&
-            DistanceTo(pRef) < afRange)
+        if (pRef && (aiKind < 0 || (int)r.uiKind == aiKind) && SameSpace(pRef) && DistanceTo(pRef) < afRange)
             return pRef;
     }
     return 0;
@@ -405,7 +441,8 @@ struct NearSearch
 
 bool NearWorld(int aiKind, float afRange)
 {
-    if (NearPlaced(aiKind, afRange))
+    // the player's own campfire counts for cooking (kind 3, any fire) too
+    if (NearPlaced(aiKind == 3 ? PLACED_FIRE : aiKind, afRange))
         return true;
     FindWorldObjects();
     NearSearch kSearch = {aiKind, false};
@@ -606,7 +643,15 @@ void OnMenuChoice()
 }
 
 const int kCookingFire = 3;          // NearWorld's kind for any fire to cook at
-const float kCookingRange = 350.0f;
+const float kCookingRange = 400.0f;
+
+bool NearCookingFire()
+{
+    if (NearWorld(kCookingFire, kCookingRange))
+        return true;
+    LogNearby(kCookingRange);
+    return false;
+}
 
 void OpenMenu()
 {
@@ -614,7 +659,7 @@ void OpenMenu()
     if (!pCell || pCell->GetInterior())
     {
         // indoors the camp key cooks at a fireplace
-        if (pCell && cooking::On() && NearWorld(kCookingFire, kCookingRange))
+        if (pCell && cooking::On() && NearCookingFire())
             cooking::OpenMenu();
         else
             Say("You can only make camp outdoors.");
@@ -724,7 +769,7 @@ void HandleChoice(int aiChoice)
         }
         return;
     case CHOICE_COOK:
-        if (NearWorld(kCookingFire, kCookingRange))
+        if (NearCookingFire())
             cooking::OpenMenu();
         else
             Say("You need to be next to a fire to cook.");
