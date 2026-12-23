@@ -198,7 +198,7 @@ void DrawLevelUp(ImDrawList* dl, float sw, float sh, float scale) {
     const std::string name = game::SkillName(r.skill);
     char line[128];
     snprintf(line, sizeof(line), "%s INCREASED TO %d", Upper(name).c_str(), r.level);
-    const float size = std::floor(30 * scale), small = std::floor(18 * scale);
+    const float size = std::floor(30 * scale), smallSize = std::floor(18 * scale);
     const ImVec2 ts = TextSize(size, line);
     const float cx = std::floor(sw * 0.5f), top = std::floor(sh * 0.14f + rise * scale);
     const float barW = std::floor((std::max)(ts.x, 300 * scale)), barH = (std::max)(5.0f, std::floor(8 * scale));
@@ -206,11 +206,11 @@ void DrawLevelUp(ImDrawList* dl, float sw, float sh, float scale) {
     Backing(dl, ImVec2(barMin.x - 80 * scale, top - 10 * scale), ImVec2(barMax.x + 80 * scale, barMax.y + 12 * scale), alpha);
     Text(dl, size, ImVec2(std::floor(cx - ts.x * 0.5f), top), Rgba(240, 226, 186, alpha), alpha, line);
     Bar(dl, barMin, barMax, fill, alpha, glow);
-    // The level in small figures at the bar's right end, like Skyrim's.
+    // The level in smallSize figures at the bar's right end, like Skyrim's.
     char lv[16];
     snprintf(lv, sizeof(lv), "%d", r.level);
-    const ImVec2 ls = TextSize(small, lv);
-    Text(dl, small, ImVec2(barMax.x + 8 * scale, std::floor((barMin.y + barMax.y - ls.y) * 0.5f)),
+    const ImVec2 ls = TextSize(smallSize, lv);
+    Text(dl, smallSize, ImVec2(barMax.x + 8 * scale, std::floor((barMin.y + barMax.y - ls.y) * 0.5f)),
          Rgba(240, 226, 186, alpha * (0.4f + 0.6f * fill)), alpha, lv);
 }
 
