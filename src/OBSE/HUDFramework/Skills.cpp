@@ -201,7 +201,7 @@ void DrawLevelUp(ImDrawList* dl, float sw, float sh, float scale) {
     const float size = std::floor(30 * scale), small = std::floor(18 * scale);
     const ImVec2 ts = TextSize(size, line);
     const float cx = std::floor(sw * 0.5f), top = std::floor(sh * 0.14f + rise * scale);
-    const float barW = std::floor((std::max)(ts.x, 300 * scale)), barH = std::max(5.0f, std::floor(8 * scale));
+    const float barW = std::floor((std::max)(ts.x, 300 * scale)), barH = (std::max)(5.0f, std::floor(8 * scale));
     const ImVec2 barMin(cx - barW * 0.5f, top + ts.y + 10 * scale), barMax(cx + barW * 0.5f, barMin.y + barH);
     Backing(dl, ImVec2(barMin.x - 80 * scale, top - 10 * scale), ImVec2(barMax.x + 80 * scale, barMax.y + 12 * scale), alpha);
     Text(dl, size, ImVec2(std::floor(cx - ts.x * 0.5f), top), Rgba(240, 226, 186, alpha), alpha, line);
@@ -221,7 +221,7 @@ void DrawProgress(ImDrawList* dl, float sw, float sh, float scale) {
         list.push_back({kFirst + 1, 26, 0.45f, 0.45f, t});
         list.push_back({kFirst + 9, 12, 0.8f, 0.8f, t});
     }
-    const float size = std::floor(21 * scale), barH = std::max(4.0f, std::floor(7 * scale));
+    const float size = std::floor(21 * scale), barH = (std::max)(4.0f, std::floor(7 * scale));
     const float w = std::floor(280 * scale), gap = std::floor(8 * scale);
     // Bottom left, above the game's own bars; the newest at the bottom.
     const float x = std::floor(sw * 0.02f);
