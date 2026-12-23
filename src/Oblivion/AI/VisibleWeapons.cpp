@@ -59,8 +59,9 @@ struct SpotInfo
     SettingT<INISettingCollection>* apSettings[7];
 };
 
-// Our nodes sit next to the game's sheath nodes, so that the game emptying its own nodes (it does, whenever the
-// weapon in use is taken off) leaves ours alone.
+// Our nodes hang under the game's sheath nodes, so they follow everything an animation does with them (animation mods
+// move the sheaths as the body moves). The game empties those nodes whenever the weapon in use is taken off; ours are
+// then made again the next frame.
 SpotInfo kaSpots[SPOT_COUNT] = {
     {"VisibleWeapons LeftHip", BIPED_BONE_SIDE_WEAPON, false,
      {&bShowLeftHip, &fXLeftHip, &fYLeftHip, &fZLeftHip, &fTurnXLeftHip, &fTurnYLeftHip, &fTurnZLeftHip}},
@@ -305,9 +306,14 @@ void PlaceHolder(NiNode* apHolder, NiNode* apBone, int aiSpot)
     const float fDeg = 3.1415927f / 180.0f;
     NiMatrix3 kTurn;
     kTurn.FromEulerAnglesXYZ(SpotValue(aiSpot, 4) * fDeg, SpotValue(aiSpot, 5) * fDeg, SpotValue(aiSpot, 6) * fDeg);
-    apHolder->SetTranslate(kPos + kRot * NiPoint3(SpotValue(aiSpot, 1), SpotValue(aiSpot, 2), SpotValue(aiSpot, 3)));
-    apHolder->SetRotate(kRot * kTurn);
-    apHolder->SetScale(apBone->GetScale());
+    const NiPoint3 kWantPos = kPos + kRot * NiPoint3(SpotValue(aiSpot, 1), SpotValue(aiSpot, 2), SpotValue(aiSpot, 3));
+    const NiMatrix3 kWantRot = kRot * kTurn;
+    // The holder is the bone's child: what is wanted in the bone's parent's frame, taken into the bone's own.
+    const NiMatrix3 kBoneInv = apBone->GetRotate().Transpose();
+    const float fScale = apBone->GetScale() > 1e-4f ? apBone->GetScale() : 1.0f;
+    apHolder->SetTranslate(kBoneInv * (kWantPos - apBone->GetTranslate()) * (1.0f / fScale));
+    apHolder->SetRotate(kBoneInv * kWantRot);
+    apHolder->SetScale(1.0f);
 }
 
 // Fills the spots that are on: the weapon in use keeps its own sheath spot, the others take the rest in order.
@@ -343,9 +349,18 @@ void UpdateActor(Actor* apActor, BipedAnim* apBiped, const Candidates& arCandida
     for (int i = 0; i < SPOT_COUNT; ++i)
     {
         NiNode* pBone = apBiped->GetParentBone(kaSpots[i].eBone);
-        NiNode* pParent = pBone ? pBone->GetParent() : 0;
-        if (!pParent)
+        NiNode* pParent = pBone;
+        if (!pParent || !pBone->GetParent())
             continue;
+        // made by an older build next to the bone, where an animated sheath leaves it behind
+        if (NiNode* pOld = FindChildNode(pBone->GetParent(), kaSpots[i].pcHolder))
+        {
+            NiPointer<NiNode> spOld = pOld;
+            RemoveShown(apActor, pOld);
+            SetDeviceThreadMode(3);
+            pBone->GetParent()->DetachChild(pOld);
+            SetDeviceThreadMode(2);
+        }
         NiNode* pHolder = FindChildNode(pParent, kaSpots[i].pcHolder);
         TESForm* pWant = kWanted.ap[i];
         if (!pWant)

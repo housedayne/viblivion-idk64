@@ -7,6 +7,8 @@
 #include "Oblivion/AI/Actor.h"
 #include "Oblivion/AI/BaseProcess.h"
 #include "Oblivion/AI/PlayerCharacter.h"
+#include "TESShared/BipedAnim.h"
+#include "Oblivion/AI/Character.h"
 #include "TESShared/FaceGen/BSFaceGenNiNode.h"
 #include "TESShared/Settings/XINISetting.h"
 #include "TESShared/Settings/Setting.h"
@@ -23,6 +25,7 @@ SettingT<INISettingCollection> bFirstPersonBodyArms("bFirstPersonBodyArms:Camera
 static std::vector<UInt32> s_kHeadless;   // form IDs
 static NiAVObject* s_pShownBody;
 static NiAVObject* s_pHiddenFace;
+static std::vector<NiAVObject*> s_kHiddenParts;   // hoods, helmets and hair, hidden for the frame
 // What the frame's pose changed, put back after the draw: Havok reads the bones' world transforms between frames.
 struct SavedPose
 {
@@ -124,6 +127,19 @@ static void ShowFirstPersonBody(NiCamera* apCamera)
         CollapseBone(pBody, "Bip01 L UpperArm");
         CollapseBone(pBody, "Bip01 R UpperArm");
     }
+    // Hoods and helmets: skinned to the neck and shoulders as well as the head, a collapsed head pulls them into
+    // spikes across the view, the more so as an animation moves the shoulders.
+    if (BipedAnim* pBiped = pPlayer->GetBiped(false))
+        for (BIPED_OBJECT eSlot : {BO_HEAD, BO_HAIR})
+        {
+            BIPOBJECT* pObject = pBiped->GetBipObject(eSlot);
+            NiAVObject* pPart = pObject ? pObject->pPartClone : 0;
+            if (pPart && !pPart->GetAppCulled())
+            {
+                pPart->SetAppCulled(true);
+                s_kHiddenParts.push_back(pPart);
+            }
+        }
     // The neck of the face mesh is right under the camera.
     NiAVObject* pFace = pPlayer->GetFaceNodeSkinned(0);
     if (pFace && !pFace->GetAppCulled())
@@ -160,6 +176,9 @@ void BodyPose::EndDraw()
     if (s_pHiddenFace)
         s_pHiddenFace->SetAppCulled(false);
     s_pShownBody = s_pHiddenFace = 0;
+    for (NiAVObject* p : s_kHiddenParts)
+        p->SetAppCulled(false);
+    s_kHiddenParts.clear();
     for (size_t i = s_kSaved.size(); i-- > 0;)   // backwards: a node changed twice ends on its first copy
     {
         World(s_kSaved[i].spObject) = s_kSaved[i].kWorld;
