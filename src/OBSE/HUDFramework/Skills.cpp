@@ -206,7 +206,7 @@ void DrawLevelUp(ImDrawList* dl, float sw, float sh, float scale) {
     Backing(dl, ImVec2(barMin.x - 80 * scale, top - 10 * scale), ImVec2(barMax.x + 80 * scale, barMax.y + 12 * scale), alpha);
     Text(dl, size, ImVec2(std::floor(cx - ts.x * 0.5f), top), Rgba(240, 226, 186, alpha), alpha, line);
     Bar(dl, barMin, barMax, fill, alpha, glow);
-    // The level in smallSize figures at the bar's right end, like Skyrim's.
+    // The level in small figures at the bar's right end, like Skyrim's.
     char lv[16];
     snprintf(lv, sizeof(lv), "%d", r.level);
     const ImVec2 ls = TextSize(smallSize, lv);
