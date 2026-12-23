@@ -46,6 +46,7 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Controls] iMenuKeySelect=18 (E), iMenuKeyBack=16 (Q), iMenuKeyPrevTab=44 (Z), iMenuKeyNextTab=46 (C): DirectInput
   codes in decimal, 0 for none
 - [Camera] bFirstPersonBody=1: see your own body in first person
+- [Display] bViewmodelFOV=0, fViewmodelFOV=65: first person arms and weapon drawn with a field of view of their own
 - [Camera] fFirstPersonBodyOffset=14: units the neck is drawn behind the camera
 - [Camera] bFirstPersonBodyArms=0: also draw the body's own arms while your hands are free
 - [Camera] bWeaponInertia=1: in first person your arms and weapon trail behind turns and bob and tilt while you walk;

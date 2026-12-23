@@ -891,6 +891,32 @@ static std::vector<NiRefObject*> g_kRtParked;
 // The first person geometry culled for the render thread, held until main's next wait: main may drop the last
 // reference to an item while it is still to be lit and drawn.
 static std::vector<NiRefObject*> g_kRtFirstPersonHeld;
+
+// The first person arms and weapon drawn with a field of view of their own, as many games offer: smaller pulls them
+// back and shows less of them, larger brings more of them into view.
+SettingT<INISettingCollection> bViewmodelFOV("bViewmodelFOV:Display", false);
+SettingT<INISettingCollection> fViewmodelFOV("fViewmodelFOV:Display", 65.0f);
+
+// Sets it on the camera for the first person pass; false (and nothing changed) when it is off.
+static bool ViewmodelFovBegin(NiCamera* apCamera, NiFrustum& arSaved)
+{
+    const float fFov = fViewmodelFOV.uValue.f;
+    if (!bViewmodelFOV.uValue.b || fFov < 20.0f || fFov > 150.0f || !apCamera || pPlayer->Is3rdPerson())
+        return false;
+    arSaved = apCamera->GetViewFrustum();
+    const float fHalf = 0.5f * (arSaved.m_fRight - arSaved.m_fLeft);
+    if (arSaved.m_bOrtho || fHalf <= 1e-5f)
+        return false;
+    // the same frustum, its width and height scaled alike: the field of view is horizontal, as the game's is
+    const float fScale = tanf(fFov * 0.5f * 0.017453292f) / fHalf;
+    NiFrustum kFrustum = arSaved;
+    kFrustum.m_fLeft *= fScale;
+    kFrustum.m_fRight *= fScale;
+    kFrustum.m_fTop *= fScale;
+    kFrustum.m_fBottom *= fScale;
+    apCamera->SetViewFrustum(kFrustum);
+    return true;
+}
 // Sun shadows (SunShadows.cpp): its casters are held the same way, until main's next wait.
 void RtHoldUntilMainWaits(NiRefObject* apObject)
 {
@@ -3803,6 +3829,10 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
             pPlayer3D->SetAppCulled(false);
             BSShaderManager::GetShadowSceneNode(0)->UpdateQueuedObjectLightingList(pPlayer3D, 0);
 #endif
+#ifdef VIBLIVION
+            NiFrustum kWorldFrustum;
+            const bool bViewmodelFov = ViewmodelFovBegin(pPlayerCamera, kWorldFrustum);
+#endif
             BSShaderAccumulator* pAccumulator = BSShaderManager::GetAccumulator();
             NiPointer<NiAccumulator> spOld = pRenderer->GetAccumulator();
             pRenderer->ClearBuffer(0, 4);
@@ -3834,6 +3864,11 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
             if (bShadowPass)
 #ifdef VIBLIVION
                 BSShaderManager::GetAccumulator()->RenderNormals(pSceneCamera, pTarget->GetRenderTargetGroup());
+            if (bViewmodelFov)
+            {
+                pPlayerCamera->SetViewFrustum(kWorldFrustum);
+                pRenderer->SetCameraData(pPlayerCamera);
+            }
 #else
                 BSShaderManager::GetAccumulator()->RenderNormals(Main::spWorldRoot->GetCamera(), pTarget->GetRenderTargetGroup());
 #endif
