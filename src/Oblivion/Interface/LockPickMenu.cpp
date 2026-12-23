@@ -24,7 +24,21 @@ extern SettingT<INISettingCollection> fXenonMenuMouseXYMult;
 #endif
 #ifdef VIBLIVION_SDL
 #include "Oblivion/Interface/GamepadUI.h"
+#include "OBSE/HUDFramework/Game.h"
 static float s_fPadPickLift;   // stick lift not yet applied (whole steps per frame)
+
+// Lockpicking from the keyboard: A/D or Left/Right step between tumblers, W or Up lifts the pick, E, Space, S or Down
+// sets the tumbler. The first such key switches to the gamepad's tumbler stepping; moving the mouse sideways back.
+static bool s_bLockKeys = false;
+static bool s_bLockKeyNext = false, s_bLockKeyPrev = false;
+static bool LockKeyPressed(UInt8 aucCode)
+{
+    static bool s_abDown[256];
+    const bool bDown = hfw::game::IsKeyDown(aucCode);
+    const bool bPressed = bDown && !s_abDown[aucCode];
+    s_abDown[aucCode] = bDown;
+    return bPressed;
+}
 #endif
 extern SettingT<GameSettingCollection> fLockPickAutoBase;
 extern SettingT<GameSettingCollection> fLockpickAutoOffset;
@@ -255,8 +269,8 @@ bool LockPickMenu::DoGamepad(Interface::enumGamepadButtons aiButton, float afVal
         }
         else if (aiButton == Interface::eButtonA)
         {
-#ifdef VIBLIVION_SDL  // the PC menu acts on mouse presses: A is the pick's (id 5)
-            DoDownClick(5, 0);
+#ifdef VIBLIVION_SDL  // the PC menu acts on mouse presses: A is a click on the pick (5 is Auto Attempt, X's)
+            DoDownClick(ePick, 0);
 #else
             DoClick(0, 0);
 #endif
@@ -293,6 +307,17 @@ void LockPickMenu::DoIdle()
     pBackground->Set(Tile::eUser2, level ? level->uValue.str : 0);
     if (appMain->GetControls()->CheckMenuButton(Interface::eButtonB) == 2)
         QuitClicked();
+#ifdef VIBLIVION_SDL
+    {
+        const bool bE = LockKeyPressed(0x12), bSpace = LockKeyPressed(0x39), bS = LockKeyPressed(0x1F),
+                   bDown = LockKeyPressed(0xD0);
+        if ((bE || bSpace || bS || bDown) && Interface::IsTopMenuID(Interface::eLockPickMenu) && LockPick.iPickState == 0)
+        {
+            s_bLockKeys = true;
+            DoDownClick(ePick, 0);   // as a click on the pick (5 would be Auto Attempt)
+        }
+    }
+#endif
     iLastFrame = iCurrentTime;
     this->iCurrentTime = appTimer.GetTime();
     switch (LockPick.iPickState)
@@ -844,8 +869,10 @@ void LockPickMenu::SetPickPosition()
 #ifndef XENON
     if (!PAD_UI())
     {
-        pcontrols->GetMouseAxis(1);
+        const SInt32 iDeltaX = pcontrols->GetMouseAxis(1);
         iDeltaY = pcontrols->GetMouseAxis(2);
+        if (iDeltaX > 4 || iDeltaX < -4)
+            s_bLockKeys = false;   // back to the mouse
     }
     else
 #endif
@@ -863,6 +890,16 @@ void LockPickMenu::SetPickPosition()
     if (iDeltaY >= -3 && pcontrols->CheckMenuButton(Interface::eButtonDPadUp) == Interface::eButtonDownEvent)
         iDeltaY = -4;
     }
+#ifdef VIBLIVION_SDL
+    {
+        const bool bW = LockKeyPressed(0x11), bUp = LockKeyPressed(0xC8);
+        if (bW || bUp)
+        {
+            iDeltaY = -4;   // a full flick, as the d-pad's
+            s_bLockKeys = true;
+        }
+    }
+#endif
 #else
     pcontrols->GetMouseAxis(1);
     SInt32 iDeltaY = pcontrols->GetMouseAxis(2);
@@ -957,9 +994,9 @@ void LockPickMenu::UpdatePadTumblerPosition()
                 iTarget = Lock.Tumblers[LockPick.iMouseCurrentTumbler == 0 ? 0 : LockPick.iMouseCurrentTumbler - 1].iTumblerCenter;
         }
     }
-    else if (pcontrols->CheckMenuButton(Interface::eButtonDPadRight) == Interface::eButtonDownEvent)
+    else if (pcontrols->CheckMenuButton(Interface::eButtonDPadRight) == Interface::eButtonDownEvent || s_bLockKeyNext)
         iTarget = Lock.Tumblers[LockPick.iMouseCurrentTumbler == 4 ? 4 : LockPick.iMouseCurrentTumbler + 1].iTumblerCenter;
-    else if (pcontrols->CheckMenuButton(Interface::eButtonDPadLeft) == Interface::eButtonDownEvent)
+    else if (pcontrols->CheckMenuButton(Interface::eButtonDPadLeft) == Interface::eButtonDownEvent || s_bLockKeyPrev)
         iTarget = Lock.Tumblers[LockPick.iMouseCurrentTumbler == 0 ? 0 : LockPick.iMouseCurrentTumbler - 1].iTumblerCenter;
     else
         iTarget = Lock.Tumblers[LockPick.iMouseCurrentTumbler].iTumblerCenter;
@@ -1001,9 +1038,20 @@ void LockPickMenu::UpdatePadTumblerPosition()
 void LockPickMenu::UpdateTumblerPosition()
 {
 #ifdef VIBLIVION_SDL
-    if (PAD_UI())
     {
+        const bool bD = LockKeyPressed(0x20), bRight = LockKeyPressed(0xCD);
+        const bool bA = LockKeyPressed(0x1E), bLeft = LockKeyPressed(0xCB);
+        s_bLockKeyNext = bD || bRight;
+        s_bLockKeyPrev = bA || bLeft;
+        if (s_bLockKeyNext || s_bLockKeyPrev)
+            s_bLockKeys = true;
+    }
+    if (PAD_UI() || s_bLockKeys)
+    {
+        if (s_bLockKeys && !PAD_UI())
+            InterfaceManager::SetCursorAlpha(0);   // the keys steer the pick: no cursor in the way
         UpdatePadTumblerPosition();
+        s_bLockKeyNext = s_bLockKeyPrev = false;
         return;
     }
 #endif

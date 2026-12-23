@@ -94,6 +94,7 @@ Every feature can be turned off or tuned on the launcher's **Settings** tab, or 
 | **HUD Framework** | Add your own bars and texts with a text file or from a mod's scripts. [More](docs/HUD_FRAMEWORK.md) |
 | **Keyboard menus** | Move through menus with WASD, select with E, go back with Q, change tabs with Z and C. |
 | **Faster sleeping and waiting** | A tenth of a second per hour instead of a full second, or any speed you choose. |
+| **Keyboard lockpicking** | Pick locks with the keyboard: A and D (or the arrows) move between tumblers, W lifts the pick, E or Space sets the tumbler. The mouse still works. |
 | **Forget spells** | Point at a spell or power in the magic menu and press Delete. |
 
 ### 🧩 Mods

@@ -55,6 +55,9 @@ KeyboardNav::NAV KeyboardNav::Translate(UInt32 auiRawKey, UInt32 auiCode)
         return NAV_NONE;
     if (Interface::IsTopMenuID((Interface::enumMenus)0x3FD))   // the Controls menu: the key may be a new binding
         return NAV_NONE;
+    // the lockpicking menu reads WASD, E and Space itself (LockPickMenu.cpp): only Back goes through here
+    if (Interface::IsTopMenuID(Interface::eLockPickMenu) && auiRawKey != iMenuKeyBack.uValue.u)
+        return NAV_NONE;
     for (SInt32 i = NAV_LEFT; i <= NAV_DOWN; i++)
     {
         if (auiRawKey == DirectionKey((NAV)i))
