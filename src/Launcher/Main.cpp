@@ -1331,7 +1331,11 @@ static void DrawModsPage()
     }
     if (!g.bKnowsMods)
         DrawCheck({game::Check::FAILED, "This build of the game is too old for mods",
+#ifdef _WIN32
+                   "Update idk64 on the Start page, or pick a newer Oblivion64.exe there."});
+#else
                    "Build the newest one: git pull, then cmake --build build/linux-dev"});
+#endif
     DrawCheck({game::Check::OK,
                Count(g.kMods.kMods.size() - uiMissing, "mod", "mods") + " and " +
                    Count(g.kMods.kPlugins.size(), "plugin", "plugins") + " are on",

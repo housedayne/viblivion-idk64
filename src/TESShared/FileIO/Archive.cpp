@@ -308,7 +308,15 @@ bool Archive::CheckInvalidateFile(BSFileEntry* apFile, const char* apFileName)
 #else
             LARGE_INTEGER archiveTime;
             archiveTime.QuadPart = ArchiveFileTime;
-#ifdef VIBLIVION
+#if defined(VIBLIVION) && defined(_WIN32)
+            // The file's time as FindFirstFile and GetFileAttributesEx give it, which Mod Organizer 2's folders
+            // (Port/Win32/ModFoldersWin.cpp) set for a mod's loose files; _stat reads it from the open file.
+            WIN32_FILE_ATTRIBUTE_DATA kLoose;
+            (void)stats;
+            if (LooseFileExists(pfilename) && GetFileAttributesExA(pfilename, GetFileExInfoStandard, &kLoose) &&
+                (long long)((((unsigned long long)kLoose.ftLastWriteTime.dwHighDateTime << 32) |
+                             kLoose.ftLastWriteTime.dwLowDateTime) / 10000000ULL - 11644473600ULL) > archiveTime.QuadPart)
+#elif defined(VIBLIVION)
             if (LooseFileExists(pfilename) && _stat(pfilename, &stats) != -1 &&
                 stats.st_mtime > archiveTime.QuadPart)
 #else

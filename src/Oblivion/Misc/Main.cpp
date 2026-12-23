@@ -795,7 +795,7 @@ class NiAVObject;
 #include "Oblivion/Misc/XGamerProfile.h"
 #include "BSShader/SkyShader.h"
 #include "Oblivion/Misc/Main.h"
-#if defined(VIBLIVION) && !defined(_WIN32)
+#ifdef VIBLIVION
 #include "Port/Posix/ModFolders.h"
 #endif
 #include "TESShared/TESTerrainLODManager.h"
@@ -4935,7 +4935,7 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
         strcpy(BSUtilities::pLocalAppDataPath, ".\\");
         strcpy(BSUtilities::pPersonalPath, ".\\");
     }
-#if defined(VIBLIVION) && !defined(_WIN32)
+#ifdef VIBLIVION
     port::mods::SetUserFolders(BSUtilities::pPersonalPath, BSUtilities::pLocalAppDataPath);
 #endif
     strcpy(acIniPath, BSUtilities::pPersonalPath);

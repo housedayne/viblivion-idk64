@@ -2221,6 +2221,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Port\Win32\ModFoldersWin.cpp"
+				>
+			</File>
+			<File
 				RelativePath="Port\Posix\MainPosix.cpp"
 				>
 			</File>

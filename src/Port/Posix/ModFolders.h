@@ -12,6 +12,15 @@
 #include <time.h>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef DT_DIR
+#define DT_DIR 4
+#endif
+#ifndef DT_REG
+#define DT_REG 8
+#endif
+#endif
+
 namespace port
 {
 namespace mods
@@ -43,6 +52,10 @@ std::string ForWriting(const std::string& akRelative, bool abKeep);
 bool MayDelete(const std::string& akRelative);
 void Changed(const std::string& akRelative);
 // The time the game should see: plugins load by date, and loose files count only when newer than the archives.
+// True when the time differs from the file's own; aSeconds since 1970.
+bool ReportTime(const std::string& akRelative, const Entry& akEntry, time_t& arSeconds);
+#ifndef _WIN32
 void ReportTime(const std::string& akRelative, const Entry& akEntry, struct timespec& arTime);
+#endif
 }  // namespace mods
 }  // namespace port
