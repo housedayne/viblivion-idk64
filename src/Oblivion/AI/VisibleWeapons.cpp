@@ -257,12 +257,44 @@ NiNode* FindAncestor(NiNode* apNode, const char* apcName)
     return 0;
 }
 
-// The body's left-to-right and front-to-back directions in a node's own frame, from where the thighs are.
+// The body's left-to-right and front-to-back directions in a node's own frame, from where the shoulders are (the
+// thighs if there are none), worked out once for each node: they are the node's own axes and never change, while
+// the body twists when it walks, runs or moves diagonally.
+struct Axes
+{
+    NiPoint3 kSide, kFront;
+    bool bOk;
+};
+std::unordered_map<NiNode*, Axes> s_kAxes;
+
+bool MeasureAxes(NiNode* apParent, NiPoint3& arSide, NiPoint3& arFront);
+
 bool BodyAxes(NiNode* apParent, NiPoint3& arSide, NiPoint3& arFront)
 {
+    auto it = s_kAxes.find(apParent);
+    if (it == s_kAxes.end())
+    {
+        if (s_kAxes.size() > 1024)
+            s_kAxes.clear();
+        Axes k;
+        k.bOk = MeasureAxes(apParent, k.kSide, k.kFront);
+        it = s_kAxes.emplace(apParent, k).first;
+    }
+    arSide = it->second.kSide;
+    arFront = it->second.kFront;
+    return it->second.bOk;
+}
+
+bool MeasureAxes(NiNode* apParent, NiPoint3& arSide, NiPoint3& arFront)
+{
     NiNode* pRoot = FindAncestor(apParent, "Bip01");
-    NiAVObject* pLeft = pRoot ? BSUtilities::GetObjectByName(pRoot, "Bip01 L Thigh") : 0;
-    NiAVObject* pRight = pRoot ? BSUtilities::GetObjectByName(pRoot, "Bip01 R Thigh") : 0;
+    NiAVObject* pLeft = pRoot ? BSUtilities::GetObjectByName(pRoot, "Bip01 L Clavicle") : 0;
+    NiAVObject* pRight = pRoot ? BSUtilities::GetObjectByName(pRoot, "Bip01 R Clavicle") : 0;
+    if (!pLeft || !pRight)
+    {
+        pLeft = pRoot ? BSUtilities::GetObjectByName(pRoot, "Bip01 L Thigh") : 0;
+        pRight = pRoot ? BSUtilities::GetObjectByName(pRoot, "Bip01 R Thigh") : 0;
+    }
     if (!pLeft || !pRight)
         return false;
     NiPoint3 kSide = pRight->GetWorldTranslate() - pLeft->GetWorldTranslate();
