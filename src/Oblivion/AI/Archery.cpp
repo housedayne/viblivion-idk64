@@ -10,6 +10,7 @@
 #include "TESShared/Settings/XINISetting.h"
 #include <math.h>
 
+SettingT<INISettingCollection> bSkyrimArchery("bSkyrimArchery:Archery", true);  // off: all of this as the game has it
 SettingT<INISettingCollection> fArrowSpeed("fArrowSpeed:Archery", 2.0f);  // times the game's arrow speed
 SettingT<INISettingCollection> fArrowDrop("fArrowDrop:Archery", 1.0f);    // times the game's arrow drop
 SettingT<INISettingCollection> bArcheryZoom("bArcheryZoom:Archery", true);
@@ -23,18 +24,20 @@ namespace archery
 {
 static float Clamp(float f, float afMin, float afMax) { return f < afMin ? afMin : f > afMax ? afMax : f; }
 
-float SpeedMult() { return Clamp(fArrowSpeed.uValue.f, 0.25f, 5.0f); }
-float GravityMult() { return Clamp(fArrowDrop.uValue.f, 0.0f, 3.0f); }
+static bool On() { return bSkyrimArchery.uValue.b; }
+
+float SpeedMult() { return On() ? Clamp(fArrowSpeed.uValue.f, 0.25f, 5.0f) : 1.0f; }
+float GravityMult() { return On() ? Clamp(fArrowDrop.uValue.f, 0.0f, 3.0f) : 1.0f; }
 
 float SneakMult(float afGameMult)
 {
     // Only where the game gives the shot a sneak bonus at all.
-    return afGameMult > 1.0f && fSneakShotDamage.uValue.f > afGameMult ? fSneakShotDamage.uValue.f : afGameMult;
+    return On() && afGameMult > 1.0f && fSneakShotDamage.uValue.f > afGameMult ? fSneakShotDamage.uValue.f : afGameMult;
 }
 
 float HitMult(Actor* apShooter, Actor* apTarget, const NiPoint3& akContact, const NiPoint3& akDirection)
 {
-    if (!bHeadshots.uValue.b || !apShooter || !apTarget || fHeadshotDamage.uValue.f <= 1.0f)
+    if (!On() || !bHeadshots.uValue.b || !apShooter || !apTarget || fHeadshotDamage.uValue.f <= 1.0f)
         return 1.0f;
     NiAVObject* p3D = apTarget->Get3D();
     NiAVObject* pHead = p3D ? p3D->GetObjectByName("Bip01 Head") : 0;
@@ -61,12 +64,12 @@ float HitMult(Actor* apShooter, Actor* apTarget, const NiPoint3& akContact, cons
 
 float MoveMult(Actor* apActor)
 {
-    if (apActor != pPlayer || !pPlayer->IsBowDrawing(false))
+    if (!On() || apActor != pPlayer || !pPlayer->IsBowDrawing(false))
         return 1.0f;
     return Clamp(fDrawnMoveSpeed.uValue.f, 0.1f, 1.0f);
 }
 
-bool ZoomOn() { return bArcheryZoom.uValue.b; }
+bool ZoomOn() { return On() && bArcheryZoom.uValue.b; }
 
 float ZoomFOV(float afDefault)
 {
