@@ -1,9 +1,10 @@
 // Finds the game, its settings file and its programs, checks that it can start, and starts it.
 #pragma once
 
+#include "Platform.h"
+
 #include <filesystem>
 #include <string>
-#include <sys/types.h>
 #include <vector>
 
 struct SDL_Window;
@@ -48,8 +49,8 @@ std::filesystem::path OutputLog(); // what the last game started from here print
 // Whether this build can load mods from their own folders.
 bool KnowsMods(const std::filesystem::path& akProgram);
 // akModList: from mo2::WriteList, or empty.
-pid_t Start(const std::filesystem::path& akGameFolder, const std::filesystem::path& akProgram,
-            const std::filesystem::path& akModList, std::string& arError);
+plat::Process Start(const std::filesystem::path& akGameFolder, const std::filesystem::path& akProgram,
+                    const std::filesystem::path& akModList, std::string& arError);
 
     // Copies the logs and Oblivion.ini into one archive and returns its path.
 std::filesystem::path CollectLogs(const std::filesystem::path& akGameFolder, const std::filesystem::path& akProgram,

@@ -39,6 +39,10 @@ No plugins, no script extenders, no patching.
 New versions arrive through the launcher's **Update** button. Needs Vulkan 1.2 and glibc 2.35 or newer (Ubuntu 22.04,
 Debian 12, Fedora 36 or later).
 
+On Windows, get the `windows-x64.zip`, extract it into your Oblivion folder next to `Oblivion.exe`, and run
+`idk64-launcher.exe`. Its **Update** button uses Windows' own curl and tar (Windows 10 version 1803 or later). The
+Windows launcher is new and hasn't been tried much yet; the distant grass map maker isn't in it.
+
 ## Features
 
 Every feature can be turned off or tuned on the launcher's **Settings** tab, or in Oblivion.ini.

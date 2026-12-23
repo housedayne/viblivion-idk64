@@ -116,12 +116,15 @@ jobs:
           crt=$(printf '%s\n' "${crts[@]}" | sort -V | tail -1)
           cp "$crt"/msvcp140.dll "$crt"/vcruntime140.dll "$crt"/vcruntime140_1.dll runtime/
       - name: Build
+        env:
+          IDK64_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
         run: python -I toolchain/build_x64.py --link
       - name: Check the link
         shell: bash
         run: |
           tail -3 build/x64/link.log
           test -f build/x64/Oblivion.exe
+          test -f build/x64/idk64-launcher.exe
       - name: Package
         shell: bash
         run: |

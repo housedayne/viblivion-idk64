@@ -1,11 +1,17 @@
 // Reads and edits Oblivion.ini in place.
 #include "IniFile.h"
+#include "Platform.h"
 
 #include <cstdio>
 #include <fstream>
 #include <iterator>
-#include <strings.h>
+#ifdef _WIN32
+#include <io.h>
+static int SyncFile(FILE* apFile) { return _commit(_fileno(apFile)); }
+#else
 #include <unistd.h>
+static int SyncFile(FILE* apFile) { return fsync(fileno(apFile)); }
+#endif
 
 namespace fs = std::filesystem;
 
@@ -60,14 +66,14 @@ bool IniFile::Save(const fs::path& akPath, std::string& arError) const
 {
     std::error_code ec;
     fs::path kTarget = fs::exists(akPath, ec) ? fs::canonical(akPath, ec) : akPath; // keep a symbolic link a link
-    if (fs::exists(kTarget, ec) && access(kTarget.c_str(), W_OK))
+    if (fs::exists(kTarget, ec) && !plat::IsWritable(kTarget))
     {
         arError = kTarget.filename().string() + " is read-only, so nothing was changed";
         return false;
     }
     fs::path kTemp = kTarget;
     kTemp += ".tmp";
-    FILE* pFile = fopen(kTemp.c_str(), "wb");
+    FILE* pFile = fopen(kTemp.string().c_str(), "wb");
     if (!pFile)
     {
         arError = "Can't write to " + kTarget.parent_path().string();
@@ -81,7 +87,7 @@ bool IniFile::Save(const fs::path& akPath, std::string& arError) const
             kText += bCrLf ? "\r\n" : "\n";
     }
     bool bOk = fwrite(kText.data(), 1, kText.size(), pFile) == kText.size();
-    bOk = !fflush(pFile) && !fsync(fileno(pFile)) && bOk;
+    bOk = !fflush(pFile) && !SyncFile(pFile) && bOk;
     bOk = !fclose(pFile) && bOk;
     if (bOk)
     {
@@ -110,7 +116,7 @@ size_t IniFile::Find(const char* apSection, const char* apKey, size_t& arSection
     {
         if (SectionName(kLines[i], kName))
         {
-            bInside = !strcasecmp(kName.c_str(), apSection);
+            bInside = !plat::CompareNoCase(kName.c_str(), apSection);
             if (bInside && !iSections++)
                 arSectionEnd = i + 1;
             continue;
@@ -122,7 +128,7 @@ size_t IniFile::Find(const char* apSection, const char* apKey, size_t& arSection
             arSectionEnd = i + 1;
         size_t uiEquals = kLine.find('=');
         if (kLine[0] != ';' && uiEquals != std::string::npos &&
-            !strcasecmp(Trim(kLine.substr(0, uiEquals)).c_str(), apKey))
+            !plat::CompareNoCase(Trim(kLine.substr(0, uiEquals)).c_str(), apKey))
             return i;
     }
     return kNone;

@@ -268,6 +268,8 @@ def main():
         if fails:
             sys.exit(f'{len(fails)} units failed; not linking')
         link_all(units, env)
+        if SDL:
+            build_launcher(env)
         precompile_shaders(env)
 
 
@@ -364,6 +366,42 @@ def link_all(units, env):
         for name, src in SDL_DLLS.items():
             shutil.copy2(src, os.path.join(OUT, 'viblivion', name))
     print(f'link exit {code}; {unresolved} unresolved-symbol errors; log {os.path.relpath(OUT, ROOT)}\\link.log')
+
+
+# idk64-launcher.exe: src/Launcher with Dear ImGui on SDL2's renderer, like the Linux one. It goes next to the game's
+# exe and, as the game does, delay-loads SDL2.dll from the viblivion folder. IDK64_VERSION: the version its updater
+# compares with the latest release.
+def build_launcher(env):
+    bindir = os.path.join(env['VCToolsInstallDir'], 'bin', 'Hostx64', 'x64')
+    src, tp = os.path.join(ROOT, 'src', 'Launcher'), os.path.join(ROOT, 'src', 'ThirdParty')
+    sources = sorted(glob.glob(os.path.join(src, '*.cpp')) + glob.glob(os.path.join(tp, 'imgui', '*.cpp')) +
+                     glob.glob(os.path.join(tp, 'imgui', 'backends', '*.cpp')))
+    obj = os.path.join(OUT, 'launcher')
+    os.makedirs(obj, exist_ok=True)
+    version = os.environ.get('IDK64_VERSION') or 'dev'
+    flags = ['/nologo', '/std:c++17', '/O2', '/EHsc', '/MT', '/utf-8', '/W3', '/DNOMINMAX', '/D_CRT_SECURE_NO_WARNINGS',
+             '/DVK_NO_PROTOTYPES', '/DSDL_MAIN_HANDLED', f'/DIDK64_VERSION="{version}"',
+             '/I' + os.path.join(tp, 'imgui'), '/I' + os.path.join(tp, 'stb'),
+             '/I' + os.path.join(tp, 'vulkan-headers', 'include'), '/I' + os.path.join(SDL_DIR, 'include')]
+    t0 = time.time()
+    objs = []
+    with ThreadPoolExecutor(os.cpu_count()) as ex:
+        def one(f):
+            o = os.path.join(obj, os.path.splitext(os.path.basename(f))[0] + '.obj')
+            return o, run([os.path.join(bindir, 'cl.exe'), '/c', f, '/Fo' + o] + flags, env)
+        for o, (code, out) in ex.map(one, sources):
+            if code:
+                sys.exit(f'launcher compile failed:\n{out}')
+            objs.append(o)
+    exe = os.path.join(OUT, 'idk64-launcher.exe')
+    code, out = run([os.path.join(bindir, 'link.exe'), '/nologo', '/MACHINE:X64', '/SUBSYSTEM:WINDOWS',
+                     '/ENTRY:mainCRTStartup', '/OPT:REF', '/OPT:ICF', '/OUT:' + exe, '/DELAYLOAD:SDL2.dll',
+                     '/MANIFEST:EMBED', '/MANIFESTINPUT:' + os.path.join(src, 'Launcher.manifest')] + objs +
+                    [SDL_LIBS[0]] + [l + '.lib' for l in
+                                     'delayimp kernel32 user32 gdi32 shell32 ole32 uuid advapi32'.split()], env)
+    if code:
+        sys.exit(f'launcher link failed:\n{out}')
+    print(f'launcher {os.path.relpath(exe, ROOT)} ({time.time() - t0:.0f}s)')
 
 
 if __name__ == '__main__':

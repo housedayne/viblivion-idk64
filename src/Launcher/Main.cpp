@@ -4,6 +4,7 @@
 #include "Game.h"
 #include "IniFile.h"
 #include "Mo2.h"
+#include "Platform.h"
 #include "Settings.h"
 
 #include "Fonts/Fonts.h"
@@ -20,9 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
-#include <sys/wait.h>
 #include <thread>
-#include <unistd.h>
 
 namespace fs = std::filesystem;
 
@@ -81,7 +80,7 @@ struct App
     std::vector<fs::path> kSetups; // found on this computer
     char acMo2[1024] = "";
 
-    pid_t iGame = 0;
+    plat::Process iGame = 0;
     Uint32 uiStarted = 0;
     bool bRunning = false;
     Uint32 uiNextLook = 0;
@@ -205,7 +204,7 @@ static void SetGameFolder(const fs::path& akPicked)
         return;
     }
     g.kGameFolder = kFolder;
-    snprintf(g.acFolder, sizeof(g.acFolder), "%s", kFolder.c_str());
+    snprintf(g.acFolder, sizeof(g.acFolder), "%s", kFolder.string().c_str());
     Refresh();
     SaveConfig();
     Note("");
@@ -649,19 +648,18 @@ struct Job
 static Job s_bake;
 static Job s_update;
 
-static std::string Quoted(const std::string& ak)
-{
-    std::string k = "'";
-    for (char c : ak)
-        k += c == '\'' ? std::string("'\\''") : std::string(1, c);
-    return k + "'";
-}
+static std::string Quoted(const std::string& ak) { return plat::Quote(ak); }
 
-static fs::path SelfFolder()
+static fs::path SelfFolder() { return plat::SelfPath().parent_path(); }
+
+// A command that goes to that folder, on another drive too.
+static std::string ChangeTo(const fs::path& akFolder)
 {
-    std::error_code e;
-    fs::path kSelf = fs::read_symlink("/proc/self/exe", e);
-    return e ? fs::path() : kSelf.parent_path();
+#ifdef _WIN32
+    return "cd /d " + Quoted(akFolder.string());
+#else
+    return "cd " + Quoted(akFolder.string());
+#endif
 }
 
 static fs::path BakerPath()
@@ -680,21 +678,20 @@ static void RunJob(Job& arJob, const std::string& akCommand)
         arJob.iResult = -2;
     }
     Job* pJob = &arJob;
-    std::string kCommand = "(" + akCommand + ") </dev/null 2>&1";  // the whole chain's errors too
+    // The whole chain's errors too.
+    std::string kCommand = "(" + akCommand + ") <" + plat::Null() + " 2>&1";
     std::thread([pJob, kCommand] {
-        FILE* p = popen(kCommand.c_str(), "r");
-        char ac[512];
-        while (p && fgets(ac, sizeof(ac), p))
-        {
+        const int iStatus = plat::RunCommand(kCommand, [pJob](const char* ap, size_t n) {
             std::lock_guard<std::mutex> kGuard(pJob->kLock);
-            pJob->kOutput += ac;
+            for (size_t i = 0; i < n; ++i)
+                if (ap[i] != '\r')
+                    pJob->kOutput += ap[i];
             if (pJob->kOutput.size() > 6000)
                 pJob->kOutput.erase(0, pJob->kOutput.find('\n', pJob->kOutput.size() - 4000) + 1);
-        }
-        int iStatus = p ? pclose(p) : -1;
+        });
         {
             std::lock_guard<std::mutex> kGuard(pJob->kLock);
-            pJob->iResult = iStatus == -1 ? -1 : WIFEXITED(iStatus) ? WEXITSTATUS(iStatus) : -1;
+            pJob->iResult = iStatus;
         }
         pJob->bRunning = false;
     }).detach();
@@ -753,8 +750,13 @@ static void DrawBake()
         StartBake();
     ImGui::EndDisabled();
     if (!bHave)
+#ifdef _WIN32
+        ImGui::TextWrapped("The grass map maker isn't in the Windows version yet. Maps made on Linux or with the "
+                           "GrassLOD mod's own tool work.");
+#else
         ImGui::TextWrapped(
             "glodbake is missing next to the launcher. It is built with the game when zlib is installed.");
+#endif
     DrawJob(s_bake, "bake", "Done. Start the game to see it.", "glodbake could not be started.");
     EndGroup("Grass maps");
 }
@@ -818,15 +820,14 @@ static fs::path SourceFolder()
 
 static std::string CurrentVersion(const fs::path& akSource)
 {
-    std::string k;
-    FILE* p = popen(
-        ("git -C " + Quoted(akSource.string()) + " log -1 --format='%h  %cd  %s' --date=short 2>/dev/null").c_str(),
-        "r");
-    char ac[256];
-    if (p && fgets(ac, sizeof(ac), p))
-        k = ac;
-    if (p)
-        pclose(p);
+#ifdef _WIN32
+    const char* pFormat = "--format=reference";  // cmd would take %...% for its variables
+#else
+    const char* pFormat = "--format='%h  %cd  %s' --date=short";
+#endif
+    std::string k =
+        plat::RunCommandText("git -C " + Quoted(akSource.string()) + " log -1 " + pFormat + " 2>" + plat::Null());
+    k = k.substr(0, k.find('\n'));
     while (!k.empty() && (k.back() == '\n' || k.back() == '\r'))
         k.pop_back();
     return k;
@@ -872,15 +873,13 @@ static void CheckLatest()
         const std::string kApi = pOverride && *pOverride
                                      ? std::string(pOverride)
                                      : std::string("https://api.github.com/repos/") + kRepository + "/releases/latest";
-        FILE* p = popen(
-            ("curl -fsSL --max-time 20 -H 'Accept: application/vnd.github+json' " + Quoted(kApi) + " 2>&1").c_str(),
-            "r");
-        char ac[4096];
-        size_t n;
-        while (p && (n = fread(ac, 1, sizeof(ac), p)) > 0)
-            kAnswer.append(ac, n);
-        const int iStatus = p ? pclose(p) : -1;
-#if defined(__aarch64__)
+        const int iStatus =
+            plat::RunCommand("curl -fsSL --max-time 20 -H " + Quoted("Accept: application/vnd.github+json") + " " +
+                                 Quoted(kApi) + " 2>&1",
+                             [&](const char* ap, size_t n) { kAnswer.append(ap, n); });
+#if defined(_WIN32)
+        const std::string kSuffix = "-windows-x64.zip";
+#elif defined(__aarch64__)
         const std::string kSuffix = "-linux-aarch64.tar.gz";
 #else
         const std::string kSuffix = "-linux-x86_64.tar.gz";
@@ -909,10 +908,7 @@ static void CheckLatest()
 static void DrawRestart()
 {
     if (Button("Restart the launcher"))
-    {
-        const std::string kSelf = (SelfFolder() / "idk64-launcher").string();
-        execl(kSelf.c_str(), kSelf.c_str(), (char*)nullptr);
-    }
+        plat::Restart();
 }
 
 // Updating a release: the latest release's archive, extracted over the folder the launcher runs from.
@@ -949,10 +945,19 @@ static void DrawReleaseUpdate()
         ImGui::TextWrapped("Version %s is out.", kTag.c_str());
         ImGui::BeginDisabled(bRunning || g.bRunning);
         if (Button(bRunning ? "Updating..." : "Update"))
-            RunJob(s_update, "cd " + Quoted(SelfFolder().string()) + " && echo '== Downloading " + kTag + "' && " +
-                                 "curl -fsSL -o .idk64-update.tar.gz " + Quoted(kUrl) +
-                                 " && echo '== Installing' && tar -xzf .idk64-update.tar.gz && " +
-                                 "rm -f .idk64-update.tar.gz && echo '== Done'");
+        {
+#ifdef _WIN32
+            // Windows' own curl and tar (Windows 10 1803 and later); tar reads zip files too.
+            const std::string kFile = ".idk64-update.zip", kUnpack = "tar -xf ", kDelete = "del /q ";
+#else
+            const std::string kFile = ".idk64-update.tar.gz", kUnpack = "tar -xzf ", kDelete = "rm -f ";
+#endif
+            plat::MoveAsideRunningFiles();
+            RunJob(s_update, ChangeTo(SelfFolder()) + " && " + plat::Echo("== Downloading " + kTag) +
+                                 " && curl -fsSL -o " + kFile + " " + Quoted(kUrl) + " && " +
+                                 plat::Echo("== Installing") + " && " + kUnpack + kFile + " && " + kDelete + kFile +
+                                 " && " + plat::Echo("== Done"));
+        }
         ImGui::EndDisabled();
         if (g.bRunning)
             ImGui::TextWrapped("Close the game first.");
@@ -981,9 +986,18 @@ static void DrawUpdate()
     const bool bRunning = s_update.bRunning;
     ImGui::BeginDisabled(bRunning || g.bRunning);
     if (Button(bRunning ? "Updating..." : "Update"))
-        RunJob(s_update, "cd " + Quoted(s_kSource.string()) + " && echo '== Getting the latest changes' && " +
-                             "git pull --ff-only && echo '== Building' && cmake --build " +
-                             Quoted(SelfFolder().string()) + " && echo '== Done'");
+    {
+#ifdef _WIN32
+        // build_x64.py builds the game and the launcher into build\x64, where this one runs from.
+        plat::MoveAsideRunningFiles();
+        const std::string kBuild = "python -I toolchain\\build_x64.py --link";
+#else
+        const std::string kBuild = "cmake --build " + Quoted(SelfFolder().string());
+#endif
+        RunJob(s_update, ChangeTo(s_kSource) + " && " + plat::Echo("== Getting the latest changes") +
+                             " && git pull --ff-only && " + plat::Echo("== Building") + " && " + kBuild + " && " +
+                             plat::Echo("== Done"));
+    }
     ImGui::EndDisabled();
     if (g.bRunning)
         ImGui::TextWrapped("Close the game first.");
@@ -1009,25 +1023,9 @@ static void Pick(App::Pick aePick)
     if (g.bPicking.exchange(true))
         return;
     g.ePick = aePick;
-    std::string kKde = "--title 'Choose a folder' --getexistingdirectory \"$HOME\"";
-    std::string kGnome = "--directory --title='Choose a folder'";
-    if (aePick == App::PICTURE)
-    {
-        kKde = "--title 'Choose a picture' --getopenfilename \"$HOME\" 'image/png image/jpeg image/bmp'";
-        kGnome = "--title='Choose a picture' --file-filter='*.png *.jpg *.jpeg *.bmp *.PNG *.JPG *.JPEG *.BMP'";
-    }
-    std::string kCommand = "if command -v kdialog >/dev/null; then kdialog " + kKde +
-                           "; else zenity --file-selection " + kGnome + "; fi 2>/dev/null";
-    std::thread([kCommand] {
-        std::string kResult;
-        FILE* p = popen(kCommand.c_str(), "r");
-        char ac[1024];
-        while (p && fgets(ac, sizeof(ac), p))
-            kResult += ac;
-        if (p)
-            pclose(p);
-        while (!kResult.empty() && kResult.back() == '\n')
-            kResult.pop_back();
+    const bool bPicture = aePick == App::PICTURE;
+    std::thread([bPicture] {
+        std::string kResult = bPicture ? plat::PickPicture() : plat::PickFolder();
         {
             std::lock_guard<std::mutex> kGuard(g.kPickLock);
             g.kPicked = kResult;
@@ -1050,7 +1048,7 @@ static void LoadPicture()
     for (const fs::path& k : kFiles)
         if (!k.empty() && fs::exists(k, ec))
         {
-            if (art::LoadBanner(g.pRenderer, k.c_str()))
+            if (art::LoadBanner(g.pRenderer, k.string().c_str()))
                 return;
             Note("Can't read the picture " + k.filename().string() + ". Use a PNG, JPG or BMP.", true);
         }
@@ -1058,7 +1056,7 @@ static void LoadPicture()
 
 static void SetPicture(const fs::path& akPicked)
 {
-    if (!art::LoadBanner(g.pRenderer, akPicked.c_str()))
+    if (!art::LoadBanner(g.pRenderer, akPicked.string().c_str()))
     {
         Note("Can't read " + akPicked.filename().string() + ". Use a PNG, JPG or BMP.", true);
         return;
@@ -1138,10 +1136,10 @@ static void DrawStartPage()
     {
         BeginGroup("Which build to play");
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (BeginCombo("##program", g.kProgram.c_str()))
+        if (BeginCombo("##program", g.kProgram.string().c_str()))
         {
             for (const fs::path& k : g.kPrograms)
-                if (ImGui::Selectable(k.c_str(), k == g.kProgram))
+                if (ImGui::Selectable(k.string().c_str(), k == g.kProgram))
                 {
                     g.kProgram = k;
                     Refresh();
@@ -1170,14 +1168,14 @@ static void DrawStartPage()
         else
         {
             Note("Saved " + kArchive.filename().string());
-            SDL_OpenURL(("file://" + kArchive.parent_path().string()).c_str());
+            SDL_OpenURL(plat::FileUrl(kArchive.parent_path()).c_str());
         }
     }
     if (!g.kSettingsFolder.empty())
     {
         ImGui::SameLine();
         if (Button("Open saves and settings"))
-            SDL_OpenURL(("file://" + g.kSettingsFolder.string()).c_str());
+            SDL_OpenURL(plat::FileUrl(g.kSettingsFolder).c_str());
     }
 }
 
@@ -1196,7 +1194,7 @@ static void SetMo2Folder(const fs::path& akPicked)
     g.kSetup = kSetup;
     g.kProfile = kSetup.kSelected;
     g.bMods = true;
-    snprintf(g.acMo2, sizeof(g.acMo2), "%s", kSetup.kFolder.c_str());
+    snprintf(g.acMo2, sizeof(g.acMo2), "%s", kSetup.kFolder.string().c_str());
     Refresh();
     SaveConfig();
     Note("Using the MO2 profile " + g.kProfile);
@@ -1278,7 +1276,7 @@ static void DrawModsPage()
         {
             BeginGroup("Found on this computer");
             for (const fs::path& k : g.kSetups)
-                if (Button(k.c_str()))
+                if (Button(k.string().c_str()))
                 {
                     SetMo2Folder(k);
                     break;
@@ -1418,9 +1416,8 @@ static void Play()
         }
     }
     g.iGame = game::Start(g.kGameFolder, g.kProgram, kList, kError);
-    if (g.iGame < 0)
+    if (!g.iGame)
     {
-        g.iGame = 0;
         Note("The game couldn't start: " + kError, true);
         return;
     }
@@ -1437,12 +1434,12 @@ static void WatchGame()
     if (g.iGame > 0)
     {
         int iStatus = 0;
-        if (waitpid(g.iGame, &iStatus, WNOHANG) != g.iGame)
+        if (!plat::HasEnded(g.iGame, iStatus))
             return;
         g.iGame = 0;
         Uint32 uiSeconds = (SDL_GetTicks() - g.uiStarted) / 1000;
         Refresh();  // the game may have written its ini
-        if (WIFSIGNALED(iStatus) || WEXITSTATUS(iStatus))
+        if (iStatus)
         {
             char ac[128];
             snprintf(ac, sizeof(ac), "The game stopped with an error after %u seconds. Collect logs has the details.",
@@ -1853,6 +1850,11 @@ static bool TakeKey(const SDL_Event& akEvent)
 
 int main(int, char**)
 {
+    plat::UseDllFolder();
+    plat::DeleteMovedAside();
+#ifdef SDL_MAIN_HANDLED
+    SDL_SetMainReady();  // Windows: main is the program's own, not SDL2main's
+#endif
     SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER))
     {
@@ -1903,14 +1905,14 @@ int main(int, char**)
         if (!kFolders.empty())
             g.kGameFolder = kFolders[0];
     }
-    snprintf(g.acFolder, sizeof(g.acFolder), "%s", g.kGameFolder.c_str());
+    snprintf(g.acFolder, sizeof(g.acFolder), "%s", g.kGameFolder.string().c_str());
     g.bMods = g.kConfig.Get("Mods", "Use", kValue) && kValue == "1";
     g.kConfig.Get("Mods", "Profile", g.kProfile);
     if (g.kConfig.Get("Mods", "MO2", kValue) && !kValue.empty())
         g.kSetup.kFolder = kValue;
     else
         g.kSetups = mo2::FindSetups();
-    snprintf(g.acMo2, sizeof(g.acMo2), "%s", g.kSetup.kFolder.c_str());
+    snprintf(g.acMo2, sizeof(g.acMo2), "%s", g.kSetup.kFolder.string().c_str());
     Refresh();
 
     int iFrames = 3;  // the interface needs a few frames to settle after any input
@@ -1980,5 +1982,5 @@ int main(int, char**)
     SDL_Quit();
     // The folder picker's thread may still wait on its dialog.
     fflush(nullptr);
-    _exit(0);
+    std::_Exit(0);
 }

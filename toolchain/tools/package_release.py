@@ -25,7 +25,8 @@ HOW_TO = {
 Needs the original 2006 Oblivion, not Oblivion Remastered.
 
 1. Extract this archive into your Oblivion folder, next to Oblivion.exe and Data.
-2. Run Oblivion64.exe.
+2. Run idk64-launcher.exe: it sets up mods and settings, starts the game and updates idk64.
+   Oblivion64.exe starts the game without it.
 
 Saves are the original game's. Needs Vulkan 1.2.
 """,
@@ -180,7 +181,7 @@ def main():
 
         if a.platform == 'windows-x64':
             build, ffmpeg = os.path.join(ROOT, 'build', 'x64'), os.path.join(TC, 'ffmpeg')
-            files = [os.path.join(build, 'Oblivion.exe')]
+            files = [os.path.join(build, 'Oblivion.exe'), os.path.join(build, 'idk64-launcher.exe')]
             files += [os.path.join(build, 'viblivion', f) for f in ('SDL2.dll', 'OpenAL32.dll')]
             files += sorted(glob.glob(os.path.join(ffmpeg, 'bin', '*.dll')))
             deps = os.path.join(TC, 'deps')
@@ -209,6 +210,8 @@ def main():
             leaf = os.path.basename(f)
             if leaf in ('Oblivion.exe', 'Oblivion'):
                 copy(f, os.path.join(stage, exe))
+            elif leaf == 'idk64-launcher.exe':
+                copy(f, os.path.join(stage, leaf))
             elif family == 'windows':
                 os.makedirs(os.path.join(stage, 'viblivion'), exist_ok=True)
                 copy(f, os.path.join(stage, 'viblivion', leaf))

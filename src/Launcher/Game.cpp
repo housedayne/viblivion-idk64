@@ -1,17 +1,22 @@
 // Finds the game, its settings file and its programs, checks that it can start, and starts it.
 #include "Game.h"
 #include "IniFile.h"
+#include "Platform.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <fcntl.h>
 #include <fstream>
-#include <strings.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <shlobj.h>
+#endif
 
 #include <SDL_vulkan.h>
 #include <vulkan/vulkan.h>
@@ -20,7 +25,7 @@ namespace fs = std::filesystem;
 
 namespace game
 {
-static std::string Env(const char* apName)
+[[maybe_unused]] static std::string Env(const char* apName)
 {
     const char* p = getenv(apName);
     return p ? p : "";
@@ -32,24 +37,44 @@ static bool IsDirectory(const fs::path& akPath)
     return fs::is_directory(akPath, ec);
 }
 
-static bool IsProgram(const fs::path& akPath)
+static bool IsProgram(const fs::path& akPath) { return plat::IsProgram(akPath); }
+
+fs::path ExeFolder() { return plat::SelfPath().parent_path(); }
+
+#ifdef _WIN32
+// A folder Windows knows by its id (Documents, AppData\Local).
+static fs::path KnownFolder(int aiId)
 {
-    std::error_code ec;
-    return fs::is_regular_file(akPath, ec) && !access(akPath.c_str(), X_OK);
+    wchar_t ac[MAX_PATH];
+    return SUCCEEDED(SHGetFolderPathW(nullptr, aiId | CSIDL_FLAG_CREATE, nullptr, 0, ac)) ? fs::path(ac) : fs::path();
 }
 
-fs::path ExeFolder()
+// A string value of the registry, from the 32-bit view too (where Steam and the game write theirs).
+static std::string RegistryText(HKEY ahRoot, const wchar_t* apKey, const wchar_t* apName)
 {
-    std::error_code ec;
-    return fs::read_symlink("/proc/self/exe", ec).parent_path();
+    for (REGSAM uiView : {KEY_WOW64_32KEY, KEY_WOW64_64KEY})
+    {
+        wchar_t ac[1024];
+        DWORD uiSize = sizeof(ac);
+        if (RegGetValueW(ahRoot, apKey, apName,
+                         RRF_RT_REG_SZ | (uiView == KEY_WOW64_32KEY ? RRF_SUBKEY_WOW6432KEY : RRF_SUBKEY_WOW6464KEY),
+                         nullptr, ac, &uiSize) == ERROR_SUCCESS)
+            return fs::path(ac).string();
+    }
+    return std::string();
 }
+#endif
 
 fs::path StateFolder()
 {
+#ifdef _WIN32
+    fs::path kFolder = KnownFolder(CSIDL_LOCAL_APPDATA);
+#else
         // Not ~/.local/share/viblivion: the game would take that for an old build's save folder.
     fs::path kFolder = Env("XDG_STATE_HOME");
     if (kFolder.empty())
         kFolder = fs::path(Env("HOME")) / ".local/state";
+#endif
     kFolder /= "idk64-launcher";
     std::error_code ec;
     fs::create_directories(kFolder, ec);
@@ -63,7 +88,7 @@ fs::path FindFile(const fs::path& akFolder, const char* apName)
     if (fs::exists(kExact, ec))
         return kExact;
     for (fs::directory_iterator it(akFolder, ec), kEnd; !ec && it != kEnd; it.increment(ec))
-        if (!strcasecmp(it->path().filename().c_str(), apName))
+        if (!plat::CompareNoCase(it->path().filename().string().c_str(), apName))
             return it->path();
     return fs::path();
 }
@@ -96,12 +121,23 @@ std::vector<fs::path> SteamLibraries()
         if (!ec && std::find(kFound.begin(), kFound.end(), kReal) == kFound.end())
             kFound.push_back(kReal);
     };
+#ifdef _WIN32
+    std::vector<fs::path> kSteams;
+    for (const std::string& k : {RegistryText(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath"),
+                                 RegistryText(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Valve\\Steam", L"InstallPath")})
+        if (!k.empty())
+            kSteams.push_back(k);
+    kSteams.push_back(KnownFolder(CSIDL_PROGRAM_FILESX86) / "Steam");
+#else
     fs::path kHome = Env("HOME");
+    std::vector<fs::path> kSteams;
     for (const char* pSteam :
          {".local/share/Steam", ".steam/steam", ".steam/root", ".var/app/com.valvesoftware.Steam/.local/share/Steam",
           "snap/steam/common/.local/share/Steam"})
+        kSteams.push_back(kHome / pSteam);
+#endif
+    for (const fs::path& kSteam : kSteams)
     {
-        fs::path kSteam = kHome / pSteam;
         Add(kSteam);
         // Every library folder: lines of the form  "path"  "/mnt/games/SteamLibrary"
         std::ifstream kFile(kSteam / "steamapps/libraryfolders.vdf");
@@ -110,8 +146,12 @@ std::vector<fs::path> SteamLibraries()
             size_t uiKey = kLine.find("\"path\"");
             size_t uiStart = uiKey == std::string::npos ? uiKey : kLine.find('"', uiKey + 6);
             size_t uiEnd = uiStart == std::string::npos ? uiStart : kLine.find('"', uiStart + 1);
-            if (uiEnd != std::string::npos)
-                Add(kLine.substr(uiStart + 1, uiEnd - uiStart - 1));
+            if (uiEnd == std::string::npos)
+                continue;
+            std::string kPath = kLine.substr(uiStart + 1, uiEnd - uiStart - 1);
+            for (size_t i = kPath.find("\\\\"); i != std::string::npos; i = kPath.find("\\\\", i + 1))
+                kPath.erase(i, 1);  // Windows paths are written with doubled backslashes
+            Add(kPath);
         }
     }
     return kFound;
@@ -136,6 +176,11 @@ std::vector<fs::path> FindGameFolders()
 
     for (const fs::path& kLibrary : SteamLibraries())
         Add(kLibrary / "steamapps/common/Oblivion");
+#ifdef _WIN32
+    // The retail and GOG installers.
+    Add(RegistryText(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Bethesda Softworks\\Oblivion", L"Installed Path"));
+    Add(RegistryText(HKEY_LOCAL_MACHINE, L"SOFTWARE\\GOG.com\\Games\\1458058109", L"path"));
+#endif
     return kFound;
 }
 
@@ -152,12 +197,22 @@ std::vector<fs::path> FindPrograms(const fs::path& akGameFolder)
     };
     for (const fs::path& kFolder : {ExeFolder(), akGameFolder})
         if (!kFolder.empty())
+        {
+#ifdef _WIN32
+            // Oblivion.exe is the original 32-bit game in a game folder, and idk64 only where it was built.
+            if (!IsGameFolder(kFolder))
+                Add(kFolder / "Oblivion.exe");
+            for (const char* pName : {"Oblivion64-custom.exe", "Oblivion64.exe"})
+#else
             for (const char* pName : {"Oblivion", "Oblivion64-custom", "Oblivion64"})
+#endif
                 Add(kFolder / pName);
+        }
     return kFound;
 }
 
-    // drive_c/users/steamuser of the prefix Steam made for the game in the library holding akFolder.
+#ifndef _WIN32
+// drive_c/users/steamuser of the prefix Steam made for the game in the library holding akFolder.
 static fs::path ProtonUser(const fs::path& akFolder)
 {
     std::string kFolder = akFolder.string() + "/";
@@ -178,6 +233,7 @@ static fs::path ProtonUser(const fs::path& akFolder)
     }
     return kFirst;
 }
+#endif
 
 fs::path SettingsFolder(const fs::path& akGameFolder, const fs::path& akProgram)
 {
@@ -192,6 +248,10 @@ fs::path SettingsFolder(const fs::path& akGameFolder, const fs::path& akProgram)
         pUser = getenv("TES4_USER_DIR");
     if (pUser)
         return fs::path(pUser) / "My Games/Oblivion";
+#ifdef _WIN32
+    (void)akProgram;
+    return KnownFolder(CSIDL_PERSONAL) / "My Games" / "Oblivion";
+#else
 
     fs::path kLegacy = Env("XDG_DATA_HOME");
     if (kLegacy.empty())
@@ -205,6 +265,7 @@ fs::path SettingsFolder(const fs::path& akGameFolder, const fs::path& akProgram)
     if (!kUser.empty())
         return kUser / "Documents/My Games/Oblivion";
     return akGameFolder / "My Games/Oblivion";
+#endif
 }
 
 std::vector<Check> CheckFiles(const fs::path& akGameFolder, const fs::path& akProgram, const fs::path& akSettingsFolder)
@@ -302,24 +363,7 @@ Check CheckVulkan()
     return kResult;
 }
 
-bool IsRunning(const fs::path& akProgram)
-{
-    if (akProgram.empty())
-        return false;
-    std::error_code ec, ecLink;
-    fs::path kReal = fs::canonical(akProgram, ec);
-    for (fs::directory_iterator it("/proc", ec), kEnd; !ec && it != kEnd; it.increment(ec))
-    {
-        char c = it->path().filename().string()[0];
-        if (c < '0' || c > '9')
-            continue;
-        std::string kExe = fs::read_symlink(it->path() / "exe", ecLink).string();
-        size_t uiDeleted = kExe.rfind(" (deleted)"); // rebuilt while it runs
-        if (!ecLink && kExe.substr(0, uiDeleted) == kReal.string())
-            return true;
-    }
-    return false;
-}
+bool IsRunning(const fs::path& akProgram) { return !akProgram.empty() && plat::IsRunning(akProgram); }
 
 fs::path OutputLog() { return StateFolder() / "game-output.log"; }
 
@@ -339,54 +383,10 @@ bool KnowsMods(const fs::path& akProgram)
     return false;
 }
 
-pid_t Start(const fs::path& akGameFolder, const fs::path& akProgram, const fs::path& akModList, std::string& arError)
+plat::Process Start(const fs::path& akGameFolder, const fs::path& akProgram, const fs::path& akModList,
+                    std::string& arError)
 {
-        // The child reports a failed chdir or exec through the pipe; a started game closes it.
-    int aiPipe[2];
-    if (pipe2(aiPipe, O_CLOEXEC))
-    {
-        arError = strerror(errno);
-        return -1;
-    }
-    std::string kLog = OutputLog().string(), kProgram = akProgram.string(), kFolder = akGameFolder.string();
-    pid_t iPid = fork();
-    if (!iPid)
-    {
-        setsid(); // the game outlives the launcher
-        if (akModList.empty())
-            unsetenv("VIBLIVION_MODS");
-        else
-            setenv("VIBLIVION_MODS", akModList.c_str(), 1);
-        int iLog = open(kLog.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        int iNull = open("/dev/null", O_RDONLY);
-        if (iLog >= 0)
-        {
-            dup2(iLog, 1);
-            dup2(iLog, 2);
-        }
-        if (iNull >= 0)
-            dup2(iNull, 0);
-        if (!chdir(kFolder.c_str()))
-        {
-            char* apArgs[] = {&kProgram[0], nullptr};
-            execv(kProgram.c_str(), apArgs);
-        }
-        int iError = errno;
-        ssize_t iWritten = write(aiPipe[1], &iError, sizeof(iError));
-        (void)iWritten;
-        _exit(127);
-    }
-    close(aiPipe[1]);
-    int iError = iPid < 0 ? errno : 0;
-    if (iPid > 0 && read(aiPipe[0], &iError, sizeof(iError)) == sizeof(iError))
-    {
-        waitpid(iPid, nullptr, 0);
-        iPid = -1;
-    }
-    close(aiPipe[0]);
-    if (iPid < 0)
-        arError = strerror(iError);
-    return iPid;
+    return plat::StartGame(akGameFolder, akProgram, akModList, OutputLog(), arError);
 }
 
 // The functions behind the addresses of the game's crash report, from the build's debug information.
@@ -405,16 +405,13 @@ static std::string NameCrash(const fs::path& akProgram)
         if (bInside && j != std::string::npos && !kLine.compare(0, i, akProgram.string()))
             kAddresses += " " + kLine.substr(i + 2, j - i - 2);
     }
-    if (kAddresses.empty() || akProgram.string().find('\'') != std::string::npos)
+#ifdef _WIN32
+    return kOut;  // the Windows build's crash report names its functions itself
+#else
+    if (kAddresses.empty())
         return kOut;
-    if (FILE* p = popen(("addr2line -Cfpie '" + akProgram.string() + "'" + kAddresses + " 2>/dev/null").c_str(), "r"))
-    {
-        char ac[1024];
-        while (fgets(ac, sizeof(ac), p))
-            kOut += ac;
-        pclose(p);
-    }
-    return kOut;
+    return plat::RunCommandText("addr2line -Cfpie " + plat::Quote(akProgram.string()) + kAddresses + " 2>/dev/null");
+#endif
 }
 
 fs::path CollectLogs(const fs::path& akGameFolder, const fs::path& akProgram, const fs::path& akSettingsFolder,
@@ -424,7 +421,11 @@ fs::path CollectLogs(const fs::path& akGameFolder, const fs::path& akProgram, co
     time_t iNow = time(nullptr);
     strftime(acName, sizeof(acName), "idk64-logs-%Y-%m-%d-%H%M%S", localtime(&iNow));
     fs::path kFolder = StateFolder() / acName, kArchive = kFolder;
+#ifdef _WIN32
+    kArchive += ".zip";  // Windows' own tar writes zip files, which Explorer opens
+#else
     kArchive += ".tar.gz";
+#endif
     std::error_code ec;
     fs::create_directories(kFolder, ec);
     std::ofstream(kFolder / "report.txt") << akReport;
@@ -439,15 +440,15 @@ fs::path CollectLogs(const fs::path& akGameFolder, const fs::path& akProgram, co
         if (!kSource.empty() && fs::exists(kSource, ec))
             fs::copy_file(kSource, kFolder / kSource.filename(), fs::copy_options::overwrite_existing, ec);
 
-    pid_t iPid = fork();
-    if (!iPid)
-    {
-        execlp("tar", "tar", "-czf", kArchive.c_str(), "-C", kFolder.parent_path().c_str(), acName, (char*)nullptr);
-        _exit(127);
-    }
-    int iStatus = -1;
-    if (iPid > 0)
-        waitpid(iPid, &iStatus, 0);
+#ifdef _WIN32
+    const std::string kPack = "tar -a -cf ";
+#else
+    const std::string kPack = "tar -czf ";
+#endif
+    std::string kOutput;
+    const int iStatus = plat::RunCommand(kPack + plat::Quote(kArchive.string()) + " -C " +
+                                             plat::Quote(kFolder.parent_path().string()) + " " + acName + " 2>&1",
+                                         [&](const char* ap, size_t n) { kOutput.append(ap, n); });
     if (iStatus)
     {
         arError = "Couldn't pack the logs; they are in " + kFolder.string();

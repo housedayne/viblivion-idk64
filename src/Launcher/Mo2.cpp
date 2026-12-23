@@ -7,7 +7,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
-#include <strings.h>
 
 namespace fs = std::filesystem;
 
@@ -35,7 +34,10 @@ static std::vector<fs::path> Children(const fs::path& akFolder)
     return k;
 }
 
-static bool Same(const std::string& akA, const std::string& akB) { return !strcasecmp(akA.c_str(), akB.c_str()); }
+static bool Same(const std::string& akA, const std::string& akB)
+{
+    return !plat::CompareNoCase(akA.c_str(), akB.c_str());
+}
 
 static void AddUtf8(std::string& arText, unsigned int auiCode)
 {
@@ -110,7 +112,7 @@ static fs::path IgnoreCase(const fs::path& akPath)
         fs::path kNext = kOut / kPart;
         if (!Exists(kNext) && !kOut.empty())
         {
-            fs::path kFound = game::FindFile(kOut, kPart.c_str());
+            fs::path kFound = game::FindFile(kOut, kPart.string().c_str());
             if (!kFound.empty())
                 kNext = kFound;
         }
@@ -122,6 +124,10 @@ static fs::path IgnoreCase(const fs::path& akPath)
     // A path from MO2's settings, which are Windows paths: Z: is the Linux root, C: the prefix's own drive.
 static fs::path FromWindows(std::string akPath, const fs::path& akPrefix)
 {
+#ifdef _WIN32
+    (void)akPrefix;
+    return fs::path(akPath);  // already this system's
+#else
     std::replace(akPath.begin(), akPath.end(), '\\', '/');
     if (akPath.size() < 2 || akPath[1] != ':')
         return akPath;
@@ -138,6 +144,7 @@ static fs::path FromWindows(std::string akPath, const fs::path& akPrefix)
     std::error_code ec;
     fs::path kReal = fs::canonical(kDrive, ec);
     return IgnoreCase((ec ? kDrive : kReal) / kRest);
+#endif
 }
 
 bool Open(const fs::path& akPicked, Setup& arSetup, std::string& arError)
@@ -242,7 +249,18 @@ std::vector<fs::path> FindSetups()
                 if (IsDirectory(k) && k.filename() != "windows" && k.filename() != "steamapps")
                     akSelf(k, aiDepth - 1, akSelf);
     };
-    fs::path kHome = getenv("HOME") ? getenv("HOME") : "";
+    fs::path kHome = plat::HomeFolder();
+#ifdef _WIN32
+    // Instances in AppData\Local\ModOrganizer, and portable ones near the user's and games' folders.
+    for (const fs::path& k : Children(kHome / "AppData/Local/ModOrganizer"))
+        Try(k);
+    for (const fs::path& kGame : game::FindGameFolders())
+        Nested(kGame.parent_path(), 2, Nested);
+    for (const char* p : {"Games", "Modding", "Documents", "Desktop"})
+        Nested(kHome / p, 2, Nested);
+    for (char c = 'C'; c <= 'H'; ++c)
+        Nested(fs::path(std::string(1, c) + ":/"), 1, Nested);
+#else
     std::vector<fs::path> kPrefixes = {kHome / ".wine"};
     for (const fs::path& kLibrary : game::SteamLibraries())
         for (const fs::path& k : Children(kLibrary / "steamapps/compatdata"))
@@ -255,6 +273,7 @@ std::vector<fs::path> FindSetups()
         Nested(kPrefix / "drive_c", 2, Nested);
     }
     Nested(kHome / "Games", 2, Nested);
+#endif
     return kFound;
 }
 
