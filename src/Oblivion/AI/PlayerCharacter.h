@@ -1415,7 +1415,7 @@ public:
     // FUNCTION PC1.2.1 0x0065E900 XB1.2.1 0x82411368 PC1.2 0x0065E3B0 PC1.1 0x0064B710 PC1.0 0x0064B9A0 XB1.0 ?.
     void ForceBowHold();
 #ifdef VIBLIVION
-    bool IsBowDrawing();
+    bool IsBowDrawing(bool abForCancel);   // abForCancel: only with bBowDrawCancel on
     void ApplyWeaponInertia(NiMatrix3& arRot, float afHeading);
 #endif
     // Name src: OR PDB.

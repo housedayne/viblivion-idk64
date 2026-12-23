@@ -2005,6 +2005,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Oblivion\AI\Archery.cpp"
+				>
+			</File>
+			<File
 				RelativePath="Oblivion\AI\DiaMove.cpp"
 				>
 			</File>

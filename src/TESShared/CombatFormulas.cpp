@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/CombatFormulas.cpp).
 #include "BSHavok/bhkBlendController.h"
+#include "Oblivion/AI/Archery.h"
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCollisionObject.h"
 #include "BSHavok/bhkEntityListener.h"
@@ -1432,6 +1433,9 @@ float CombatFormulas::GetArrowGravity(float afArrowPower, float afMarksmanSkill,
     float fgravity = fskillGravity * afArrowPower + (1.0f - afArrowPower) * fArrowWeakGravity.uValue.f;
     if (fgravity < 0.0f)
         fgravity = 0.0f;
+#ifdef VIBLIVION
+    fgravity *= archery::GravityMult();
+#endif
     return fgravity;
 }
 

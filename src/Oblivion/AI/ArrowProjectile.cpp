@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/ArrowProjectile.cpp).
 #include "BSHavok/bhkBlendCollisionObject.h"
+#include "Oblivion/AI/Archery.h"
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCollisionFilter.h"
@@ -1572,6 +1573,9 @@ ArrowProjectile::ArrowProjectile(Actor* apShooter, NiPoint3 aOrigin, float afZAn
     eState = ArrowProjectile::STATE_FLYING;
     float fAmmoSpeed = parrow->data.fSpeed;
     float fSpeed = fArrowSpeedMult.uValue.f * fAmmoSpeed;
+#ifdef VIBLIVION
+    fSpeed *= archery::SpeedMult();
+#endif
     this->fSpeed = fSpeed;
     this->fSpeed = fSpeed * (afPower + (1.0f - afPower) * fArrowWeakSpeed.uValue.f);
     pShooter = apShooter;

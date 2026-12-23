@@ -51,6 +51,12 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Camera] bWeaponInertia=1: in first person your arms and weapon trail behind turns and bob and tilt while you walk;
   fWeaponInertia=1 and fWeaponSway=1 set how much (0 to 3)
 - [Combat] bBowDrawCancel=1: Ready Weapon (R) while drawing a bow puts the arrow back without shooting
+- [Archery] bArcheryZoom=1, fArcheryZoom=2.0: hold Block while an arrow is drawn to zoom in, at any Marksman skill
+  and in third person too (replaces the game's own Journeyman zoom)
+- [Archery] fArrowSpeed=2.0, fArrowDrop=1.0: arrow speed and drop against the game's; NPCs aim for them
+- [Archery] bHeadshots=1, fHeadshotDamage=2.0: arrows that hit the head do this much more damage
+- [Archery] fSneakShotDamage=3.0: an unseen arrow's sneak bonus is at least this (0 keeps the game's)
+- [Archery] fDrawnMoveSpeed=0.6: walking and running speed while the player draws a bow
 - [Movement] bDiagonalBody=1: legs turn toward diagonal movement; fDiagonalBodyAngle=45, fDiagonalBodySpeed=540,
   fDiagonalSpineCounter=0.5, bDiagonalBowFacesAhead=1
 - [Movement] bFreeCamera=1: in third person the mouse orbits the character; iFreeCameraStyle=1 faces the camera, 2 runs

@@ -1,6 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/Actor.cpp).
 #ifdef VIBLIVION
 #include "Oblivion/AI/Survival.h"
+#include "Oblivion/AI/Archery.h"
 #endif
 #include "BSShader/GethitShader.h"
 #ifdef VIBLIVION_OBSE
@@ -6947,6 +6948,10 @@ void Actor::AttackHandling(bool useAnimMult, ArrowProjectile* arrow, Actor* targ
         else if (detection <= 0)
         {
             sneakMult = GetSneakAttackMult(GetSkillLevel(ActorValue::SNEAK), weapon ? (SInt8)weapon->GetWeaponType() : -1);
+#ifdef VIBLIVION
+            if (arrow)
+                sneakMult = archery::SneakMult(sneakMult);
+#endif
             if (1.0f < sneakMult && GetSkillLevel(ActorValue::SNEAK) == SkillLevel::MASTER)
                 critical = true;
             if (IsPc())
@@ -6996,6 +7001,12 @@ void Actor::AttackHandling(bool useAnimMult, ArrowProjectile* arrow, Actor* targ
             damage = arrow->GetArrowDamage();
         else
             damage = weaponEntry->GetModifiedAttackDamage(this, animMult);
+#ifdef VIBLIVION
+        // A headshot, judged from where the arrow struck and the way it flew.
+        if (arrow && arrow->psCollisionData && arrow->Get3D())
+            damage *= archery::HitMult(this, target, arrow->psCollisionData->Point,
+                                       arrow->Get3D()->GetWorldRotate() * NiPoint3::UNIT_Y);
+#endif
     }
     damage *= sneakMult;
     fatigue *= sneakMult;
@@ -12213,6 +12224,9 @@ float Actor::GetWalkSpeed()
 #else
     float fspeed = GamePlayFormulas::GetActorWalkSpeed((float)GetActorValue(ActorValue::SPEED), fequippedencumbrance, bsneak, bnoWeapon, bIsNPC);
 #endif
+#ifdef VIBLIVION
+    fspeed *= archery::MoveMult(this);
+#endif
     TESPackage* ppack = GetCurrentPackage();
     if (ppack && ppack->GetPackType() == 1)
     {
@@ -12246,6 +12260,9 @@ float Actor::GetRunSpeed()
     float fspeed = GamePlayFormulas::GetActorRunSpeed((float)OBSEHooks::MovementSpeed(this, GetActorValue((ActorValue::Index)ActorValue::SPEED)), fequippedencumbrance, bnoWeapon, (float)GetActorValue(ActorValue::ATHLETICS), bIsNPC, bSneaking);
 #else
     float fspeed = GamePlayFormulas::GetActorRunSpeed((float)GetActorValue((ActorValue::Index)ActorValue::SPEED), fequippedencumbrance, bnoWeapon, (float)GetActorValue(ActorValue::ATHLETICS), bIsNPC, bSneaking);
+#endif
+#ifdef VIBLIVION
+    fspeed *= archery::MoveMult(this);
 #endif
     TESPackage* ppack = GetCurrentPackage();
     if (ppack && ppack->GetPackType() == 1)
@@ -15062,6 +15079,9 @@ void Actor::PickAnimations(float afMoveScale, float afTurnScale)
                         Actor* ptarget = pcombat ? pcombat->GetTarget() : 0;
                         float farrowSpeed = (pammo ? pammo->data.fSpeed : 1.0f)
                             * *fArrowSpeedMult.GetFloatPtr();
+#ifdef VIBLIVION
+                        farrowSpeed *= archery::SpeedMult();
+#endif
                         float fgravity = ArrowProjectile::GetGravity(this);
                         if (ptarget)
                         {

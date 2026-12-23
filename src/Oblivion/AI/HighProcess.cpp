@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/HighProcess.cpp).
 #include "BSShader/WaterShaderProperty.h"
+#include "Oblivion/AI/Archery.h"
 #ifdef VIBLIVION
 #include "RenderThread.h"
 #endif
@@ -10209,6 +10210,9 @@ void HighProcess::AimArrowAtTarget(Actor* apActor, TESObjectREFR* pHeadRef)
     if (GetCurrentAmmo(1)->GetContainerObject() && GetCurrentAmmo(1)->GetContainerObject()->GetFormType() == AMMO_ID)
         pammo = (TESAmmo*)GetCurrentAmmo(1)->GetContainerObject();
     float afSpeed = (pammo ? pammo->data.fSpeed : 1.0f) * fArrowSpeedMult.uValue.f;
+#ifdef VIBLIVION
+    afSpeed *= archery::SpeedMult();
+#endif
     float afGravity = ArrowProjectile::GetGravity(apActor);
     NiPoint3 delta;
     NiPoint3 projLocation = pHeadRef->GetLocationOnReference();

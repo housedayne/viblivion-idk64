@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/PlayerCharacter.cpp).
 #include <algorithm>
+#include "Oblivion/AI/Archery.h"
 #include "OBSE/Hooks_Blockhead.h"
 #include "BSHavok/bhkBlendController.h"
 #ifdef VIBLIVION_OBSE
@@ -5229,7 +5230,7 @@ void PlayerCharacter::Update(float afDelta)
         ModPlayerGreetTimer();
         CheckPlayerGreetFlag();
 #ifdef VIBLIVION
-        if (pControls->GetUserAction(UACTN_RDYITEM, TF_PRESSED) && IsBowDrawing())
+        if (pControls->GetUserAction(UACTN_RDYITEM, TF_PRESSED) && IsBowDrawing(true))
         {
             StopAttack();              // puts the arrow back in the quiver
             g_bBowCancelHeld = true;   // a held attack button draws again only once released
@@ -6904,10 +6905,10 @@ void PlayerCharacter::CalculateSkillAdvancementUses()
 bool g_bBowCancelHeld;
 
 // A bow being drawn or held, its arrow not yet loosed.
-bool PlayerCharacter::IsBowDrawing()
+bool PlayerCharacter::IsBowDrawing(bool abForCancel)
 {
     Animation* panim = TESObjectREFR::GetAnimation();
-    return bBowDrawCancel.uValue.b && panim && pCurrentProcess && pCurrentProcess->IsCurrentWeaponBow() &&
+    return (!abForCancel || bBowDrawCancel.uValue.b) && panim && pCurrentProcess && pCurrentProcess->IsCurrentWeaponBow() &&
            pCurrentProcess->GetWeaponDrawn() &&
            (GetAnimAction() == ANIM_ACTION_ATTACK_BOW || GetAnimAction() == ANIM_ACTION_ATTACK_BOW_ARROW_ATTACHED) &&
            (SInt32)panim->GetGroupAction(AGS_RIGHT_ARM) < AGA_ATTACK_STOP;
@@ -7597,6 +7598,19 @@ float PlayerCharacter::SetFOV(float afFOV)
 // FUNCTION PC1.2.1 0x00666670 XB1.2.1 0x82420888 PC1.2 0x00666120 PC1.1 0x0064EE90 PC1.0 0x0064F120 XB1.0 ?.
 void PlayerCharacter::DoBowZoom(float afDelta)
 {
+#ifdef VIBLIVION
+    // Skyrim's way: block while an arrow is drawn zooms in, at any skill and in third person too.
+    if (archery::ZoomOn())
+    {
+        const float fDefault = SceneGraph::fDefaultFOV.uValue.f;
+        const bool bAim = !bVanityMode && pCurrentProcess->GetAnimAction() == ANIM_ACTION_ATTACK_BOW_ARROW_ATTACHED &&
+                          appMain->GetControls()->GetUserAction(UACTN_BLOCK, TF_NORMAL);
+        const float fNew = archery::EaseFOV(fFOV, bAim ? archery::ZoomFOV(fDefault) : fDefault, afDelta);
+        if (fNew != fFOV)
+            SetFOV(fNew);
+        return;
+    }
+#endif
     if (!bEnableBowZoom.uValue.b)
         return;
     float fDefault;
