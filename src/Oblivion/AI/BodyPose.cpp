@@ -129,6 +129,15 @@ static void ShowFirstPersonBody(NiCamera* apCamera)
     }
     // Hoods and helmets: skinned to the neck and shoulders as well as the head, a collapsed head pulls them into
     // spikes across the view, the more so as an animation moves the shoulders.
+    // Weapons on the back too, the game's sheathed one and the visible weapons hung there: right behind the neck,
+    // a bow's limbs fill the view.
+    if (BipedAnim* pBiped = pPlayer->GetBiped(false))
+        if (NiNode* pBack = pBiped->GetParentBone(BIPED_BONE_BACK_WEAPON))
+            if (!pBack->GetAppCulled())
+            {
+                pBack->SetAppCulled(true);
+                s_kHiddenParts.push_back(pBack);
+            }
     if (BipedAnim* pBiped = pPlayer->GetBiped(false))
         for (BIPED_OBJECT eSlot : {BO_HEAD, BO_HAIR})
         {
