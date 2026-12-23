@@ -23,17 +23,18 @@ OBSE Plugins (.dlls) are not compatible with the 64 bit version but with this fo
 > won't work, and no game data is included.
 
 > [!WARNING]
-> **Early days.** idk64's additions are new, have had little testing in play, and are made and tried on Linux only.
+> **Too Early.** This fork is built on Viblivion. I had encountered a few bugs like high fps and lockpicking issues, they are now fixed and the game is almost fully playable. There are also new features and currently, this project needs a lot of testing. Linux version is playable, Windows part isn't tested fully.
 > Keep a copy of your saves.
 
 ## Download
 
 1. Get the latest Linux archive from the [releases page](https://github.com/housedayne/viblivion-idk64/releases/latest).
-2. Extract it into your Oblivion folder, next to `Data`:
+2. Extract it into your Oblivion folder or any folder to your liking, next to `Data`:
    ```sh
    tar -xzf idk64-*-linux-x86_64.tar.gz -C /path/to/Oblivion
    ```
 3. Run `./idk64-launcher`, check the **Start** page and press **Play**.
+4. (OPTIONAL) You can also launch it from Steam with a simple argument.
 
 New versions arrive through the launcher's **Update** button. Needs Vulkan 1.2 and glibc 2.35 or newer (Ubuntu 22.04,
 Debian 12, Fedora 36 or later).
