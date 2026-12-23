@@ -22,6 +22,7 @@
 #include "TESShared/Sky/Sky.h"
 #include "TESShared/Sky/Sun.h"
 #include "TESShared/TES.h"
+#include <chrono>
 #include <math.h>
 #include <stdio.h>
 #include <vector>
@@ -237,6 +238,7 @@ bool MakeTargets(rhi::Device* d, UInt32 auiSize)
 }
 void DrawMap(rhi::Device* d, UInt32 kuiRes)
 {
+    const auto kStart = std::chrono::steady_clock::now();
     const Frame& f = s_kFrame;
     const float(&L)[3][4] = s_afL;
     rhi::ScopedEvent kEvent("Sun shadow map");
@@ -431,10 +433,15 @@ void DrawMap(rhi::Device* d, UInt32 kuiRes)
         if (p)
             p->Release();
     static UInt32 s_uiLog = 0;
-    if (s_uiLog++ % 500 == 0)   // now and then, to see what a scene costs
+    static double s_dMs = 0.0;
+    s_dMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - kStart).count();
+    if (++s_uiLog % 500 == 0)   // now and then, to see what a scene costs
     {
-        fprintf(stderr, "SunShadows: %u casters (%u cut out, %u of them tree leaves) drawn into a %ux%u map over %.0f units\n",
-                uiDrawn, uiCut, uiLeaves, kuiRes, kuiRes, 2.0f * f.fRadius);
+        fprintf(stderr,
+                "SunShadows: %u casters (%u cut out, %u of them tree leaves) drawn into a %ux%u map over %.0f units, "
+                "%.2f ms to record a redraw, strength %.2f\n",
+                uiDrawn, uiCut, uiLeaves, kuiRes, kuiRes, 2.0f * f.fRadius, s_dMs / 500.0, f.fStrength);
+        s_dMs = 0.0;
     }
 
 }
@@ -462,7 +469,9 @@ void sunshadows::Collect(NiCamera* apCamera, NiNode* apScene, Sun* apSun)
     const NiColor& kC = pLight->GetDiffuseColor();
     const float fLight = 0.3f * kC.r + 0.6f * kC.g + 0.1f * kC.b;
     const float fUp = kTo.z <= 0.05f ? 0.0f : (kTo.z >= 0.2f ? 1.0f : (kTo.z - 0.05f) / 0.15f);
-    f.fStrength = fSunShadowStrength.uValue.f * (fLight > 1.0f ? 1.0f : fLight) * fUp;
+    // moonlight is too faint for shadows worth their cost: they fade out as the light dims at dusk
+    const float fBright = fLight <= 0.3f ? 0.0f : (fLight >= 0.5f ? 1.0f : (fLight - 0.3f) / 0.2f);
+    f.fStrength = fSunShadowStrength.uValue.f * (fLight > 1.0f ? 1.0f : fLight) * fUp * fBright;
     if (f.fStrength <= 0.01f)
     {
         s_bHaveMap = false;
