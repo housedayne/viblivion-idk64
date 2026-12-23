@@ -921,7 +921,12 @@ static void DrawReleaseUpdate()
         CheckLatest();
     }
     BeginGroup("Updates");
-    ImGui::TextWrapped("This version: %s", IDK64_VERSION);
+    // A build from a manual Actions run carries no version: the latest release may be older than it.
+    const bool bTestBuild = !strncmp(IDK64_VERSION, "dev", 3);
+    if (bTestBuild)
+        ImGui::TextWrapped("This version: a test build, newer than any release until the next one is out.");
+    else
+        ImGui::TextWrapped("This version: %s", IDK64_VERSION);
     std::string kTag, kUrl, kError;
     bool bChecked;
     {
@@ -942,7 +947,11 @@ static void DrawReleaseUpdate()
         ImGui::TextWrapped("Version %s is out, but not for this system.", kTag.c_str());
     else if (bChecked)
     {
-        ImGui::TextWrapped("Version %s is out.", kTag.c_str());
+        if (bTestBuild)
+            ImGui::TextWrapped("The latest release is %s. Updating to it may lose what this test build has.",
+                               kTag.c_str());
+        else
+            ImGui::TextWrapped("Version %s is out.", kTag.c_str());
         ImGui::BeginDisabled(bRunning || g.bRunning);
         if (Button(bRunning ? "Updating..." : "Update"))
         {
