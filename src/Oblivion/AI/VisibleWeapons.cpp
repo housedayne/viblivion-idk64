@@ -270,14 +270,20 @@ bool BodyAxes(NiNode* apParent, NiPoint3& arSide, NiPoint3& arFront)
     const NiMatrix3 kToLocal = apParent->GetWorldRotate().Transpose();
     arSide = kToLocal * kSide;
     arFront = kToLocal * kFront;
-    for (NiPoint3* p : {&arSide, &arFront})
+    // The bones' own axes lie along the body in its rest pose: each direction is taken as the node's axis nearest it.
+    // The thighs swing and the hips twist as the body walks and runs, which would turn the mirror with every step.
+    int aiAxis[2];
+    for (int i = 0; i < 2; ++i)
     {
-        const float fLength = sqrtf(p->x * p->x + p->y * p->y + p->z * p->z);
-        if (fLength < 0.001f)
+        NiPoint3* p = i ? &arFront : &arSide;
+        const float af[3] = {fabsf(p->x), fabsf(p->y), fabsf(p->z)};
+        if (af[0] + af[1] + af[2] < 0.001f)
             return false;
-        *p = NiPoint3(p->x / fLength, p->y / fLength, p->z / fLength);
+        aiAxis[i] = af[0] >= af[1] && af[0] >= af[2] ? 0 : (af[1] >= af[2] ? 1 : 2);
+        const float fSign = (aiAxis[i] == 0 ? p->x : aiAxis[i] == 1 ? p->y : p->z) < 0.0f ? -1.0f : 1.0f;
+        *p = NiPoint3(aiAxis[i] == 0 ? fSign : 0.0f, aiAxis[i] == 1 ? fSign : 0.0f, aiAxis[i] == 2 ? fSign : 0.0f);
     }
-    return true;
+    return aiAxis[0] != aiAxis[1];
 }
 
 void PlaceHolder(NiNode* apHolder, NiNode* apBone, int aiSpot)

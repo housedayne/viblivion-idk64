@@ -25,7 +25,7 @@ SettingT<INISettingCollection> bFirstPersonBodyArms("bFirstPersonBodyArms:Camera
 static std::vector<UInt32> s_kHeadless;   // form IDs
 static NiAVObject* s_pShownBody;
 static NiAVObject* s_pHiddenFace;
-static std::vector<NiAVObject*> s_kHiddenParts;   // hoods, helmets and hair, hidden for the frame
+static std::vector<NiAVObject*> s_kHiddenParts;   // hoods, helmets, hair and what is on the back, for the frame
 // What the frame's pose changed, put back after the draw: Havok reads the bones' world transforms between frames.
 struct SavedPose
 {
@@ -98,6 +98,28 @@ bool BodyPose::GetFirstPersonBody()
     return pArms && !pArms->GetAppCulled() && pBody && pBody->GetAppCulled() && pBody->GetParent();
 }
 
+static void HideBehind(NiAVObject* apObject, const NiPoint3& arEye, float afHeading, float afScale)
+{
+    if (!apObject || apObject->GetAppCulled())
+        return;
+    NiNode* pNode = apObject->IsNode();
+    if (!pNode)
+    {
+        const NiBound& rBound = apObject->GetWorldBound();
+        const NiPoint3 kTo = rBound.m_kCenter - arEye;
+        const float fBehind = -(kTo.x * sinf(afHeading) + kTo.y * cosf(afHeading));
+        // the body's own skin and armour are centred at the chest, under the camera; the back's things further back
+        if (fBehind > 27.0f * afScale && kTo.z > -70.0f * afScale && rBound.m_fRadius < 60.0f * afScale)
+        {
+            apObject->SetAppCulled(true);
+            s_kHiddenParts.push_back(apObject);
+        }
+        return;
+    }
+    for (UInt32 i = 0; i < pNode->GetArrayCount(); i++)
+        HideBehind(pNode->GetAt(i), arEye, afHeading, afScale);
+}
+
 static void ShowFirstPersonBody(NiCamera* apCamera)
 {
     if (!BodyPose::GetFirstPersonBody() || pPlayer->IsRefractive() || pPlayer->GetActorValue(ActorValue::INVISIBILITY) > 0)
@@ -149,6 +171,9 @@ static void ShowFirstPersonBody(NiCamera* apCamera)
                 s_kHiddenParts.push_back(pPart);
             }
         }
+    // Whatever else hangs on the back, a backpack or a cape, the slot it was made for whichever it is: anything of the
+    // body drawn well behind the neck and above the hips, which a camera at the neck would look straight into.
+    HideBehind(pBody, kEye, fHeading, fScale);
     // The neck of the face mesh is right under the camera.
     NiAVObject* pFace = pPlayer->GetFaceNodeSkinned(0);
     if (pFace && !pFace->GetAppCulled())
