@@ -13,6 +13,10 @@ on:
         description: commit, branch or tag to build (empty = the branch picked above)
         type: string
         default: ''
+      version:
+        description: release it as this version, such as v0.1.2 (empty = a test build, uploaded as artifacts only)
+        type: string
+        default: ''
       windows:
         type: boolean
         default: true
@@ -35,6 +39,8 @@ concurrency:
 
 env:
   HOMEBREW_NO_INSTALL_CLEANUP: 1
+  # The version the builds carry: a pushed tag's name, or the version typed for a manual run; empty for a test build.
+  RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
 
 jobs:
   # MinGW cross build on Linux; the Windows job makes MSVC import libs from its .def files.
@@ -117,7 +123,7 @@ jobs:
           cp "$crt"/msvcp140.dll "$crt"/vcruntime140.dll "$crt"/vcruntime140_1.dll runtime/
       - name: Build
         env:
-          IDK64_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+          IDK64_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version || 'dev' }}
         run: python -I toolchain/build_x64.py --link
       - name: Check the link
         shell: bash
@@ -128,7 +134,7 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          v=$GITHUB_REF_NAME; [ "$GITHUB_REF_TYPE" = tag ] || v=dev-$(git rev-parse --short=7 HEAD)
+          v=${RELEASE_VERSION:-dev-$(git rev-parse --short=7 HEAD)}
           extra=(); for f in runtime/*.dll; do extra+=(--extra "$f"); done
           python -I toolchain/tools/package_release.py windows-x64 "$v" --out dist "${extra[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -174,13 +180,13 @@ jobs:
       - run: docker exec build sh toolchain/tools/build_deps.sh linux
       - name: Build
         run: |
-          v=$GITHUB_REF_NAME; [ "$GITHUB_REF_TYPE" = tag ] || v=dev-$(git rev-parse --short=7 HEAD)
+          v=${RELEASE_VERSION:-dev-$(git rev-parse --short=7 HEAD)}
           docker exec build cmake -G Ninja -B build/linux -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DVIBLIVION_STATIC_DEPS="$PWD/build/linux-deps" -DIDK64_VERSION="$v"
           docker exec build ninja -C build/linux Oblivion idk64-launcher glodbake
       - name: Package
         run: |
-          v=$GITHUB_REF_NAME; [ "$GITHUB_REF_TYPE" = tag ] || v=dev-$(git rev-parse --short=7 HEAD)
+          v=${RELEASE_VERSION:-dev-$(git rev-parse --short=7 HEAD)}
           docker exec build python3 -I toolchain/tools/package_release.py linux-${{ matrix.arch }} "$v" --out dist
           docker exec build sh -c 'sh toolchain/linux/check-deps.sh dist/*.tar.gz'
       - name: Return the tree to the runner user
@@ -218,7 +224,7 @@ jobs:
           ninja -C build/macos Oblivion
       - name: Package
         run: |
-          v=$GITHUB_REF_NAME; [ "$GITHUB_REF_TYPE" = tag ] || v=dev-$(git rev-parse --short=7 HEAD)
+          v=${RELEASE_VERSION:-dev-$(git rev-parse --short=7 HEAD)}
           python3 -I toolchain/tools/package_release.py macos-arm64 "$v" --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -250,7 +256,7 @@ jobs:
       # The image has devkitA64, libnx, the portlibs, cmake and ninja; toolchain-switch.cmake wants clang on PATH.
       - name: Build and package
         run: |
-          v=$GITHUB_REF_NAME; [ "$GITHUB_REF_TYPE" = tag ] || v=dev-$(git rev-parse --short=7 HEAD)
+          v=${RELEASE_VERSION:-dev-$(git rev-parse --short=7 HEAD)}
           . toolchain/switch/deps.env
           docker run --rm -v "$PWD:/src" -w /src -e V="$v" -e OWNER="$(id -u):$(id -g)" "$DEVKITPRO_IMAGE" \
             bash -euo pipefail -c '
@@ -275,7 +281,7 @@ jobs:
 
   # Published once Linux is built: Windows and Switch are added when they build, and left out when they don't.
   release:
-    if: always() && github.ref_type == 'tag' && needs.linux.result == 'success'
+    if: always() && (github.ref_type == 'tag' || inputs.version != '') && needs.linux.result == 'success'
     needs: [windows, linux, switch]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -285,6 +291,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.ref }}
           sparse-checkout: .github/release-notes.md
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -294,4 +301,8 @@ jobs:
           merge-multiple: true
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --notes-file .github/release-notes.md
+        # A manual run makes the tag on the commit it built.
+        run: |
+          [[ "$RELEASE_VERSION" =~ ^v[0-9][0-9A-Za-z.-]*$ ]] || { echo "not a version: $RELEASE_VERSION"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ]; then where=--verify-tag; else where="--target=$(git rev-parse HEAD)"; fi
+          gh release create "$RELEASE_VERSION" dist/* --repo "$GITHUB_REPOSITORY" "$where" --title "$RELEASE_VERSION" --notes-file .github/release-notes.md

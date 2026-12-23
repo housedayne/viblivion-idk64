@@ -3,9 +3,10 @@ idk64: a fork of viblivion, the native 64-bit port of Oblivion on Vulkan, with f
 - A launcher that sets up Mod Organizer 2 profiles and settings, starts the game and updates idk64.
 - Distant grass, parallax on texture packs without patched meshes, mod files that win over the game's archives.
 - Visible weapons on the body, bow draw cancel, first person weapon inertia, a movable HUD.
-- New in this version: survival mode (hunger, thirst, sleep, camping) with HUD bars in the game's style, ground
-  parallax, sun shadows for the world, ambient occlusion and contact shadows, better distant grass, keyboard
-  lockpicking (WASD or arrow keys), spell bar fixes, and the launcher on Windows.
+- New in this version: Mod Organizer 2 profiles work on Windows too, read in place as on Linux.
+- Recently added: survival mode (hunger, thirst, sleep, camping) with HUD bars in the game's style, ground parallax,
+  sun shadows for the world, ambient occlusion and contact shadows, better distant grass, keyboard lockpicking, spell
+  bar fixes, and the launcher on Windows.
 - Everything viblivion has: big mod lists, no frame cap, live video settings, controller support, OBSE script mods.
 
 Needs the original 2006 Oblivion (Game of the Year Deluxe, Steam or GOG), not Oblivion Remastered, and Vulkan 1.2.
