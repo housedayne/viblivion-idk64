@@ -1,12 +1,11 @@
 <div align="center">
 
-# idk64
+# idk64 (Viblivion Fork)
 
-**Oblivion, rebuilt from the inside.**
+A personal fork of [viblivion](https://github.com/new-coke/viblivion), the native 64-bit Vulkan port of
+*The Elder Scrolls IV: Oblivion*, with new features built straight into the engine and a launcher to set them up. I personally decided to build something out of this and along with necessary improvements for vanilla game. It's meant to be a full Vanilla+ experience with modding support in mind, especially MO2. This fork will work with your MO2 Oblivion mod folder. No additional settings or editing is necessary.
 
-A fork of [viblivion](https://github.com/new-coke/viblivion), the native 64-bit Vulkan port of
-*The Elder Scrolls IV: Oblivion*, with new features built straight into the engine and a launcher to set them up.
-No plugins, no script extenders, no patching.
+OBSE Plugins (.dlls) are not compatible with the 64 bit version but with this fork, nearly all necessary plugins are built-in.
 
 [![Latest release](https://img.shields.io/github/v/release/housedayne/viblivion-idk64?label=download&color=2b6cb0)](https://github.com/housedayne/viblivion-idk64/releases/latest)
 ![Platform](https://img.shields.io/badge/platform-Linux-informational)
