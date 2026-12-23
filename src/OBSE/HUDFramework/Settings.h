@@ -16,6 +16,8 @@ extern IniSetting fSpellBarOpacity;
 extern IniSetting bSpellBarCosts, bSpellBarKeys, bSpellBarRowNames;
 extern IniSetting aRowKeys[3];            // 0: no such row
 extern IniSetting aSlotKeys[10];
+extern IniSetting bSkillLevelUp;          // the animated notice when a skill rises
+extern IniSetting bSkillProgress;         // a used skill's bar toward its next level
 
 enum ShowWhen { kAlways, kInCombat, kWhileKeyHeld };
 

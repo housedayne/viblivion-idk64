@@ -6,6 +6,7 @@
 #include "OBSE/HUDFramework/GameHud.h"
 #include "OBSE/HUDFramework/LayoutRuntime.h"
 #include "OBSE/HUDFramework/Placement.h"
+#include "OBSE/HUDFramework/Skills.h"
 #include "OBSE/HUDFramework/SpellBar.h"
 #include "OBSE/HUDFramework/Util.h"
 #include "OBSE/HUDFramework/WidgetManager.h"
@@ -347,11 +348,14 @@ static void Prepare() {
     gamehud::Tick(menuMode);
     layoutrt::Tick(menuMode);
     spellbar::Tick(menuMode);
+    skills::Tick(menuMode);
 
     WidgetManager& wm = WidgetManager::Get();
     wm.Update(dt);
     const bool visible = wm.IsGlobalVisible(), bar = visible && spellbar::WantsDraw(menuMode), editing = editor::Editing();
-    if ((!editing && !bar && !(visible && wm.Count())) || !bMenusOn || mainMenu || Interface::GetLoadingMenuVisible())
+    const bool levelUp = visible && skills::WantsLevelUp(menuMode), progress = visible && skills::WantsProgress(menuMode);
+    if ((!editing && !bar && !levelUp && !progress && !(visible && wm.Count())) || !bMenusOn || mainMenu ||
+        Interface::GetLoadingMenuVisible())
         return;
 
     if (!ImGui::GetCurrentContext()) {
@@ -381,6 +385,8 @@ static void Prepare() {
     dl->PushClipRect(ImVec2(-1e6f, -1e6f), ImVec2(1e6f, 1e6f));   // text off the screen may be moved onto it
     wm.ForEachDrawable(menuMode, [&](const Widget& w) { PlacedWidget(dl, w, sw, sh, scale); });
     if (bar) Placed(dl, "SpellBar", "Spell bar", sw, sh, [&] { spellbar::Draw(dl, sw, sh, scale); });
+    if (progress) Placed(dl, "SkillProgress", "Skill progress", sw, sh, [&] { skills::DrawProgress(dl, sw, sh, scale); });
+    if (levelUp) Placed(dl, "SkillLevelUp", "Skill increased", sw, sh, [&] { skills::DrawLevelUp(dl, sw, sh, scale); });
     dl->PopClipRect();
     editor::Draw(dl, sw, sh);
     ImGui::Render();

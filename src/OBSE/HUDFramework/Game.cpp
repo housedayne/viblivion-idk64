@@ -112,6 +112,23 @@ bool ActorValue(int av, float& cur, float& max) {
 
 int PlayerLevel() { return pPlayer ? pPlayer->GetLevel() : 0; }
 
+bool Skill(int av, int& level, float& progress) {
+    level = 0;
+    progress = 0;
+    if (!pPlayer || av < 12 || av > 32) return false;
+    ::ActorValue::Index index = (::ActorValue::Index)av;
+    level = (int)pPlayer->GetBaseActorValue(index);
+    progress = pPlayer->GetSkillProgression(index);
+    if (!(progress >= 0)) progress = 0;   // NaN too
+    if (progress > 1) progress = 1;
+    return true;
+}
+
+std::string SkillName(int av) {
+    const char* name = av >= 12 && av <= 32 ? ::ActorValue::GetActorValueName((::ActorValue::Index)av) : nullptr;
+    return name ? name : "";
+}
+
 float CurrentMagicka() { return pPlayer ? (float)pPlayer->GetActorValue(::ActorValue::MAGICKA) : 0.0f; }
 
 bool IsKeyDown(uint16_t dxScanCode) { return g_inputGlobal && g_inputGlobal->IsKeyPressedReal(dxScanCode); }

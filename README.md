@@ -54,6 +54,7 @@ Every feature can be turned off or tuned on the launcher's **Settings** tab, or 
 | **Visible weapons** | Weapons and a shield on your quick keys that you aren't holding show on your body: on both hips, in two spots on the back, and a shield on the back. Each spot is optional and adjustable. NPCs carry their best other weapons too. |
 | **Bow draw cancel** | Press Ready Weapon (R) while drawing a bow to lower it without shooting. |
 | **Skyrim-style archery** | Zoom with Block while aiming, faster and flatter arrows, headshots, x3 sneak shots, slower walking with a bow drawn. |
+| **Skill notices** | An animated Skyrim-style notice when a skill rises, and progress bars for skills as you use them; both move with F10. |
 | **Decapitation** | A killing blow can sever the head. Choose the chance, which weapons can do it, and how long heads last. |
 
 ### 🍖 Survival mode

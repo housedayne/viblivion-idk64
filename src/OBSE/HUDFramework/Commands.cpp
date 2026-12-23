@@ -6,6 +6,7 @@
 #include "OBSE/CommandTable.h"
 #include "OBSE/GameAPI.h"
 #include "OBSE/HUDFramework/LayoutRuntime.h"
+#include "OBSE/HUDFramework/Skills.h"
 #include "OBSE/HUDFramework/SpellBar.h"
 #include "OBSE/HUDFramework/Util.h"
 #include "OBSE/HUDFramework/WidgetManager.h"
@@ -367,6 +368,7 @@ void hfw::OnGameReset() {
     WidgetManager::Get().Clear();
     layoutrt::MarkDirty();
     spellbar::OnGameReset();
+    skills::OnGameReset();
 }
 
 static void MessageHandler(OBSEMessagingInterface::Message* msg) {

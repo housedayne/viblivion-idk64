@@ -25,6 +25,8 @@ IniSetting fSpellBarOpacity("fSpellBarOpacity:HUD", 1.0f);
 IniSetting bSpellBarCosts("bSpellBarCosts:HUD", true);
 IniSetting bSpellBarKeys("bSpellBarKeys:HUD", true);
 IniSetting bSpellBarRowNames("bSpellBarRowNames:HUD", true);
+IniSetting bSkillLevelUp("bSkillLevelUp:HUD", true);
+IniSetting bSkillProgress("bSkillProgress:HUD", true);
 IniSetting aRowKeys[3] = {{"iSpellBarRow1Key:HUD", 42}, {"iSpellBarRow2Key:HUD", 29}, {"iSpellBarRow3Key:HUD", 56}};
 IniSetting aSlotKeys[10] = {{"iSpellBarKey1:HUD", 2}, {"iSpellBarKey2:HUD", 3}, {"iSpellBarKey3:HUD", 4},
                             {"iSpellBarKey4:HUD", 5}, {"iSpellBarKey5:HUD", 6}, {"iSpellBarKey6:HUD", 7},

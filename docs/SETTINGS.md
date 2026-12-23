@@ -82,6 +82,8 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [HUD] iHUDEditKey=68: opens the HUD editor (F10); keys are DirectInput codes in decimal, 256 and up mouse buttons, 0 none
 - [HUD] iSpellBarShow=0: 0 always, 1 in a fight or in use, 2 while its key is held; bSpellBarTapCasts=1: 0 only selects;
   iSpellBarSlots=10, bSpellBarVertical=0, fSpellBarOpacity=1, bSpellBarCosts=1, bSpellBarKeys=1, bSpellBarRowNames=1
+- [HUD] bSkillLevelUp=1: an animated notice, as in Skyrim, when a skill rises; moved with the HUD editor (F10)
+- [HUD] bSkillProgress=1: a skill you use shows its bar toward the next level for a few seconds; moved with F10
 - [HUD] iSpellBarRow1Key=42, iSpellBarRow2Key=29, iSpellBarRow3Key=56, 0 for no such row; iSpellBarKey1=2 to
   iSpellBarKey10=11: the slots
 - [Menus] bFasterSleepWait=1: hours pass faster while sleeping or waiting; fSleepWaitHourSeconds=0.1: seconds for each,

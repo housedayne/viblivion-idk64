@@ -33,6 +33,9 @@ SpellItem* FindKnownSpellByName(const std::string& name);
 bool ActorValue(int av, float& cur, float& max);
 int PlayerLevel();
 float CurrentMagicka();
+// A skill's (actor values 12 to 32) base level and how far it is toward the next one, 0 to 1.
+bool Skill(int av, int& level, float& progress);
+std::string SkillName(int av);
 
 bool IsKeyDown(uint16_t dxScanCode);        // the real key, also when hidden from the game
 void HideKey(uint16_t dxScanCode, bool hide);
