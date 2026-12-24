@@ -2154,6 +2154,17 @@ float CombatController::GetPowerAttackForwardDistance(ANIM_GROUP_ENUM aePowerAtt
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0061E5A0 XB1.2.1 0x823B4CC0 PC1.2 0x0061E320 PC1.1 0x0060ADC0 PC1.0 0x0060AF50 XB1.0 ?.
 #ifdef VIBLIVION
+// Decisions made by dice, each at most 30 times a second (see DecisionDue).
+enum
+{
+    DECIDE_MELEE,
+    DECIDE_LEAP,
+    DECIDE_RANGED,
+    DECIDE_SHOOT,
+    DECIDE_MANEUVER,
+    DECIDE_ADVANCE_ATTACK,
+    DECIDE_STOP_BLOCK
+};
 static bool DecisionDue(const void* apController, int aiKind, float afNow);
 #endif
 
@@ -2162,7 +2173,7 @@ void CombatController::CheckForwardPowerAttack(float afDistance, float afReach)
     if (eCombatState != CombatController::DONE || !GetTarget() || !bHasForwardAttacks || IsRangeStrategy(GetStrategy()))
         return;
 #ifdef VIBLIVION
-    if (!DecisionDue(this, 1, fTimer))
+    if (!DecisionDue(this, DECIDE_LEAP, fTimer))
         return;
 #endif
     if (pAttacker->IsOverEncumbered() || !pAttacker->GetCurrentAIProcess()->CanAttack())
@@ -4825,6 +4836,13 @@ void CombatController::HandleAttack()
                     return;
                 SInt32 iholdChance = GetTarget() ? (GetTarget()->IsMoving() ? 5 : 50) : 0;
                 bool bShoot = bShootNow ? !bAlliesBlockTarget : false;
+#ifdef VIBLIVION
+                if (!bShoot && !DecisionDue(this, DECIDE_SHOOT, fTimer))   // still aiming: no roll this frame
+                {
+                    pAttacker->GetAnimation()->SkipUpdate(AGS_RIGHT_ARM);
+                    return;
+                }
+#endif
                 if (!bShoot && (Random() % 100 >= iholdChance || bAlliesBlockTarget || !bTargetLineOfSight))
                 {
                     pAttacker->GetAnimation()->SkipUpdate(AGS_RIGHT_ARM);
@@ -6355,6 +6373,10 @@ void CombatController::ManeuverDecision()
 {
     if (pAttacker->IsOverEncumbered() || !GetTarget())
         return;
+#ifdef VIBLIVION
+    if (!DecisionDue(this, DECIDE_MANEUVER, fTimer))
+        return;
+#endif
     bool btargetAttacking = GetTarget()->GetAnimAction() == ANIM_ACTION_ATTACK;
     Actor* pActor = pAttacker;
     float fdodgeScore = CombatFormulas::ChooseDodge(pActor->GetCombatStyle(), (SInt32)pActor->GetWalkSpeed(),
@@ -6876,6 +6898,10 @@ void CombatController::HandleAdvance()
         UInt8 ucType = (UInt8)pweapon->GetWeaponType();
         if (ucType == 5 || ucType == 4)
             return;
+#ifdef VIBLIVION
+        if (!DecisionDue(pcontroller, DECIDE_ADVANCE_ATTACK, fTimer))
+            return;
+#endif
         if (Random() % 100 >= (SInt32)(*fCombatAdvanceNormalAttackChance.GetFloatPtr() * 100.0f))
             return;
         ANIM_GROUP_ENUM eattack = (ANIM_GROUP_ENUM)((pAttacker->GetAnimation()->FindNextNoteKey(AGS_LOWER_BODY, NiControllerSequence::pMorphTag, 0) != 0x6C) + 0x14);
@@ -7062,6 +7088,10 @@ void CombatController::RangeDecision(bool abJustCheckMagic)
 {
     if (eCombatState != CombatController::DONE || !GetTarget())
         return;
+#ifdef VIBLIVION
+    if (!DecisionDue(this, DECIDE_RANGED, fTimer))
+        return;
+#endif
     if ((eManeuverState == CombatController::ADVANCE || eManeuverState == CombatController::STANDOFF || eManeuverState == CombatController::REPOSITION || eManeuverState == CombatController::ACQUIRE))
     {
         Actor* pActor = pAttacker;
@@ -7223,7 +7253,7 @@ static bool DecisionDue(const void* apController, int aiKind, float afNow)
 {
     if (!bCombatDecisionRate.uValue.b)
         return true;
-    static std::unordered_map<const void*, float> s_akLast[2];
+    static std::unordered_map<const void*, float> s_akLast[8];
     std::unordered_map<const void*, float>& rLast = s_akLast[aiKind];
     if (rLast.size() > 2048)
         rLast.clear();
@@ -7240,7 +7270,7 @@ void CombatController::MeleeDecision(bool abJustCheckMagic)
     if (eCombatState != CombatController::DONE || !GetTarget())
         return;
 #ifdef VIBLIVION
-    if (!DecisionDue(this, 0, fTimer))
+    if (!DecisionDue(this, DECIDE_MELEE, fTimer))
         return;
 #endif
     eCurrentAttack = ANIM_GROUP_NONE;
@@ -7463,6 +7493,10 @@ void CombatController::CheckStopBlocking()
             || GetTarget()->IsSleeping() || GetTarget()->IsRestrained();
         if (!(fdistance > freach) && !btargetDown && btargetPostAttack == btargetDown && !btargetBlocking)
         {
+#ifdef VIBLIVION
+            if (pAttacker->GetBlocked() && !DecisionDue(this, DECIDE_STOP_BLOCK, fTimer))
+                return;   // keeps blocking until the next roll
+#endif
             if (Random() % 100 >= 5 || (btargetAttacking != btargetBlocking && bTargetUnk4E == btargetBlocking))
             {
                 if (pAttacker->GetBlocked())

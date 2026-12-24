@@ -557,8 +557,9 @@ static const Setting kaMovement[] = {
 
 static const Setting kaCombat[] = {
     {"Enemies", S::TOGGLE, "Gameplay", "bCombatDecisionRate", "Steady enemy attacks at high frame rates",
-     "Enemies decide to attack, hold or leap at most 30 times a second, as the game was made for. Without it, at a "
-     "high frame rate they attack far more often, and goblins and others leap at you back to back.",
+     "Enemies decide to attack, leap, shoot, dodge or stop blocking at most 30 times a second, as the game was made "
+     "for. Without it, at a high frame rate they do all of it far more often: goblins and rats leap at you back to "
+     "back, archers loose sooner.",
      1},
     {"Archery", S::TOGGLE, "Combat", "bBowDrawCancel", "Ready Weapon lowers a drawn bow",
      "Press Ready Weapon (R) while drawing to lower the bow without shooting.", 1},
