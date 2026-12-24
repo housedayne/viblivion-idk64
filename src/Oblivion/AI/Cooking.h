@@ -13,6 +13,8 @@ namespace cooking
 bool On();
 // The recipe menu, opened from the camp menu or by the camp key next to a fire indoors.
 void OpenMenu();
+// Arrows and torches made from firewood and old weapons, from the camp menu.
+void OpenCraftMenu();
 // Once a frame on the main thread, while survival mode is on.
 void Update();
 // A cooked meal was eaten: arHunger and arThirst get what it fills. False for anything else.

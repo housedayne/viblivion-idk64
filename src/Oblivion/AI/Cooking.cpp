@@ -11,6 +11,11 @@
 #include "TESShared/Magic/EffectSettingCollection.h"
 #include "TESShared/Settings/XINISetting.h"
 #include "TESShared/TESDataHandler.h"
+#include "TESShared/BipedAnim.h"
+#include "Oblivion/AI/Character.h"
+#include "TESShared/TESEnchantableForm.h"
+#include "TESShared/TESLight.h"
+#include "TESShared/TESScriptableForm.h"
 #include "TESShared/TESFormDef.h"
 #include "TESShared/TESObject.h"
 #include "TESShared/TESSaveLoadGame.h"
@@ -75,7 +80,9 @@ enum Screen
 {
     SCREEN_NONE,
     SCREEN_LIST,
-    SCREEN_RECIPE
+    SCREEN_RECIPE,
+    SCREEN_CRAFTS,
+    SCREEN_CRAFT
 };
 Screen s_eScreen = SCREEN_NONE;   // which menu the next button belongs to
 int s_iPage = 0, s_iRecipe = -1, s_iChoice = -1;
@@ -400,10 +407,204 @@ void Cook(int aiRecipe, int aiTimes)
     Say(sz);
 }
 
+// ---- Crafting: arrows from firewood and an old weapon's metal, torches from firewood
+
+struct Craft
+{
+    const char* pName;
+    const char* pMetal;    // a weapon of this metal is melted down; null: none
+    int iWood;
+    const char* pResult;   // the game's own item, by name
+    UInt8 eType;           // AMMO_ID or LIGH_ID
+    int iCount;
+};
+
+const Craft kaCrafts[] = {
+    {"Torch", 0, 1, "Torch", LIGH_ID, 1},
+    {"Iron Arrows", "iron", 1, "Iron Arrow", AMMO_ID, 15},
+    {"Steel Arrows", "steel", 1, "Steel Arrow", AMMO_ID, 15},
+    {"Silver Arrows", "silver", 1, "Silver Arrow", AMMO_ID, 12},
+    {"Elven Arrows", "elven", 1, "Elven Arrow", AMMO_ID, 12},
+    {"Dwarven Arrows", "dwarven", 1, "Dwarven Arrow", AMMO_ID, 10},
+    {"Glass Arrows", "glass", 1, "Glass Arrow", AMMO_ID, 10},
+    {"Ebony Arrows", "ebony", 1, "Ebony Arrow", AMMO_ID, 8},
+    {"Daedric Arrows", "daedric", 1, "Daedric Arrow", AMMO_ID, 6},
+};
+const int kCraftCount = sizeof(kaCrafts) / sizeof(kaCrafts[0]);
+
+bool HasScript(TESForm* apForm)
+{
+    TESScriptableForm* p = dynamic_cast<TESScriptableForm*>(apForm);
+    return p && p->GetFormScript();
+}
+
+// The weapons of a metal the player can melt: not enchanted, not the one in hand.
+int Metal(const char* apMetal, std::vector<std::pair<TESBoundObject*, int>>* apFound)
+{
+    InventoryChanges* pInventory = Inventory();
+    if (!pInventory || !apMetal)
+        return 0;
+    BipedAnim* pBiped = pPlayer->GetBiped(false);
+    BIPOBJECT* pWorn = pBiped ? pBiped->GetBipObject(BO_WEAPON) : 0;
+    TESForm* pInHand = pWorn ? pWorn->pParent : 0;
+    int iTotal = 0;
+    for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p; p = p->GetNext())
+    {
+        if (p->GetFormType() != WEAP_ID || p->GetDelete() || p == pInHand ||
+            TESEnchantableForm::GetFormEnchanting(p) || HasScript(p))
+            continue;
+        TESFullName* pName = dynamic_cast<TESFullName*>(p);
+        if (!pName || !HasWord(Lower(pName->GetFullName()), apMetal))
+            continue;
+        const int n = pInventory->GetObjectCount((TESBoundObject*)p);
+        if (n <= 0)
+            continue;
+        iTotal += n;
+        if (apFound)
+            apFound->push_back({(TESBoundObject*)p, n});
+    }
+    return iTotal;
+}
+
+// The game's item a craft makes: the plain one of that name (no enchantment, no script), a torch one that is carried.
+TESBoundObject* Result(const Craft& akCraft)
+{
+    const std::string kWant = Lower(akCraft.pResult);
+    for (TESObject* p = pDataHandler->GetObjectList()->GetFirst(); p; p = p->GetNext())
+    {
+        if (p->GetFormType() != akCraft.eType || p->GetDelete() || HasScript(p))
+            continue;
+        TESFullName* pName = dynamic_cast<TESFullName*>(p);
+        if (!pName || Lower(pName->GetFullName()) != kWant)
+            continue;
+        if (akCraft.eType == AMMO_ID && TESEnchantableForm::GetFormEnchanting(p))
+            continue;
+        if (akCraft.eType == LIGH_ID && !((TESObjectLIGH*)p)->GetCanCarry())
+            continue;
+        return (TESBoundObject*)p;
+    }
+    return 0;
+}
+
+int CanCraft(const Craft& akCraft)
+{
+    int n = akCraft.iWood > 0 ? camping::Firewood() / akCraft.iWood : 99;
+    if (akCraft.pMetal)
+    {
+        const int iMetal = Metal(akCraft.pMetal, 0);
+        n = iMetal < n ? iMetal : n;
+    }
+    return n;
+}
+
+void ShowCrafts()
+{
+    std::vector<std::string> kButtons;
+    for (const Craft& k : kaCrafts)
+    {
+        char sz[96];
+        const int n = CanCraft(k);
+        if (n > 0)
+            snprintf(sz, sizeof(sz), "%s  (%d)", k.pName, n);
+        else
+            snprintf(sz, sizeof(sz), "%s  -", k.pName);
+        kButtons.push_back(sz);
+    }
+    kButtons.push_back("Done");
+    char szText[160];
+    snprintf(szText, sizeof(szText), "Crafting\n\nFirewood: %d\nArrows are made from firewood and an old weapon's metal.",
+             camping::Firewood());
+    s_eScreen = SCREEN_CRAFTS;
+    Show(szText, kButtons);
+}
+
+void ShowCraft(int aiCraft)
+{
+    const Craft& k = kaCrafts[aiCraft];
+    char sz[256];
+    std::string kText = std::string(k.pName) + "\n\n";
+    snprintf(sz, sizeof(sz), "Firewood: %d of %d\n", camping::Firewood(), k.iWood);
+    kText += sz;
+    if (k.pMetal)
+    {
+        std::string kMetal = k.pMetal;
+        kMetal[0] = (char)toupper((unsigned char)kMetal[0]);
+        snprintf(sz, sizeof(sz), "%s weapon to melt down: %d of 1\n", kMetal.c_str(), Metal(k.pMetal, 0));
+        kText += sz;
+    }
+    snprintf(sz, sizeof(sz), "\nMakes %d %s%s.", k.iCount, k.pResult, k.iCount > 1 ? "s" : "");
+    kText += sz;
+    if (!Result(k))
+        kText += "\n\nYour game has no such item.";
+    const int n = Result(k) ? CanCraft(k) : 0;
+    std::vector<std::string> kButtons;
+    if (n > 0)
+    {
+        kButtons.push_back("Make one");
+        if (n > 1)
+        {
+            snprintf(sz, sizeof(sz), "Make all (%d)", n);
+            kButtons.push_back(sz);
+        }
+    }
+    kButtons.push_back("Back");
+    s_iRecipe = aiCraft;
+    s_eScreen = SCREEN_CRAFT;
+    Show(kText, kButtons);
+}
+
+void DoCraft(int aiCraft, int aiTimes)
+{
+    const Craft& k = kaCrafts[aiCraft];
+    TESBoundObject* pResult = Result(k);
+    const int n = CanCraft(k);
+    aiTimes = aiTimes < n ? aiTimes : n;
+    if (!pResult || aiTimes <= 0)
+        return;
+    camping::TakeFirewood(k.iWood * aiTimes);
+    if (k.pMetal)
+    {
+        std::vector<std::pair<TESBoundObject*, int>> kFound;
+        Metal(k.pMetal, &kFound);
+        int iLeft = aiTimes;
+        for (auto& r : kFound)
+        {
+            if (iLeft <= 0)
+                break;
+            const int iTake = r.second < iLeft ? r.second : iLeft;
+            pPlayer->RemoveItem(r.first, 0, iTake, false, false, 0, 0, 0, true, false);
+            iLeft -= iTake;
+        }
+    }
+    pPlayer->AddBoundObjectItem(pResult, 0, k.iCount * aiTimes);
+    char sz[128];
+    snprintf(sz, sizeof(sz), "You make %d %s%s.", k.iCount * aiTimes, k.pResult, k.iCount * aiTimes > 1 ? "s" : "");
+    Say(sz);
+}
+
 void HandleChoice(int aiChoice)
 {
     const Screen eScreen = s_eScreen;
     s_eScreen = SCREEN_NONE;
+    if (eScreen == SCREEN_CRAFTS)
+    {
+        if (aiChoice < kCraftCount)
+            ShowCraft(aiChoice);
+        return;
+    }
+    if (eScreen == SCREEN_CRAFT)
+    {
+        const int n = Result(kaCrafts[s_iRecipe]) ? CanCraft(kaCrafts[s_iRecipe]) : 0;
+        if (n > 0 && aiChoice == 0)
+            DoCraft(s_iRecipe, 1);
+        else if (n > 1 && aiChoice == 1)
+            DoCraft(s_iRecipe, n);
+        if (n > 0 && (aiChoice == 0 || (n > 1 && aiChoice == 1)))
+            ShowCraft(s_iRecipe);
+        else
+            ShowCrafts();
+        return;
+    }
     if (eScreen == SCREEN_LIST)
     {
         if (aiChoice < (int)s_kShown.size())
@@ -438,6 +639,11 @@ void cooking::OpenMenu()
 {
     s_iPage = 0;
     ShowList();
+}
+
+void cooking::OpenCraftMenu()
+{
+    ShowCrafts();
 }
 
 void cooking::Update()

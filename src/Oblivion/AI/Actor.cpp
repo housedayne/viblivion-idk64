@@ -1,6 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/Actor.cpp).
 #ifdef VIBLIVION
 #include "Oblivion/AI/Survival.h"
+#include "Oblivion/AI/Camping.h"
 #include "Oblivion/AI/Archery.h"
 #endif
 #include "BSShader/GethitShader.h"
@@ -14925,6 +14926,10 @@ void Actor::PickAnimations(float afMoveScale, float afTurnScale)
                         break;
                     }
                     case 5:
+#ifdef VIBLIVION
+                        if (IsPc())
+                            camping::OnPlayerStrike(pCurrentProcess->GetCurrentWeapon(true) ? pCurrentProcess->GetCurrentWeapon(true)->GetContainerObject() : 0);   // an axe swung at a tree
+#endif
                         if (IsPc() || IsInCombat(true))
                             AttackHandling(true, 0, 0);
                         else if (pCurrentProcess->pCurrentPackage && pCurrentProcess->pCurrentPackage->GetPackType() == 8 && !pCurrentProcess->IsCurrentWeaponBow())
@@ -14942,6 +14947,10 @@ void Actor::PickAnimations(float afMoveScale, float afTurnScale)
                             ReleaseCast(0);
                         else
                         {
+#ifdef VIBLIVION
+                            if (IsPc())
+                                camping::OnPlayerStrike(pCurrentProcess->GetCurrentWeapon(true) ? pCurrentProcess->GetCurrentWeapon(true)->GetContainerObject() : 0);
+#endif
                             if (IsPc() || IsInCombat(true))
                                 AttackHandling(false, 0, 0);
                             else if (pCurrentProcess->pCurrentPackage && pCurrentProcess->pCurrentPackage->GetPackType() == 8 && !pCurrentProcess->IsCurrentWeaponBow())

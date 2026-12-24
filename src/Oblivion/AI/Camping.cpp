@@ -29,6 +29,7 @@
 #include <string.h>
 #include <string>
 #include <chrono>
+#include <unordered_map>
 #include <vector>
 
 extern SettingT<INISettingCollection> bSurvival;
@@ -630,6 +631,7 @@ enum Choice
     CHOICE_TENT,
     CHOICE_BEDROLL,
     CHOICE_COOK,
+    CHOICE_CRAFT,
     CHOICE_PACK,
     CHOICE_CANCEL,
     CHOICE_COUNT
@@ -681,10 +683,11 @@ void OpenMenu()
     s_iChoice = -1;
     if (cooking::On())
         Interface::CreateMessageMenu(szText, OnMenuChoice, 0, "Gather firewood", szFire, szTent, szBedroll,
-                                     "Cook at the fire", "Pack up camp", "Cancel", (const char*)0);
+                                     "Cook at the fire", "Craft arrows and torches", "Pack up camp", "Cancel",
+                                     (const char*)0);
     else
         Interface::CreateMessageMenu(szText, OnMenuChoice, 0, "Gather firewood", szFire, szTent, szBedroll,
-                                     "Pack up camp", "Cancel", (const char*)0);
+                                     "Craft arrows and torches", "Pack up camp", "Cancel", (const char*)0);
 }
 
 void HandleChoice(int aiChoice)
@@ -773,6 +776,9 @@ void HandleChoice(int aiChoice)
             cooking::OpenMenu();
         else
             Say("You need to be next to a fire to cook.");
+        return;
+    case CHOICE_CRAFT:
+        cooking::OpenCraftMenu();
         return;
     case CHOICE_PACK:
     {
@@ -968,4 +974,135 @@ void camping::Reset()
     s_kPlacing = Placing();
     s_kState = State();
     s_iChoice = -1;
+}
+
+int camping::Firewood()
+{
+    return Count(FIREWOOD);
+}
+
+void camping::TakeFirewood(int aiCount)
+{
+    Take(FIREWOOD, aiCount);
+}
+
+// ---- Woodcutting: an axe swung at a tree
+
+extern SettingT<INISettingCollection> bSurvival;
+SettingT<INISettingCollection> bWoodcutting("bWoodcutting:Survival", true);
+
+namespace
+{
+const int kStrikesPerPiece = 3, kPiecesPerTree = 6;   // a tree gives this much a day
+
+struct Chopped
+{
+    int iStrikes = 0, iPieces = 0;
+    double dDay = 0.0;
+};
+std::unordered_map<UInt32, Chopped> s_kChopped;
+
+bool HasAxeWord(const char* apText)
+{
+    std::string k = apText ? apText : "";
+    for (char& c : k)
+        c = (char)tolower((unsigned char)c);
+    for (const char* pWord : {"axe", "hatchet", "waraxe", "battleaxe"})
+    {
+        const size_t n = strlen(pWord);
+        for (size_t i = k.find(pWord); i != std::string::npos; i = k.find(pWord, i + 1))
+            if ((i == 0 || !isalpha((unsigned char)k[i - 1])) &&
+                (i + n >= k.size() || !isalpha((unsigned char)k[i + n]) || k[i + n] == 's'))
+                return true;
+    }
+    return false;
+}
+
+// An axe by its name or its model's: "War Axe", "Battle Axe", a mod's "Woodcutter's Axe".
+bool IsAxe(TESForm* apWeapon)
+{
+    if (!apWeapon || apWeapon->GetFormType() != WEAP_ID)
+        return false;
+    TESFullName* pName = dynamic_cast<TESFullName*>(apWeapon);
+    TESModel* pModel = dynamic_cast<TESModel*>(apWeapon);
+    if (pName && HasAxeWord(pName->GetFullName()))
+        return true;
+    const std::string kModel = pModel && pModel->GetModel() ? FileOf(Lower(pModel->GetModel())) : "";
+    return kModel.find("axe") != std::string::npos && kModel.find("pickaxe") == std::string::npos;
+}
+
+bool IsTree(TESForm* apBase)
+{
+    if (!apBase)
+        return false;
+    if (apBase->GetFormType() == TREE_ID)
+        return true;
+    // a mod's tree made as a static
+    if (apBase->GetFormType() != STAT_ID)
+        return false;
+    const std::string kModel = ModelOf(apBase);
+    return kModel.find("trees\\") != std::string::npos || FileStartsWith(kModel, "tree");
+}
+
+// The tree the player faces within an axe's reach, its trunk being the reference's place.
+TESObjectREFR* TreeInReach()
+{
+    struct Search
+    {
+        TESObjectREFR* pBest = 0;
+        float fBest = 1e9f;
+        NiPoint3 kFrom;
+        float fHeading;
+    } k;
+    k.kFrom = pPlayer->GetLocationOnReference();
+    k.fHeading = pPlayer->GetHeading();
+    const float fReach = 190.0f * pPlayer->GetScale();
+    pDataHandler->EnumReferencesCloseToRef(pPlayer, fReach, k.kFrom, fReach,
+                                           [](TESObjectREFR* apRef, intptr_t aiSearch) -> bool {
+                                               Search* p = (Search*)aiSearch;
+                                               if (apRef->GetDisabled() || !IsTree(apRef->GetObjectReference()))
+                                                   return true;
+                                               const NiPoint3 kTo = apRef->GetLocationOnReference() - p->kFrom;
+                                               const float fFlat = sqrtf(kTo.x * kTo.x + kTo.y * kTo.y);
+                                               if (fFlat < 1.0f || fabsf(kTo.z) > 200.0f)
+                                                   return true;
+                                               // in front: within 55 degrees of where the player faces
+                                               const float fFacing =
+                                                   (kTo.x * sinf(p->fHeading) + kTo.y * cosf(p->fHeading)) / fFlat;
+                                               if (fFacing > 0.57f && fFlat < p->fBest)
+                                               {
+                                                   p->fBest = fFlat;
+                                                   p->pBest = apRef;
+                                               }
+                                               return true;
+                                           },
+                                           (intptr_t)&k);
+    return k.pBest;
+}
+}   // namespace
+
+void camping::OnPlayerStrike(TESForm* apWeapon)
+{
+    if (!bSurvival.uValue.b || !bWoodcutting.uValue.b || !IsAxe(apWeapon))
+        return;
+    TESObjectREFR* pTree = TreeInReach();
+    if (!pTree)
+        return;
+    Chopped& r = s_kChopped[pTree->GetFormID()];
+    const double dDay = floor(GameHours() / 24.0);
+    if (r.dDay != dDay)
+        r = Chopped(), r.dDay = dDay;
+    if (r.iPieces >= kPiecesPerTree)
+    {
+        if (r.iStrikes++ % kStrikesPerPiece == 0)
+            Say("You've taken what wood this tree can give for today.");
+        return;
+    }
+    if (++r.iStrikes % kStrikesPerPiece)
+        return;
+    ++r.iPieces;
+    Give(FIREWOOD, 1);
+    Say("You chop a piece of firewood.");
+    if (s_kChopped.size() > 512)
+        s_kChopped.clear();
 }

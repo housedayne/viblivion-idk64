@@ -3,6 +3,7 @@
 
 #include "Types.h"
 
+class TESForm;
 class TESObjectREFR;
 struct OBSESerializationInterface;
 
@@ -19,6 +20,11 @@ bool IsPlacing();
 float RestFactor();
 // A game hour slept: the chance of an attack outdoors. Returns true when the sleep was cut short.
 bool OnHourSlept();
+// Firewood, for crafting.
+int Firewood();
+void TakeFirewood(int aiCount);
+// The player's melee swing lands (its hit frame): an axe swung at a tree chops firewood.
+void OnPlayerStrike(TESForm* apWeapon);
 // A barter menu opens (ContainerMenu::Create): merchants who trade misc items stock camping gear.
 void OnBarter(TESObjectREFR* apMerchant);
 // Co-save, beside survival's record.
