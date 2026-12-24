@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/CombatController.cpp).
 #include "BSHavok/bhkBlendCollisionObjectAddRotation.h"
+#include <unordered_map>
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCollisionObject.h"
@@ -2152,10 +2153,18 @@ float CombatController::GetPowerAttackForwardDistance(ANIM_GROUP_ENUM aePowerAtt
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0061E5A0 XB1.2.1 0x823B4CC0 PC1.2 0x0061E320 PC1.1 0x0060ADC0 PC1.0 0x0060AF50 XB1.0 ?.
+#ifdef VIBLIVION
+static bool DecisionDue(const void* apController, int aiKind, float afNow);
+#endif
+
 void CombatController::CheckForwardPowerAttack(float afDistance, float afReach)
 {
     if (eCombatState != CombatController::DONE || !GetTarget() || !bHasForwardAttacks || IsRangeStrategy(GetStrategy()))
         return;
+#ifdef VIBLIVION
+    if (!DecisionDue(this, 1, fTimer))
+        return;
+#endif
     if (pAttacker->IsOverEncumbered() || !pAttacker->GetCurrentAIProcess()->CanAttack())
         return;
     bool bmidAttack = pAttacker->GetAnimation() && TESAnimGroup::IsPowerAttackAction(pAttacker->GetAnimation()->GetGroup(AGS_RIGHT_ARM));
@@ -7204,10 +7213,36 @@ extern SettingT<GameSettingCollection> fCombatSpeakPowerAttackChance;
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00620290 XB1.2.1 0x823A9948 PC1.2 0x00620010 PC1.1 0x0060EE50 PC1.0 0x0060EFE0 XB1.0 ?.
+#ifdef VIBLIVION
+// The combat AI rolls its dice to attack, hold or leap each time it is asked, which is every frame: tuned for 30 frames
+// a second, at 144 it attacks nearly five times as often and power attacks back to back. Each decision is made at
+// most 30 times a second, as the game was made for, whatever the frame rate.
+SettingT<INISettingCollection> bCombatDecisionRate("bCombatDecisionRate:Gameplay", true);
+
+static bool DecisionDue(const void* apController, int aiKind, float afNow)
+{
+    if (!bCombatDecisionRate.uValue.b)
+        return true;
+    static std::unordered_map<const void*, float> s_akLast[2];
+    std::unordered_map<const void*, float>& rLast = s_akLast[aiKind];
+    if (rLast.size() > 2048)
+        rLast.clear();
+    auto it = rLast.find(apController);
+    if (it != rLast.end() && afNow >= it->second && afNow - it->second < 1.0f / 30.0f)
+        return false;
+    rLast[apController] = afNow;
+    return true;
+}
+#endif
+
 void CombatController::MeleeDecision(bool abJustCheckMagic)
 {
     if (eCombatState != CombatController::DONE || !GetTarget())
         return;
+#ifdef VIBLIVION
+    if (!DecisionDue(this, 0, fTimer))
+        return;
+#endif
     eCurrentAttack = ANIM_GROUP_NONE;
     float fdistance = GetFacingTargetDistance();
     bool bForce = abJustCheckMagic;

@@ -51,6 +51,8 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
 - [Camera] bFirstPersonBodyArms=0: also draw the body's own arms while your hands are free
 - [Camera] bWeaponInertia=1: in first person your arms and weapon trail behind turns and bob and tilt while you walk;
   fWeaponInertia=1 and fWeaponSway=1 set how much (0 to 3)
+- [Gameplay] bCombatDecisionRate=1: the combat AI decides to attack, hold or power attack at most 30 times a second;
+  at high frame rates it otherwise rolls its dice every frame and attacks (and leaps) far more often
 - [Combat] bBowDrawCancel=1: Ready Weapon (R) while drawing a bow puts the arrow back without shooting
 - [Archery] bSkyrimArchery=1: the switch for all of the archery changes below; 0 keeps Oblivion's archery
 - [Archery] bArcheryZoom=1, fArcheryZoom=2.0: hold Block while an arrow is drawn to zoom in, at any Marksman skill
