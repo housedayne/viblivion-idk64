@@ -141,6 +141,11 @@ Environment variables the port reads, apart from developer-only ones:
   coming (a third in a tent, half by a fire), which wakes you. Uses the game's own tent, bedroll and campfire objects.
   A tent, bedroll or campfire follows your view until set down: arrows turn and raise it, Page Up and Down move it
   nearer or farther, E sets it down, Backspace or the camp key cancels.
+- [Survival] bWoodcutting=1: swing an axe (any weapon named or modelled as an axe or hatchet) at a tree in front of you:
+  every third blow gives a piece of firewood, up to six from a tree each game day
+- The camp menu's "Craft arrows and torches": a torch from a piece of firewood; arrows from a piece of firewood and an old
+  weapon melted down (not enchanted, not the one in your hand): 15 iron or steel, 12 silver or elven, 10 dwarven or
+  glass, 8 ebony, 6 daedric arrows. Tent kits and bedrolls are made in the camp menu itself, from firewood and pelts.
 - [Survival] bCooking=1: next to a campfire (yours, or any in the world: flames and logs from the game's fire folder or
   named like a campfire) the camp menu has "Cook at the fire"; indoors the camp key cooks at a fireplace or hearth.
   Torches, candles, lamps and braziers don't count. When no fire is found, the game's output lists what is nearby. Twelve recipes turn raw food into meals: roasts from one piece of meat,
