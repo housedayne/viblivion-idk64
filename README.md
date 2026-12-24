@@ -75,6 +75,7 @@ Every feature can be turned off or tuned on the launcher's **Settings** tab, or 
 | **Camping** | Gather firewood, build campfires, pitch tents and lay out bedrolls, made from wood and pelts or bought from merchants. Sleeping outside rests you less and can bring trouble; a tent and a fire help. |
 | **Cooking** | At a campfire or fireplace, cook raw food into meals with recipes, as at Fallout: New Vegas's campfires. Meals fill hunger far better than raw food; soups and stews quench thirst too. |
 | **Woodcutting and crafting** | Chop firewood from trees with an axe; craft torches, and arrows from firewood and old weapons melted down. |
+| **Alchemy bench** | Build a bench anywhere, at camp or at home, like Fallout 4's workbenches: it stores ingredients and apparatus, and you make potions from what it stores. |
 
 ### 🎥 Camera and movement
 

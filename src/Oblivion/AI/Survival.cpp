@@ -1,5 +1,6 @@
 #include "Oblivion/AI/Survival.h"
 
+#include "Oblivion/AI/AlchemyBench.h"
 #include "Oblivion/AI/Camping.h"
 #include "Oblivion/AI/Cooking.h"
 
@@ -919,6 +920,7 @@ void survival::Save(OBSESerializationInterface* apIntfc)
     apIntfc->WriteRecordData(&s_kState.uiWaterBottle, sizeof(UInt32));
     camping::Save(apIntfc);
     cooking::Save(apIntfc);
+    alchemybench::Save(apIntfc);
 }
 
 void survival::Load(OBSESerializationInterface* apIntfc, UInt32 auiLength)
@@ -957,4 +959,5 @@ void survival::Reset()
     s_kState = State();
     camping::Reset();
     cooking::Reset();
+    alchemybench::Reset();
 }

@@ -10,6 +10,7 @@
 #include "OBSE/Script.h"
 #include "Oblivion/AI/Survival.h"
 #include "Oblivion/AI/Camping.h"
+#include "Oblivion/AI/AlchemyBench.h"
 #include "Oblivion/AI/Cooking.h"
 #include "OBSE/Hooks_Gameplay.h"
 
@@ -207,6 +208,9 @@ void Core_LoadCallback(void * reserved)
 			break;
 		case 'IDKK':
 			cooking::Load(intfc, length);
+			break;
+		case 'IDKB':
+			alchemybench::Load(intfc, length);
 			break;
 		default:
 			_MESSAGE("Unhandled chunk type in LoadCallback: %d", type);

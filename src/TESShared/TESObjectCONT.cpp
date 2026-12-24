@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/TESObjectCONT.cpp).
 #include "Gamebryo2.0/CORELIBS/NiMain/NiPoint3.h"
+#include "Oblivion/AI/AlchemyBench.h"
 #include <malloc.h>
 #include "Oblivion/AI/Actor.h"
 #include "Oblivion/AI/BaseProcess.h"
@@ -221,6 +222,11 @@ bool TESObjectCONT::Activate(TESObjectREFR* apItemActivated, TESObjectREFR* apAc
                              bool abIdFlag, TESBoundObject* apObjecttoGet, SInt32 aicount)
 {
     Actor* pActionActor = dynamic_cast<Actor*>(apActionRef);
+#ifdef VIBLIVION
+    // the player's alchemy bench opens its own menu
+    if (pActionActor && pActionActor == (Actor*)pPlayer && alchemybench::OnActivate(apItemActivated))
+        return true;
+#endif
     PACKAGE_OBJECT_TYPE eUseItem = POTYPE_NONE;
     if (pActionActor)
     {

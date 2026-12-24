@@ -1,4 +1,5 @@
 #include "Oblivion/AI/Camping.h"
+#include "Oblivion/AI/AlchemyBench.h"
 #include "Oblivion/AI/Cooking.h"
 
 #include "OBSE/HUDFramework/Game.h"
@@ -632,16 +633,24 @@ enum Choice
     CHOICE_BEDROLL,
     CHOICE_COOK,
     CHOICE_CRAFT,
+    CHOICE_BENCH,
     CHOICE_PACK,
     CHOICE_CANCEL,
     CHOICE_COUNT
 };
 
+bool s_bIndoorMenu = false;   // the camp key's menu indoors: cooking, a bench
+
 void OnMenuChoice()
 {
     s_iChoice = Interface::GetMessageMenuResult();
+    if (s_bIndoorMenu)
+        return;
+    // the menu was shown without the buttons whose setting is off
     if (!cooking::On() && s_iChoice >= CHOICE_COOK)
-        ++s_iChoice;   // the menu was shown without the cooking button
+        ++s_iChoice;
+    if (!alchemybench::On() && s_iChoice >= CHOICE_BENCH)
+        ++s_iChoice;
 }
 
 const int kCookingFire = 3;          // NearWorld's kind for any fire to cook at
@@ -658,13 +667,20 @@ bool NearCookingFire()
 void OpenMenu()
 {
     TESObjectCELL* pCell = pPlayer->GetParentCell();
+    s_bIndoorMenu = false;
     if (!pCell || pCell->GetInterior())
     {
-        // indoors the camp key cooks at a fireplace
-        if (pCell && cooking::On() && NearCookingFire())
-            cooking::OpenMenu();
-        else
+        // indoors the camp key cooks at a fireplace and builds a bench, at home or wherever the player likes
+        const bool bCook = pCell && cooking::On() && NearCookingFire();
+        if (!pCell || (!bCook && !alchemybench::On()))
+        {
             Say("You can only make camp outdoors.");
+            return;
+        }
+        s_bIndoorMenu = true;
+        Interface::CreateMessageMenu("Indoors", OnMenuChoice, 0, bCook ? "Cook at the fire" : "Cook (no fire nearby)",
+                                     alchemybench::On() ? alchemybench::CostText() : "Cancel", "Cancel",
+                                     (const char*)0);
         return;
     }
     const int iWood = Count(FIREWOOD), iPelts = CountPelts(0), iTents = Count(TENT_KIT), iBedrolls = Count(BEDROLL_KIT);
@@ -681,17 +697,37 @@ void OpenMenu()
     else
         snprintf(szBedroll, sizeof(szBedroll), "Make a bedroll (%d pelts)", kPeltsForBedroll);
     s_iChoice = -1;
+    // the buttons the settings leave out are skipped, and OnMenuChoice counts past them
+    std::vector<const char*> kButtons = {"Gather firewood", szFire, szTent, szBedroll};
     if (cooking::On())
-        Interface::CreateMessageMenu(szText, OnMenuChoice, 0, "Gather firewood", szFire, szTent, szBedroll,
-                                     "Cook at the fire", "Craft arrows and torches", "Pack up camp", "Cancel",
-                                     (const char*)0);
-    else
-        Interface::CreateMessageMenu(szText, OnMenuChoice, 0, "Gather firewood", szFire, szTent, szBedroll,
-                                     "Craft arrows and torches", "Pack up camp", "Cancel", (const char*)0);
+        kButtons.push_back("Cook at the fire");
+    kButtons.push_back("Craft arrows and torches");
+    if (alchemybench::On())
+        kButtons.push_back(alchemybench::CostText());
+    kButtons.push_back("Pack up camp");
+    kButtons.push_back("Cancel");
+    kButtons.resize(10, (const char*)0);
+    Interface::CreateMessageMenu(szText, OnMenuChoice, 0, kButtons[0], kButtons[1], kButtons[2], kButtons[3],
+                                 kButtons[4], kButtons[5], kButtons[6], kButtons[7], kButtons[8], kButtons[9],
+                                 (const char*)0);
 }
 
 void HandleChoice(int aiChoice)
 {
+    if (s_bIndoorMenu)
+    {
+        s_bIndoorMenu = false;
+        if (aiChoice == 0)
+        {
+            if (NearCookingFire())
+                cooking::OpenMenu();
+            else
+                Say("You need to be next to a fire to cook.");
+        }
+        else if (aiChoice == 1 && alchemybench::On())
+            alchemybench::Build();
+        return;
+    }
     FindWorldObjects();
     switch (aiChoice)
     {
@@ -779,6 +815,9 @@ void HandleChoice(int aiChoice)
         return;
     case CHOICE_CRAFT:
         cooking::OpenCraftMenu();
+        return;
+    case CHOICE_BENCH:
+        alchemybench::Build();
         return;
     case CHOICE_PACK:
     {
@@ -984,6 +1023,11 @@ int camping::Firewood()
 void camping::TakeFirewood(int aiCount)
 {
     Take(FIREWOOD, aiCount);
+}
+
+void camping::GiveFirewood(int aiCount)
+{
+    Give(FIREWOOD, aiCount);
 }
 
 // ---- Woodcutting: an axe swung at a tree

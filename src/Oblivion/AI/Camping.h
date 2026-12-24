@@ -23,6 +23,7 @@ bool OnHourSlept();
 // Firewood, for crafting.
 int Firewood();
 void TakeFirewood(int aiCount);
+void GiveFirewood(int aiCount);
 // The player's melee swing lands (its hit frame): an axe swung at a tree chops firewood.
 void OnPlayerStrike(TESForm* apWeapon);
 // A barter menu opens (ContainerMenu::Create): merchants who trade misc items stock camping gear.

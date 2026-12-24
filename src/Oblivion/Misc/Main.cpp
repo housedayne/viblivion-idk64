@@ -3,6 +3,7 @@
 #include "GrassLOD/GrassLod.h"
 #include "Oblivion/AI/VisibleWeapons.h"
 #include "Oblivion/Misc/Reverb.h"
+#include "Oblivion/AI/AlchemyBench.h"
 #include "Oblivion/AI/Survival.h"
 #endif
 #include "BSShared/BSAssert.h"
@@ -3088,6 +3089,7 @@ void Main::OnIdle()
     visibleweapons::Update();
     reverb::Update();
     survival::Update();
+    alchemybench::Update();
 #endif
 #endif
     BodyPose::BeginDraw(Main::WorldRootCamera());

@@ -149,6 +149,10 @@ Environment variables the port reads, apart from developer-only ones:
 - The camp menu's "Craft arrows and torches": a torch from a piece of firewood; arrows from a piece of firewood and an old
   weapon melted down (not enchanted, not the one in your hand): 15 iron or steel, 12 silver or elven, 10 dwarven or
   glass, 8 ebony, 6 daedric arrows. Tent kits and bedrolls are made in the camp menu itself, from firewood and pelts.
+- [Survival] bAlchemyBench=1: the camp key's menu builds an alchemy bench, outdoors or indoors (at home, say), from 4
+  firewood and a mortar and pestle, which goes into it. Activating the bench: Make potions (the alchemy menu with only
+  what the bench stores: its ingredients, and its apparatus with yours; your own ingredients are set aside meanwhile,
+  potions come to you), Open storage, Store all my ingredients, Pack up the bench (its contents come with you)
 - [Survival] bCooking=1: next to a campfire (yours, or any in the world: flames and logs from the game's fire folder or
   named like a campfire) the camp menu has "Cook at the fire"; indoors the camp key cooks at a fireplace or hearth.
   Torches, candles, lamps and braziers don't count. When no fire is found, the game's output lists what is nearby. Twelve recipes turn raw food into meals: roasts from one piece of meat,
